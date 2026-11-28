@@ -159,11 +159,13 @@ jobs:
         run: |
           set -euo pipefail
           bash .daneel/plugins/app/scripts/review-prepare.sh "origin/$BASE" "$TREE"
+          # A random delimiter: a prompt that holds a fixed one could end the output early.
+          delimiter="PROMPT_$(openssl rand -hex 16)"
           {
             echo "tools=$(bash .daneel/plugins/app/scripts/review-tools.sh "$LANE")"
-            echo "prompt<<PROMPT_END"
+            echo "prompt<<$delimiter"
             bash .daneel/plugins/app/scripts/review-prompt.sh "$LANE" "$TREE"
-            echo "PROMPT_END"
+            echo "$delimiter"
           } >> "$GITHUB_OUTPUT"
 
       - name: Run the reviewer
@@ -202,6 +204,21 @@ jobs:
           }
           for f in .review/reviewer-*.md; do [[ -e "$f" ]] && { scrub < "$f" > "$f.tmp" && mv "$f.tmp" "$f"; }; done
           if [[ -f "$SESSION_LOG" ]]; then scrub < "$SESSION_LOG" > review-session.json; fi
+
+      - name: Write the lane's turns and duration in the job summary
+        if: ${{ steps.prepare.outcome == 'success' && !cancelled() }}
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          if [[ -f review-session.json ]]; then
+            jq -r --arg lane "$LANE" '
+              [if type=="array" then .[] else . end | select(.type=="result")] | last // {} |
+              "reviewer-\($lane): \(.num_turns // "?") turns, \(((.duration_ms // 0) / 1000) | floor) s"
+            ' review-session.json >> "$GITHUB_STEP_SUMMARY" || echo "reviewer-$LANE: no session figures" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "reviewer-$LANE: no session log" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Keep the session log
         if: ${{ steps.prepare.outcome == 'success' && !cancelled() }}
