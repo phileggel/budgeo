@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR REPLACE INTO setting (key, value) VALUES (?, 'yes')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "f54a78cfd0c10ace918168e69bfdbfff1a96af3b7bec9632f9c1b510e7a4ca03"
+}

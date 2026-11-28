@@ -1,0 +1,144 @@
+# Accounts contract
+
+> Last updated by: `core/accounts.md` (ACC-010 to ACC-390)
+
+## Commands
+
+| Command                 | Args                                                | Return             | Errors                                                                                            |
+| ----------------------- | --------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------- |
+| `prepare_first_start`   | `language: Language`                                | `()`               | `StorageFailure`                                                                                  |
+| `get_accounts`          | —                                                   | `AccountsOverview` | `StorageFailure`                                                                                  |
+| `get_account_lists`     | —                                                   | `AccountLists`     | `StorageFailure`                                                                                  |
+| `create_account_group`  | `name: String`                                      | `AccountGroupId`   | `Refused` (ACC-020), `StorageFailure`                                                             |
+| `rename_account_group`  | `account_group_id: AccountGroupId`, `name: String`  | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                       |
+| `reorder_account_group` | `account_group_id: AccountGroupId`, `position: u32` | `()`               | `PositionOutOfRange` (ACC-070), `NotFound` (ACC-310), `StorageFailure`                            |
+| `delete_account_group`  | `account_group_id: AccountGroupId`                  | `()`               | `InUse` (ACC-080), `NotFound` (ACC-310), `StorageFailure`                                         |
+| `create_bank`           | `name: String`                                      | `BankId`           | `Refused` (ACC-020), `StorageFailure`                                                             |
+| `rename_bank`           | `bank_id: BankId`, `name: String`                   | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                       |
+| `delete_bank`           | `bank_id: BankId`                                   | `()`               | `InUse` (ACC-110), `NotFound` (ACC-310), `StorageFailure`                                         |
+| `create_holder`         | `name: String`                                      | `HolderId`         | `Refused` (ACC-020), `StorageFailure`                                                             |
+| `rename_holder`         | `holder_id: HolderId`, `name: String`               | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                       |
+| `delete_holder`         | `holder_id: HolderId`                               | `()`               | `InUse` (ACC-140), `NotFound` (ACC-310), `StorageFailure`                                         |
+| `create_account`        | `account: NewAccount`                               | `AccountId`        | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), `StorageFailure`                       |
+| `change_account`        | `account_id: AccountId`, `account: AccountValues`   | `()`               | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), `NotFound` (ACC-310), `StorageFailure` |
+| `reorder_account`       | `account_id: AccountId`, `position: u32`            | `()`               | `PositionOutOfRange` (ACC-230), `NotFound` (ACC-310), `StorageFailure`                            |
+| `close_account`         | `account_id: AccountId`                             | `()`               | `AlreadyClosed` (ACC-280), `NotFound` (ACC-310), `StorageFailure`                                 |
+| `reopen_account`        | `account_id: AccountId`                             | `()`               | `AlreadyOpen` (ACC-290), `NotFound` (ACC-310), `StorageFailure`                                   |
+
+- `prepare_first_start` applies ACC-030. The frontend calls it when Budgeo starts, before
+  `get_accounts` (ACV-010), with the interface's language. _It cannot be refused: ACC-030
+  names no failure; once it has run it does nothing, records no fact and sends no
+  `accounts-changed`._
+- _`create_account` and `change_account`: a fraction of a cent (ACC-010) or an unknown field
+  is rejected before the command runs, as the boundary's argument error, not an
+  `AccountsError`; the frontend refuses a fraction first (UXC-320)._
+- A rename to the current name, or a reorder to the current position, is accepted and
+  records nothing (ACC-320).
+- `get_accounts` reads ACC-060 and ACC-330 to ACC-360; `get_account_lists` reads ACC-060
+  and ACC-370.
+- `create_account` applies ACC-150 to ACC-200; a value left out takes its ACC-150 default,
+  applied by the core.
+- `change_account` takes every value of the account dialog and applies together (ACC-380)
+  each one that differs: the name by ACC-210, the account group by ACC-220, the opening
+  balance by ACC-240, the opening date by ACC-250, the account details by ACC-260, left out
+  of totals by ACC-270; a closed account alike (ACC-300). A value that does not differ
+  records nothing (ACC-320); `holder_ids` compare as a set, so a new order alone is no
+  change. Its facts come in the order renamed, moved, opening balance, opening date,
+  details, totals; one `account_details_changed` however many details differ.
+
+## Shared types
+
+- **`AccountGroupId`, `BankId`, `HolderId`, `AccountId`**: `struct Id(String)`, an identity
+  the core makes (a UUID), never reused; a `string` in TypeScript.
+- **`Amount`**: `Amount(i64)`, euros as a signed whole number of cents (ACC-010); exported
+  to TypeScript as a `number`, exact up to 2^53 cents. The frontend sends whole cents only:
+  a decimal value is rejected by the boundary, not as a `Refusal`: ACC-010 is enforced by
+  this type, which cannot express a fraction of a cent (UXC-320 on the frontend).
+- **`Date`**: `chrono::NaiveDate`, sent as `YYYY-MM-DD`; a `string` in TypeScript.
+- **`Language`**: `fr`, `en`; the frontend sends `en` for any other interface language
+  (ACC-030).
+- **`AccountType`**: `current`, `savings`, `deferred_debit_card`, `loan`, `investment`,
+  `cash` (ACC-160).
+- **`AccountState`**: `open`, `closed`.
+- **`EntityKind`**: `account_group`, `bank`, `holder`, `account`.
+- **`NewAccount`**: `name: String`, `account_group_id: AccountGroupId`,
+  `holder_ids: Vec<HolderId>`, `bank_id: Option<BankId>` (none: no bank); and, each `None`
+  for its ACC-150 default, `account_type: Option<AccountType>`,
+  `account_number: Option<String>`, `note: Option<String>`, `opening_date: Option<Date>`, `opening_balance: Option<Amount>`,
+  `overdraft_limit: Option<Amount>`, `left_out_of_totals: Option<bool>`.
+- **`AccountValues`**: every value of an account the owner sets: `name: String`,
+  `account_group_id: AccountGroupId`, `account_type: AccountType`,
+  `bank_id: Option<BankId>` (none: no bank), `holder_ids: Vec<HolderId>`,
+  `account_number: Option<String>` (none: no account number), `note: Option<String>` (none:
+  no note), `opening_date: Date`, `opening_balance: Amount`,
+  `overdraft_limit: Option<Amount>` (none: not given), `left_out_of_totals: bool`.
+- **`AccountOverview`**: `account_id: AccountId`, `name: String` (ACC-020),
+  `account_group_id: AccountGroupId`, `position: u32`, `account_type: AccountType`,
+  `bank_id: Option<BankId>` (none: no bank), `holder_ids: Vec<HolderId>`,
+  `account_number: Option<String>` (ACC-170; none: no account number),
+  `note: Option<String>` (ACC-180; none: no note), `opening_date: Date`,
+  `opening_balance: Amount`, `overdraft_limit: Option<Amount>` (none: not given),
+  `left_out_of_totals: bool`, `account_state: AccountState`, `real_balance: Amount`
+  (ACC-330), `bank_balance: Amount` (ACC-340).
+- **`Totals`**: `real_balance: Amount`, `bank_balance: Amount`.
+- **`AccountGroupOverview`**: `account_group_id: AccountGroupId`, `name: String`,
+  `position: u32`, `account_group_total: Totals` (ACC-350),
+  `accounts: Vec<AccountOverview>` by position, closed ones included.
+- **`AccountsOverview`**: `account_groups: Vec<AccountGroupOverview>` by position,
+  `overall_total: Totals` (ACC-360).
+- **`AccountGroupSummary`**: `account_group_id: AccountGroupId`, `name: String`,
+  `position: u32`, `account_count: u32` (ACC-370).
+- **`BankSummary`**: `bank_id: BankId`, `name: String`, `account_count: u32`;
+  **`HolderSummary`**: `holder_id: HolderId`, `name: String`, `account_count: u32` (ACC-370).
+- **`AccountLists`**: `account_groups: Vec<AccountGroupSummary>` by position,
+  `banks: Vec<BankSummary>`, `holders: Vec<HolderSummary>`, unordered (the frontend orders
+  them, UXC-140).
+- **`Refusal`**: one refused value, by its code: `name_empty`, `name_too_long`,
+  `name_taken` (ACC-020), `account_number_too_long`, `account_number_taken` (ACC-170),
+  `note_too_long` (ACC-180), `negative_overdraft_limit` (ACC-190), `no_holder`,
+  `holder_repeated` (ACC-200), `account_group_unknown`, `bank_unknown`, `holder_unknown`
+  (ACC-310).
+- **`AccountsError`**, by its `code`:
+  - `refused`, with `refusals: Vec<Refusal>`, every refused value at once (ACC-390);
+  - `not_found`, with `kind: EntityKind`: the command's target does not exist (ACC-310);
+  - `in_use`, with `account_count: u32` (ACC-080, ACC-110, ACC-140);
+  - `position_out_of_range` (ACC-070, ACC-230), `already_closed` (ACC-280), `already_open`
+    (ACC-290);
+  - `storage_failure`: the database could not be read or written, or holds a value the core
+    cannot read.
+- **`AccountsChanged`**: the notification's payload, `facts: Vec<Fact>`, the facts of one
+  command, in the order recorded; a fact carries no identity, the views read again.
+- **`Fact`**: one of the event names below.
+
+## Events
+
+A fact is not stored: it names a change, in the tests and in the notification
+`accounts-changed` (`AccountsChanged`), sent after each command that changed something.
+
+| Event                        | Recorded when (rule) |
+| ---------------------------- | -------------------- |
+| `account_group_created`      | ACC-030, ACC-040     |
+| `account_group_renamed`      | ACC-050              |
+| `account_groups_reordered`   | ACC-070              |
+| `account_group_deleted`      | ACC-080              |
+| `bank_created`               | ACC-090              |
+| `bank_renamed`               | ACC-100              |
+| `bank_deleted`               | ACC-110              |
+| `holder_created`             | ACC-030, ACC-120     |
+| `holder_renamed`             | ACC-130              |
+| `holder_deleted`             | ACC-140              |
+| `account_created`            | ACC-150              |
+| `account_renamed`            | ACC-210              |
+| `account_moved`              | ACC-220              |
+| `accounts_reordered`         | ACC-230              |
+| `opening_balance_changed`    | ACC-240              |
+| `opening_date_changed`       | ACC-250              |
+| `account_details_changed`    | ACC-260              |
+| `account_left_out_of_totals` | ACC-270              |
+| `account_counted_in_totals`  | ACC-270              |
+| `account_closed`             | ACC-280              |
+| `account_reopened`           | ACC-290              |
+
+## Changelog
+
+- 2026-11-28 — created, from `core/accounts.md` (ACC-010 to ACC-390).

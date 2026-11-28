@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM holder WHERE holder_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "d47fe69dd40d15639cd2599e4d75ae028479df5205a4ac6a38fdf591bcfc75b6"
+}

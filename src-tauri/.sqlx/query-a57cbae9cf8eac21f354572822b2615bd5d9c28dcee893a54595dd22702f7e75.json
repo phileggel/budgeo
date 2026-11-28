@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM bank WHERE bank_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "a57cbae9cf8eac21f354572822b2615bd5d9c28dcee893a54595dd22702f7e75"
+}

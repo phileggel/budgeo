@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT bank_id, name FROM bank",
+  "describe": {
+    "columns": [
+      {
+        "name": "bank_id",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "d9a5402b184907af73784792b9d528f2565929e7b1205cb23b6ddbbb5ec0a415"
+}

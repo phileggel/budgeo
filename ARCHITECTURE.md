@@ -24,10 +24,10 @@ This file is a map: where code lives and what each place holds.
 
 ```
 main.rs            starts the application and reports a failed start
-lib.rs             wires the window: the runtime, the commands, the state
+lib.rs             wires the window: the runtime, the database, the commands, the state
 app_info.rs        the application's name and version
-context/<domain>/  not yet: one bounded context per core domain of the spec (accounts,
-                   transactions, categories, payees…):
+context/<domain>/  one bounded context per core domain of the spec: accounts; not yet
+                   transactions, categories, payees…:
   domain/            its entities and their rules
   service.rs         what its commands do, using the domain and the repository
   repository.rs      how it reads and writes the database
@@ -38,8 +38,11 @@ use_cases/<name>/  not yet: what spans several contexts (an import, a report), c
                    their public surfaces
 agent_connection/  not yet: the agent surface (MCP), served by the running application
 command_line/      not yet: the CLI surface, calling the same contexts and use cases
-migrations/        not yet: the database's schema, in order
 ```
+
+Beside `src/`, in `src-tauri/`: `migrations/`, the database's schema in order; `.sqlx/`, the
+queries' compile-time data (`just prepare-sqlx`); `tests/`, the flow tests. The database is
+one SQLite file in the application's data folder.
 
 ## Frontend (`src/`)
 

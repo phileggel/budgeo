@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO account (account_id, name, account_group_id, position, account_type,\n                       bank_id, account_number, note, opening_date, opening_balance,\n                       overdraft_limit, left_out_of_totals, account_state)\n                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\n                   ON CONFLICT (account_id) DO UPDATE SET name = excluded.name,\n                       account_group_id = excluded.account_group_id,\n                       position = excluded.position, account_type = excluded.account_type,\n                       bank_id = excluded.bank_id, account_number = excluded.account_number,\n                       note = excluded.note, opening_date = excluded.opening_date,\n                       opening_balance = excluded.opening_balance,\n                       overdraft_limit = excluded.overdraft_limit,\n                       left_out_of_totals = excluded.left_out_of_totals,\n                       account_state = excluded.account_state",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 13
+    },
+    "nullable": []
+  },
+  "hash": "477cfe123f18442147f6a42918c1e5a1d80965e07477e85e3eed65996bd1e664"
+}
