@@ -1,0 +1,17 @@
+{
+  "checks": [
+    "Quality",
+    "Windows build",
+    "Lanes touched by the diff",
+    "reviewer-backend",
+    "reviewer-arch",
+    "reviewer-frontend",
+    "reviewer-sql",
+    "reviewer-infra",
+    "reviewer-security",
+    "reviewer-e2e",
+    "reviewer-contract",
+    "reviewer-adr",
+    "reviewer-guides"
+  ]
+}
