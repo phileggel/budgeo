@@ -22,7 +22,7 @@ permissions:
   contents: read
 
 env:
-  DANEEL_REF: app--v0.16.0
+  DANEEL_REF: 5d534c7860706c3833f6a0dcad0fa14879b80d9e # app--v0.16.0
 
 jobs:
   lanes:
@@ -109,6 +109,10 @@ jobs:
           ref: ${{ env.DANEEL_REF }}
           path: .daneel
           persist-credentials: false
+
+      - name: Remove any report the pull request brings
+        if: steps.gate.outputs.run == 'true'
+        run: rm -rf .review review-session.json
 
       - name: Review a pull request once
         id: once
