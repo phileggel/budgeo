@@ -48,10 +48,10 @@ one SQLite file in the application's data folder.
 
 ```
 main.tsx           mounts the application
-App.tsx            the window's frame
+App.tsx            mounts the view `shell`: the window's frame and navigation
 bindings.ts        generated from the backend; never edited by hand
 commands.ts        the backend's commands, written by hand until tauri-specta lists them (ticket #15)
-features/<view>/   not yet: one folder per view of the spec: gateway.ts, hooks,
+features/<view>/   one folder per view of the spec, holding as needed: gateway.ts, hooks,
                    components, presenter
 features/shared/   not yet: what several views use
 ui/                the design system: tokens and shared components
