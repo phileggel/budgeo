@@ -4,7 +4,7 @@ import type { AccountLists, AccountsError } from "../../bindings";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Kbd } from "../../ui/Kbd";
-import { byName, type ListKind, refusalMessage } from "./presenter";
+import { byName, type ListKind, listFailure } from "./presenter";
 import { useAccountActions } from "./useAccounts";
 
 type Item = { id: string; name: string; account_count: number };
@@ -114,12 +114,8 @@ export function ListsDialog({
       setFollow(id);
       await onChanged();
     } catch (error) {
-      const refused = error as AccountsError;
-      setMessage(
-        refused.code === "refused"
-          ? t(refusalMessage(refused.refusals[0], kind))
-          : t("conventions.changeFailed"),
-      );
+      const failure = listFailure(error as AccountsError, kind, typing.text);
+      setMessage(t(failure.key, failure.values ?? {}));
     }
   }
 
@@ -130,12 +126,8 @@ export function ListsDialog({
       await onChanged();
       setSelected((index) => Math.max(0, Math.min(index, items.length - 2)));
     } catch (error) {
-      const refused = error as AccountsError;
-      setMessage(
-        refused.code === "in_use"
-          ? t("accounts.inUse", { name: item.name, count: refused.account_count })
-          : t("conventions.changeFailed"),
-      );
+      const failure = listFailure(error as AccountsError, kind, item.name);
+      setMessage(t(failure.key, failure.values ?? {}));
     }
   }
 
@@ -275,6 +267,7 @@ export function ListsDialog({
           {items.map((item, index) => (
             <li
               key={item.id}
+              id={`accounts-lists-item-${item.id}`}
               aria-current={index === selected && !typing ? "true" : undefined}
               className={`flex h-[30px] items-center gap-2.5 border-b border-line px-2.5 last:border-b-0 ${index === selected && !typing ? "bg-accent-soft shadow-[inset_3px_0_0_var(--accent)]" : ""}`}
             >
@@ -288,7 +281,11 @@ export function ListsDialog({
             </li>
           ))}
           {typing && typing.id === null && (
-            <li aria-current="true" className="flex h-[30px] items-center gap-2.5 px-2.5">
+            <li
+              id="accounts-lists-item-new"
+              aria-current="true"
+              className="flex h-[30px] items-center gap-2.5 px-2.5"
+            >
               {typed}
             </li>
           )}

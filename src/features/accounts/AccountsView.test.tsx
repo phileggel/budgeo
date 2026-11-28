@@ -106,6 +106,8 @@ async function shown(data: AccountsOverview = overview) {
   gateway.getAccounts.mockResolvedValue(data);
   render(<AccountsView />);
   await waitFor(() => expect(screen.queryByText("Chargement…")).not.toBeInTheDocument());
+  // The view's keys are attached by an effect: let React run it before a key is pressed.
+  await act(async () => {});
 }
 
 beforeEach(() => {
@@ -371,7 +373,7 @@ describe("view accounts (ACV, UXC)", () => {
     await shown();
     press("n", { ctrlKey: true });
     const dialog = await screen.findByRole("dialog", { name: "Nouveau compte" });
-    const add = within(dialog).getByRole("textbox", { name: "Ajouter un titulaire" });
+    const add = within(dialog).getByRole("combobox", { name: "Ajouter un titulaire" });
     fireEvent.change(add, { target: { value: "cam" } });
     fireEvent.keyDown(add, { key: "Enter" });
     expect(within(dialog).getByRole("button", { name: "Retirer Camille" })).toBeInTheDocument();

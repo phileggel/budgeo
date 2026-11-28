@@ -108,6 +108,7 @@
       "cash": "Espèces"
     },
     "closeBalance": "Solde réel :",
-    "notGiven": "—"
+    "notGiven": "—",
+    "addHolderHint": "＋"
   }
 }

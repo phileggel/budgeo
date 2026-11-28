@@ -1,6 +1,7 @@
 import type {
   AccountGroupOverview,
   AccountOverview,
+  AccountsError,
   AccountsOverview,
   AccountType,
   Refusal,
@@ -153,4 +154,34 @@ export function refusalMessage(refusal: Refusal, kind: "account" | ListKind): st
     default:
       return "conventions.changeFailed";
   }
+}
+
+/** The owner's local date of the day, as `YYYY-MM-DD` (ACC-150). */
+export function today(now: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/** The message of a failed change of a list's item (ACV-370 to ACV-380; UXC-280). */
+export function listFailure(
+  error: AccountsError,
+  kind: ListKind,
+  name: string,
+): { key: string; values?: Record<string, string | number> } {
+  if (error.code === "refused") return { key: refusalMessage(error.refusals[0], kind) };
+  if (error.code === "in_use")
+    return { key: "accounts.inUse", values: { name, count: error.account_count } };
+  return { key: "conventions.changeFailed" };
+}
+
+/** The messages of a refused account, by field; none when the failure is not a refusal. */
+export function accountRefusals(
+  error: AccountsError,
+): Partial<Record<AccountField, string>> | null {
+  if (error.code !== "refused") return null;
+  const messages: Partial<Record<AccountField, string>> = {};
+  for (const refusal of error.refusals) {
+    messages[refusalField(refusal)] ??= refusalMessage(refusal, "account");
+  }
+  return messages;
 }

@@ -108,6 +108,7 @@
       "cash": "Cash"
     },
     "closeBalance": "Real balance:",
-    "notGiven": "—"
+    "notGiven": "—",
+    "addHolderHint": "＋"
   }
 }

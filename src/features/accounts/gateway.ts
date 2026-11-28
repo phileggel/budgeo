@@ -14,7 +14,7 @@ async function call<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-export function asAccountsError(error: unknown): AccountsError {
+function asAccountsError(error: unknown): AccountsError {
   if (typeof error === "object" && error !== null && "code" in error) {
     return error as AccountsError;
   }

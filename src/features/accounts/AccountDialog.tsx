@@ -14,22 +14,15 @@ import { TextField } from "../../ui/TextField";
 import {
   ACCOUNT_TYPES,
   type AccountField,
+  accountRefusals,
   amountForInput,
   byName,
   readAmount,
-  refusalField,
-  refusalMessage,
+  today,
 } from "./presenter";
 import { useAccountActions } from "./useAccounts";
 
 type Errors = Partial<Record<AccountField, string>>;
-
-/** The owner's local date of the day, as `YYYY-MM-DD` (ACC-150). */
-function today(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
 
 const fieldClass =
   "h-row w-full rounded-ui border border-line-strong bg-surface px-2 text-text outline-none focus:border-accent";
@@ -164,12 +157,10 @@ export function AccountDialog({
         onDone(await actions.createAccount(values));
       }
     } catch (error) {
-      const refused = error as AccountsError;
-      if (refused.code === "refused") {
+      const refused = accountRefusals(error as AccountsError);
+      if (refused) {
         const next: Errors = {};
-        for (const refusal of refused.refusals) {
-          next[refusalField(refusal)] ??= t(refusalMessage(refusal, "account"));
-        }
+        for (const [field, key] of Object.entries(refused)) next[field as AccountField] = t(key);
         setErrors(next);
         setFailed(false);
       } else {
@@ -311,10 +302,18 @@ export function AccountDialog({
             ))}
             <input
               id="accounts-dialog-add-holder"
+              role="combobox"
+              aria-expanded={holderQuery !== "" && matching.length > 0}
+              aria-controls="accounts-dialog-holder-choices"
+              aria-activedescendant={
+                matching[highlight]
+                  ? `accounts-dialog-holder-${matching[highlight].holder_id}`
+                  : undefined
+              }
               aria-label={t("accounts.addHolder")}
               aria-invalid={errors.holder_ids ? true : undefined}
               className="h-6 min-w-16 flex-1 bg-transparent outline-hidden"
-              placeholder={others.length > 0 ? "＋" : ""}
+              placeholder={others.length > 0 ? t("accounts.addHolderHint") : ""}
               value={holderQuery}
               onChange={(e) => {
                 setHolderQuery(e.target.value);
@@ -342,17 +341,24 @@ export function AccountDialog({
               }}
             />
             {holderQuery !== "" && matching.length > 0 && (
-              <ul className="absolute top-full left-0 z-20 mt-1 w-full rounded-ui border border-line-strong bg-surface py-1 shadow">
+              <div
+                id="accounts-dialog-holder-choices"
+                role="listbox"
+                className="absolute top-full left-0 z-20 mt-1 w-full rounded-ui border border-line-strong bg-surface py-1 shadow"
+              >
                 {matching.map((holder, index) => (
-                  <li
+                  <div
                     key={holder.holder_id}
-                    aria-current={index === highlight ? "true" : undefined}
+                    id={`accounts-dialog-holder-${holder.holder_id}`}
+                    role="option"
+                    aria-selected={index === highlight}
+                    tabIndex={-1}
                     className={`px-2 py-1 ${index === highlight ? "bg-accent-soft" : ""}`}
                   >
                     {holder.name}
-                  </li>
+                  </div>
                 ))}
-              </ul>
+              </div>
             )}
           </div>
         </Choice>
