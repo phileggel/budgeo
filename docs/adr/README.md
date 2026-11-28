@@ -7,10 +7,15 @@ the spec, the contracts and the ADRs differ: `CLAUDE.md`, "Where knowledge lives
 
 **The gate**: an ADR is written only when all three hold. (1) The choice has real trade-offs
 and no obvious answer. (2) It cannot be read from the code or the spec. (3) Reversing it means
-significant rework across the codebase. The owner confirms before an ADR is written.
+significant rework across the codebase.
+
+**Authorization**: no ADR is written, nor superseded, without the owner's explicit yes to that
+ADR, recorded as a comment on its ticket. A ticket that plans an ADR carries the `adr` label,
+and a batch proposal that holds such a ticket flags it, so the yes is asked before the batch
+runs.
 
 **Writing one**: `docs/adr/{NNN}-{slug}.md`, with the next number. A number is never reused.
-One decision per ADR: what was chosen and why, over which alternatives, never how it is
+One decision per ADR, already made: what was chosen and why, over which alternatives, never how it is
 implemented. Then add its row to the index below. In text, an ADR is named `ADR-{NNN}`.
 
 **Changing one**: an ADR is never deleted.
@@ -21,14 +26,11 @@ implemented. Then add its row to the index below. In text, an ADR is named `ADR-
   index row.
 - If the ADR to change is already superseded, supersede the ADR that replaced it.
 
-The `Status` is `Accepted`, `Accepted — supersedes ADR-{NNN}` or `Superseded by ADR-{NNN}`.
-A decision not yet made is not an ADR.
-
 ```markdown
 # ADR {NNN} — {Decision Title}
 
 **Date**: {YYYY-MM-DD}
-**Status**: Accepted
+**Status**: {Accepted | Accepted — supersedes ADR-{NNN} | Superseded by ADR-{NNN}}
 
 ## Context
 

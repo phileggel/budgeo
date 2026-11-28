@@ -1,22 +1,26 @@
 # Architecture
 
-Budgeo is a desktop application for one person: a Rust core and a React frontend in one
+Budgeo is a desktop application for one person: a Rust backend and a React frontend in one
 Tauri 3 executable, on the system webview ([ADR-001](docs/adr/001-build-on-tauri-3-with-specta.md)).
 The data stays on the owner's computer.
 
-This file is a map: where code lives and what each place holds. A folder marked
-"not yet" appears with the first ticket that needs it.
+The **core** is the backend's business code: the bounded contexts and use cases that
+implement the spec's `core/` rules (one context per core domain). The frontend, the agent
+(MCP) and the CLI are **surfaces**: they call the core and hold no business rule. The agent
+and CLI code live in the backend, outside the core.
+
+This file is a map: where code lives and what each place holds.
 
 ## Stack
 
-| Layer    | Technology                                                                         |
-| -------- | ---------------------------------------------------------------------------------- |
-| Shell    | Tauri 3 (alpha), system webview                                                    |
-| Core     | Rust, SQLite                                                                       |
-| Frontend | React, TypeScript, Vite, Tailwind, react-i18next (French, English fallback)        |
-| Boundary | Types generated from the core by Specta (`src/bindings.ts`, `just generate-types`) |
+| Layer    | Technology                                                                            |
+| -------- | ------------------------------------------------------------------------------------- |
+| Shell    | Tauri 3 (alpha), system webview                                                       |
+| Backend  | Rust, SQLite                                                                          |
+| Frontend | React, TypeScript, Vite, Tailwind, react-i18next (French, English fallback)           |
+| Boundary | Types generated from the backend by Specta (`src/bindings.ts`, `just generate-types`) |
 
-## Core (`src-tauri/src/`)
+## Backend (`src-tauri/src/`)
 
 ```
 main.rs            starts the application and reports a failed start
@@ -42,8 +46,8 @@ migrations/        not yet: the database's schema, in order
 ```
 main.tsx           mounts the application
 App.tsx            the window's frame
-bindings.ts        generated from the core; never edited by hand
-commands.ts        the core's commands, written by hand until tauri-specta lists them (ticket #15)
+bindings.ts        generated from the backend; never edited by hand
+commands.ts        the backend's commands, written by hand until tauri-specta lists them (ticket #15)
 features/<view>/   not yet: one folder per view of the spec: gateway.ts, hooks,
                    components, presenter
 features/shared/   not yet: what several views use
@@ -55,8 +59,8 @@ i18n/              the translations: fr.json, en.json
 
 A component calls a hook; the hook calls its feature's gateway; the gateway is the only
 code that calls a command; the command calls its context's service or a use case; the
-service reads and writes the database through its repository. A change made from the window is published as an event, and
-the views that show it read it again.
+service reads and writes the database through its repository. A change made from the
+window notifies the views that show it; they read it again.
 
 The application is the database's only writer: the agent surface reaches the data through
 the running application, with the owner's consent.
