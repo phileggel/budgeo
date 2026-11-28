@@ -1,0 +1,93 @@
+name: Security audit
+
+# The known vulnerabilities of the npm and Cargo dependencies, weekly (#39). A failure opens a
+# `security` issue, or comments on the one already open. GITHUB_TOKEN cannot add it to the
+# Project: /flow:plan-batch lists open issues not on the Project, so the next batch plans it.
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: Audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Install the Rust toolchain of rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          shared-key: security-audit
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Audit the npm dependencies
+        id: npm
+        continue-on-error: true
+        run: npm audit --audit-level=low --omit=dev
+      - name: Audit the Cargo dependencies
+        id: cargo
+        continue-on-error: true
+        run: cargo audit --file src-tauri/Cargo.lock
+      - name: Open or update the security issue
+        if: steps.npm.outcome == 'failure' || steps.cargo.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          NPM: ${{ steps.npm.outcome }}
+          CARGO: ${{ steps.cargo.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="The weekly dependency audit failed or found a known vulnerability"
+          body_file="$RUNNER_TEMP/audit.md"
+          {
+            echo "### Found by"
+            echo
+            echo "The weekly security audit. [run]($RUN_URL)"
+            echo
+            echo "### Where"
+            echo
+            echo "\`package-lock.json\` (npm audit: $NPM), \`src-tauri/Cargo.lock\` (cargo audit: $CARGO)."
+            echo
+            echo "### Observation"
+            echo
+            echo "An audit failed: a dependency has a known vulnerability, or the audit itself could not run. The run's log says which, and names any advisory and its fixed version."
+            echo
+            echo "### Size"
+            echo
+            echo "S"
+            echo
+            echo "### Waits on the owner"
+            echo
+            echo "no"
+            echo
+            echo "### Personal data"
+            echo
+            echo "- [x] This issue holds no real banking data: no account number, amount, payee or name from a real record; screenshots and mocks show invented data only."
+          } > "$body_file"
+          open=$(gh issue list --state open --label security --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          if [[ -n "$open" ]]; then
+            gh issue comment "$open" --body-file "$body_file"
+          else
+            gh issue create --title "$title" --label security --label task --label size:S --body-file "$body_file"
+          fi
+          exit 1

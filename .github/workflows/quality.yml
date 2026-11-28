@@ -16,8 +16,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  quality:
-    name: Quality
+  rust:
+    name: Rust
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -28,19 +28,47 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libxdo-dev
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: npm
       - name: Install the Rust toolchain of rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
-      - run: just install
-      - run: just harness
+      - run: just harness-rust
 
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+      - run: just install
+      - run: just harness-frontend
+
+  # The one required check (required-checks.json): green only when both halves are.
+  quality:
+    name: Quality
+    needs: [rust, frontend]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require both halves of the harness
+        env:
+          RUST: ${{ needs.rust.result }}
+          FRONTEND: ${{ needs.frontend.result }}
+        run: |
+          echo "Rust: $RUST, Frontend: $FRONTEND"
+          [[ "$RUST" == "success" && "$FRONTEND" == "success" ]]
+
+  # Builds only: the Rust tests join this job once platform-specific code exists (#39, item 7).
   windows-build:
     name: Windows build
     runs-on: windows-2025

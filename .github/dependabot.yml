@@ -1,0 +1,32 @@
+# Dependency updates, weekly and grouped (#39). A Dependabot pull request gets no secret, so
+# its reviewer lanes fail closed in CI: it is added to the Project as an item and the agent
+# works it in a batch (daneel's loop.md, "Dependabot PRs"); the owner does not review it.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    commit-message:
+      prefix: chore
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    commit-message:
+      prefix: chore
+    schedule:
+      interval: weekly
+    groups:
+      cargo:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    commit-message:
+      prefix: ci
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
