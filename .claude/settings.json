@@ -1,9 +1,22 @@
 {
   "extraKnownMarketplaces": {
-    "daneel": { "source": { "source": "github", "repo": "phileggel/daneel" } }
+    "daneel": {
+      "source": {
+        "source": "github",
+        "repo": "phileggel/daneel"
+      }
+    }
   },
   "enabledPlugins": {
     "flow@daneel": true,
     "app@daneel": true
+  },
+  "permissions": {
+    "deny": [
+      "Bash(gh api *releases*)",
+      "Bash(gh release create *)",
+      "Bash(gh release edit *)",
+      "Edit(/docs/spec/**)"
+    ]
   }
 }
