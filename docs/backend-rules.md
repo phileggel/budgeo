@@ -22,8 +22,8 @@ The rules of the Rust core (`src-tauri/`). Where code lives: [`ARCHITECTURE.md`]
 
 ## Errors
 
-- Each context has its error type, an enum with one variant per failure its spec names
-  (`thiserror`), as [`contracts/README.md`](contracts/README.md) § Rules lists them.
+- Each context has its error type, an enum (`thiserror`) whose variants are the errors
+  [`contracts/README.md`](contracts/README.md) § Rules asks for.
 - A command returns `Result<T, E>` with `E` a typed error the frontend can read by its code;
   never `Result<T, String>`.
 - No `unwrap()` or `expect()` outside tests: a failure is returned. The application's start
@@ -35,7 +35,7 @@ The rules of the Rust core (`src-tauri/`). Where code lives: [`ARCHITECTURE.md`]
   no query is built by joining strings.
 - The schema changes only through a new migration in `migrations/`; a migration is never
   edited once merged.
-- How amounts are stored is an ADR (#14).
+- How amounts are stored: an ADR to be written (ticket #14).
 
 ## Security and privacy
 
@@ -48,5 +48,4 @@ The rules of the Rust core (`src-tauri/`). Where code lives: [`ARCHITECTURE.md`]
 
 ## Tests
 
-[`test-rules.md`](test-rules.md). Tests are inline (`#[cfg(test)] mod tests`) beside the code
-they prove.
+[`test-rules.md`](test-rules.md).

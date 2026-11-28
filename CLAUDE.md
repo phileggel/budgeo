@@ -18,5 +18,5 @@ This project runs daneel's flow (`flow@daneel`) and app (`app@daneel`); their `m
 
 - Never commit or push to `main`. Never publish a release. Never bypass a hook.
 - Never add a `Co-Authored-By` line to a commit, nor a generated-by line to a pull request.
-- Real banking data never enters the repository, an issue, a pull request or a mock. The owner's real data and its exports are read-only reference data: read them, never copy them.
+- Real banking data never enters the repository, an issue, a pull request or a mock. The owner's real data and its exports, in the folders the owner names, are read-only reference data: read them, never copy them.
 - Merge with squash or rebase only, when all checks pass.

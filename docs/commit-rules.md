@@ -8,4 +8,4 @@
   notices, not how it was done.
 - **One task, one commit**: a pull request lands as one commit. A fix after a push is a
   `fixup!` commit; daneel's `merge.py` folds the `fixup!` commits before it merges.
-- No `Co-Authored-By` line, no generated-by line.
+- Limits on attribution lines: `CLAUDE.md` § Limits.

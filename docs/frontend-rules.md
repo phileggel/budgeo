@@ -6,7 +6,7 @@ The rules of the React frontend (`src/`). Where code lives: [`ARCHITECTURE.md`](
 
 - One folder per view of the spec, `features/<view-id>/`, named with the view's ID.
 - The core is called only from a feature's `gateway.ts`, through `commands` (generated or,
-  until #15, `src/commands.ts`). A component never calls a command.
+  until ticket #15, `src/commands.ts`). A component never calls a command.
 - A hook (`use<Something>.ts`) holds a view's state and calls the gateway. An effect that
   calls the gateway ignores a result that arrives after the component is gone.
 - A presenter holds pure functions that turn core data into what the view shows (amounts,
@@ -31,7 +31,7 @@ The rules of the React frontend (`src/`). Where code lives: [`ARCHITECTURE.md`](
 
 - An element a test or the agent targets has a stable `id`: `<view-id>-<component>-<role>`.
   An element that is the only one of its kind on the page needs none.
-- Colours, spacing and type come from the design system's tokens (`ui/`, #16); no raw colour
+- Colours, spacing and type come from the design system's tokens (`ui/`, ticket #16); no raw colour
   in a component.
 
 ## Tests

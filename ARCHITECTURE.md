@@ -43,7 +43,7 @@ migrations/        not yet: the database's schema, in order
 main.tsx           mounts the application
 App.tsx            the window's frame
 bindings.ts        generated from the core; never edited by hand
-commands.ts        the core's commands, written by hand until tauri-specta lists them (#15)
+commands.ts        the core's commands, written by hand until tauri-specta lists them (ticket #15)
 features/<view>/   not yet: one folder per view of the spec: gateway.ts, hooks,
                    components, presenter
 features/shared/   not yet: what several views use
