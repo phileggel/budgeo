@@ -2,5 +2,11 @@
   "plan-batch": {
     "owner": "phileggel",
     "number": 7
+  },
+  "spec-proposal": {
+    "repo": "phileggel/budgeo-spec"
+  },
+  "design-proposal": {
+    "repo": "phileggel/budgeo-design"
   }
 }
