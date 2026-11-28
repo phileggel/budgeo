@@ -5,11 +5,12 @@ This project runs daneel's flow (`flow@daneel`) and app (`app@daneel`); their `m
 ## Where knowledge lives
 
 - **Spec**: the expected behaviour, independent of any technology. It lives in the repository `phileggel/budgeo-spec`, cloned in `docs/spec/` and ignored by git. Run `git -C docs/spec pull` before reading it. It is never edited here: it changes only through `/app:spec-proposal`.
-  - `core/` holds the business rules. `surfaces/` holds what each surface adds: the frontend, MCP and the CLI. A surface cites a core rule by its ID and never restates it.
+  - `core/` holds the business rules. `surfaces/` holds what each surface adds: the frontend, the agent and the CLI. A surface cites a core rule by its ID and never restates it.
   - A frontend spec names views, navigation, keyboard use, states and messages. It never describes a mock in text.
 - **Mocks**: the repository `phileggel/budgeo-design`, one folder per view. A view has the same ID in the mocks, the spec and the code.
-- **Contracts**: the technical exchanges (commands, types, errors, MCP tools). `docs/contracts/` will hold one contract per core domain and one for MCP.
+- **Contracts**: the technical exchanges (commands, types, errors, the agent's MCP tools): `docs/contracts/`, one per core domain and one for the agent. Its README holds the format.
 - **ADRs**: the technical choices that are costly to reverse, in `docs/adr/`. Its README holds the gate.
+- **Code**: `ARCHITECTURE.md` maps it; `docs/*-rules.md` hold the rules of the core, the frontend, the tests and the commits.
 - A spec never names a technology.
 - A contract or an ADR never states a business rule.
 
@@ -17,5 +18,5 @@ This project runs daneel's flow (`flow@daneel`) and app (`app@daneel`); their `m
 
 - Never commit or push to `main`. Never publish a release. Never bypass a hook.
 - Never add a `Co-Authored-By` line to a commit, nor a generated-by line to a pull request.
-- Real banking data never enters the repository, an issue, a pull request or a mock. The MS Comptes Bancaires exports (`C:\Users\phili\Documents\MS Comptes Bancaires\`) are read-only reference data: read them, never copy them.
+- Real banking data never enters the repository, an issue, a pull request or a mock. The owner's real data and its exports, in the folders the owner names, are read-only reference data: read them, never copy them.
 - Merge with squash or rebase only, when all checks pass.
