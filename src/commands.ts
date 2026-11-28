@@ -1,10 +1,54 @@
-// The core's commands, written by hand in the shape tauri-specta generates (ADR-001):
+// The backend's commands, written by hand in the shape tauri-specta generates (ADR-001):
 // replaced by the generated calls once tauri-specta lists commands on Tauri 3 (#15).
+// The accounts commands are those of docs/contracts/accounts-contract.md, argument names
+// included; a failed command rejects with its AccountsError.
 import { invoke } from "@tauri-apps/api/core";
-import type { AppInfo } from "./bindings";
+import type {
+  AccountGroupId,
+  AccountId,
+  AccountLists,
+  AccountsOverview,
+  AccountValues,
+  AppInfo,
+  BankId,
+  HolderId,
+  Language,
+  NewAccount,
+} from "./bindings";
 
 export const commands = {
-  async appInfo(): Promise<AppInfo> {
-    return await invoke("app_info");
-  },
+  appInfo: (): Promise<AppInfo> => invoke("app_info"),
+  prepareFirstStart: (language: Language): Promise<null> =>
+    invoke("prepare_first_start", { language }),
+  getAccounts: (): Promise<AccountsOverview> => invoke("get_accounts"),
+  getAccountLists: (): Promise<AccountLists> => invoke("get_account_lists"),
+  createAccountGroup: (name: string): Promise<AccountGroupId> =>
+    invoke("create_account_group", { name }),
+  renameAccountGroup: (accountGroupId: AccountGroupId, name: string): Promise<null> =>
+    invoke("rename_account_group", { account_group_id: accountGroupId, name }),
+  reorderAccountGroup: (accountGroupId: AccountGroupId, position: number): Promise<null> =>
+    invoke("reorder_account_group", { account_group_id: accountGroupId, position }),
+  deleteAccountGroup: (accountGroupId: AccountGroupId): Promise<null> =>
+    invoke("delete_account_group", { account_group_id: accountGroupId }),
+  createBank: (name: string): Promise<BankId> => invoke("create_bank", { name }),
+  renameBank: (bankId: BankId, name: string): Promise<null> =>
+    invoke("rename_bank", { bank_id: bankId, name }),
+  deleteBank: (bankId: BankId): Promise<null> => invoke("delete_bank", { bank_id: bankId }),
+  createHolder: (name: string): Promise<HolderId> => invoke("create_holder", { name }),
+  renameHolder: (holderId: HolderId, name: string): Promise<null> =>
+    invoke("rename_holder", { holder_id: holderId, name }),
+  deleteHolder: (holderId: HolderId): Promise<null> =>
+    invoke("delete_holder", { holder_id: holderId }),
+  createAccount: (account: NewAccount): Promise<AccountId> => invoke("create_account", { account }),
+  changeAccount: (accountId: AccountId, account: AccountValues): Promise<null> =>
+    invoke("change_account", { account_id: accountId, account }),
+  reorderAccount: (accountId: AccountId, position: number): Promise<null> =>
+    invoke("reorder_account", { account_id: accountId, position }),
+  closeAccount: (accountId: AccountId): Promise<null> =>
+    invoke("close_account", { account_id: accountId }),
+  reopenAccount: (accountId: AccountId): Promise<null> =>
+    invoke("reopen_account", { account_id: accountId }),
 };
+
+/** The notification the backend sends after a command that changed the accounts. */
+export const ACCOUNTS_CHANGED = "accounts-changed";

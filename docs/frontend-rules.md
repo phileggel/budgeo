@@ -5,6 +5,9 @@ The rules of the React frontend (`src/`). Where code lives: [`ARCHITECTURE.md`](
 ## Features
 
 - One folder per view of the spec, `features/<view-id>/`, named with the view's ID.
+- A view's states keep one ID across its mock (`<view-id>-<theme>-<state>.png`), its view
+  spec, its visual-proof preview (the element `id="state-<state>"`) and its tests (the
+  state named in the test's title).
 - The backend is called only from a feature's `gateway.ts`, through `commands` (generated or,
   until ticket #15, `src/commands.ts`). A component never calls a command.
 - A hook (`use<Something>.ts`) holds a view's state and calls the gateway. An effect that

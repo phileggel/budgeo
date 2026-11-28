@@ -1,0 +1,81 @@
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef } from "react";
+
+/** A modal dialog over its view: a title, a body and a row of actions. */
+export function Dialog({
+  title,
+  children,
+  actions,
+  onKeyDown,
+  width = 440,
+  id,
+}: {
+  title: string;
+  children: ReactNode;
+  actions: ReactNode;
+  onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
+  width?: number;
+  id?: string;
+}) {
+  const titleId = useId();
+  const panel = useRef<HTMLDivElement>(null);
+
+  // The focus stays in the dialog, and goes back where it was when the dialog closes.
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
+    // A focused element that goes away (a name typed in place, a choice) leaves the focus
+    // nowhere: it comes back to the dialog, so its keys keep working.
+    const lost = new MutationObserver(() => {
+      if (document.activeElement === document.body) panel.current?.focus();
+    });
+    if (panel.current) lost.observe(panel.current, { childList: true, subtree: true });
+    return () => {
+      lost.disconnect();
+      opener?.focus?.();
+    };
+  }, []);
+
+  function keep(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Tab" && panel.current) {
+      const focusable = Array.from(
+        panel.current.querySelectorAll<HTMLElement>(
+          "button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex='-1'])",
+        ),
+      );
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    }
+    onKeyDown?.(event);
+  }
+
+  return (
+    <div className="fixed inset-0 z-10 grid place-items-center bg-black/35 dark:bg-black/60">
+      <div
+        id={id}
+        ref={panel}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onKeyDown={keep}
+        style={{ width }}
+        className="rounded-ui border border-line-strong bg-surface text-text shadow-xl"
+      >
+        <h2 id={titleId} className="border-b border-line px-4 py-3 text-[15px] font-semibold">
+          {title}
+        </h2>
+        <div className="flex flex-col gap-3 px-4 py-4">{children}</div>
+        <div className="flex items-center justify-end gap-2 border-t border-line px-4 py-3">
+          {actions}
+        </div>
+      </div>
+    </div>
+  );
+}

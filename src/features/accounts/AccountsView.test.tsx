@@ -1,0 +1,421 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { AccountLists, AccountOverview, AccountsOverview } from "../../bindings";
+import { AccountsView } from "./AccountsView";
+import { accountsGateway } from "./gateway";
+
+vi.mock("./gateway", () => ({
+  accountsGateway: {
+    prepareFirstStart: vi.fn(),
+    getAccounts: vi.fn(),
+    getAccountLists: vi.fn(),
+    createAccountGroup: vi.fn(),
+    renameAccountGroup: vi.fn(),
+    reorderAccountGroup: vi.fn(),
+    deleteAccountGroup: vi.fn(),
+    createBank: vi.fn(),
+    renameBank: vi.fn(),
+    deleteBank: vi.fn(),
+    createHolder: vi.fn(),
+    renameHolder: vi.fn(),
+    deleteHolder: vi.fn(),
+    createAccount: vi.fn(),
+    changeAccount: vi.fn(),
+    reorderAccount: vi.fn(),
+    closeAccount: vi.fn(),
+    reopenAccount: vi.fn(),
+    onAccountsChanged: vi.fn(),
+  },
+}));
+
+const gateway = vi.mocked(accountsGateway);
+
+// Invented data only.
+function account(
+  id: string,
+  name: string,
+  group: string,
+  position: number,
+  extra: Partial<AccountOverview> = {},
+): AccountOverview {
+  return {
+    account_id: id,
+    name,
+    account_group_id: group,
+    position,
+    account_type: "current",
+    bank_id: null,
+    holder_ids: ["me"],
+    account_number: null,
+    note: null,
+    opening_date: "2026-11-28",
+    opening_balance: 10_000,
+    overdraft_limit: null,
+    left_out_of_totals: false,
+    account_state: "open",
+    real_balance: 10_000,
+    bank_balance: 10_000,
+    ...extra,
+  };
+}
+
+const totals = { real_balance: 20_000, bank_balance: 20_000 };
+
+const overview: AccountsOverview = {
+  account_groups: [
+    {
+      account_group_id: "g1",
+      name: "Courant",
+      position: 1,
+      account_group_total: totals,
+      accounts: [
+        account("a1", "Compte courant", "g1", 1),
+        account("a2", "Compte joint", "g1", 2),
+        account("a3", "Ancien compte", "g1", 3, { account_state: "closed" }),
+      ],
+    },
+    {
+      account_group_id: "g2",
+      name: "Épargne court terme",
+      position: 2,
+      account_group_total: { real_balance: 0, bank_balance: 0 },
+      accounts: [],
+    },
+  ],
+  overall_total: totals,
+};
+
+const lists: AccountLists = {
+  account_groups: [
+    { account_group_id: "g1", name: "Courant", position: 1, account_count: 3 },
+    { account_group_id: "g2", name: "Épargne court terme", position: 2, account_count: 0 },
+  ],
+  banks: [{ bank_id: "b1", name: "Banque Alpha", account_count: 2 }],
+  holders: [{ holder_id: "me", name: "Moi", account_count: 3 }],
+};
+
+const empty: AccountsOverview = {
+  account_groups: [overview.account_groups[1]],
+  overall_total: { real_balance: 0, bank_balance: 0 },
+};
+
+function press(key: string, init: KeyboardEventInit = {}) {
+  fireEvent.keyDown(document.activeElement ?? document.body, { key, ...init });
+}
+
+async function shown(data: AccountsOverview = overview) {
+  gateway.getAccounts.mockResolvedValue(data);
+  render(<AccountsView />);
+  await waitFor(() => expect(screen.queryByText("Chargement…")).not.toBeInTheDocument());
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  gateway.prepareFirstStart.mockResolvedValue(null);
+  gateway.getAccountLists.mockResolvedValue(lists);
+  gateway.onAccountsChanged.mockResolvedValue(() => {});
+  for (const change of [
+    gateway.createAccount,
+    gateway.changeAccount,
+    gateway.closeAccount,
+    gateway.reopenAccount,
+    gateway.reorderAccount,
+    gateway.createAccountGroup,
+    gateway.deleteBank,
+  ]) {
+    change.mockResolvedValue(null as never);
+  }
+});
+
+describe("view accounts (ACV, UXC)", () => {
+  it("ACV-010: Budgeo starts with the interface's language, then shows the accounts", async () => {
+    gateway.getAccounts.mockReturnValue(new Promise(() => {}));
+    render(<AccountsView />);
+    expect(screen.getByText("Chargement…")).toBeInTheDocument();
+    await waitFor(() => expect(gateway.prepareFirstStart).toHaveBeenCalledWith("fr"));
+  });
+
+  it("ACV-010, UXC-270: when the accounts cannot be read, Try again reads them again", async () => {
+    gateway.getAccounts.mockRejectedValueOnce({ code: "storage_failure" });
+    gateway.getAccounts.mockResolvedValueOnce(overview);
+    render(<AccountsView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Réessayer" }));
+    expect(await screen.findByText("Compte courant")).toBeInTheDocument();
+  });
+
+  it("ACV-260: with no account at all, the view says so", async () => {
+    await shown(empty);
+    expect(screen.getByText("Aucun compte pour l'instant")).toBeInTheDocument();
+  });
+
+  it("ACV-210, ACV-020: closed accounts are hidden; Ctrl+H shows them, marked", async () => {
+    await shown();
+    expect(screen.queryByText("Ancien compte")).not.toBeInTheDocument();
+    press("h", { ctrlKey: true });
+    expect(await screen.findByText("Ancien compte")).toBeInTheDocument();
+    expect(screen.getByText("Clôturé")).toBeInTheDocument();
+  });
+
+  it("UXC-090, UXC-080: the first account is selected; Down selects the next", async () => {
+    await shown();
+    expect(screen.getByRole("row", { name: /Compte courant/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    press("ArrowDown");
+    expect(screen.getByRole("row", { name: /Compte joint/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("ACV-030, ACV-040, ACV-230: Ctrl+N then Ctrl+Enter creates the account", async () => {
+    await shown();
+    press("ArrowDown");
+    press("n", { ctrlKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte" });
+    const name = within(dialog).getByRole("textbox", { name: "Nom" });
+    expect(name).toHaveFocus();
+    fireEvent.change(name, { target: { value: "Livret jeune" } });
+    press("Enter", { ctrlKey: true });
+    await waitFor(() =>
+      expect(gateway.createAccount).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "Livret jeune",
+          account_group_id: "g1",
+          holder_ids: ["me"],
+        }),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("ACV-030, ACV-240: Ctrl+N with no account group opens no dialog and says why", async () => {
+    gateway.getAccountLists.mockResolvedValue({ ...lists, account_groups: [] });
+    await shown({ account_groups: [], overall_total: totals });
+    press("n", { ctrlKey: true });
+    expect(await screen.findByText("Créez d'abord un groupe de comptes.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("ACV-070, UXC-190: a refused value keeps the dialog, its message at the field", async () => {
+    gateway.createAccount.mockRejectedValue({ code: "refused", refusals: ["name_taken"] });
+    await shown();
+    press("n", { ctrlKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte" });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Nom" }), {
+      target: { value: "Compte joint" },
+    });
+    press("Enter", { ctrlKey: true });
+    const name = await within(dialog).findByRole("textbox", { name: "Nom" });
+    await waitFor(() =>
+      expect(name).toHaveAccessibleDescription("Un autre compte porte déjà ce nom."),
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("UXC-020: Escape closes the account dialog and changes nothing", async () => {
+    await shown();
+    press("n", { ctrlKey: true });
+    await screen.findByRole("dialog");
+    press("Escape");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(gateway.createAccount).not.toHaveBeenCalled();
+  });
+
+  it("ACV-050, ACV-060: F2 opens the selected account; Save sends its values", async () => {
+    await shown();
+    press("F2");
+    const dialog = await screen.findByRole("dialog", { name: "Modifier « Compte courant »" });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Nom" }), {
+      target: { value: "Quotidien" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Enregistrer/ }));
+    await waitFor(() =>
+      expect(gateway.changeAccount).toHaveBeenCalledWith(
+        "a1",
+        expect.objectContaining({ name: "Quotidien", opening_balance: 10_000 }),
+      ),
+    );
+  });
+
+  it("ACV-090, ACV-100: Ctrl+W asks, Enter closes the account", async () => {
+    await shown();
+    press("w", { ctrlKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Clôturer « Compte courant » ?" });
+    expect(dialog).toBeInTheDocument();
+    press("Enter");
+    await waitFor(() => expect(gateway.closeAccount).toHaveBeenCalledWith("a1"));
+  });
+
+  it("ACV-110: Ctrl+W on a closed account reopens it without asking", async () => {
+    await shown();
+    press("h", { ctrlKey: true });
+    await screen.findByText("Ancien compte");
+    press("ArrowDown");
+    press("ArrowDown");
+    press("w", { ctrlKey: true });
+    await waitFor(() => expect(gateway.reopenAccount).toHaveBeenCalledWith("a3"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("ACV-120, UXC-120: Alt+Up moves the selected account before the one shown above", async () => {
+    await shown();
+    press("ArrowDown");
+    press("ArrowUp", { altKey: true });
+    await waitFor(() => expect(gateway.reorderAccount).toHaveBeenCalledWith("a2", 1));
+  });
+
+  it("ACV-130, ACV-150, ACV-160: Ctrl+L, then Ctrl+N and Enter adds an account group", async () => {
+    await shown();
+    press("l", { ctrlKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Groupes, banques, titulaires" });
+    press("n", { ctrlKey: true });
+    const typed = await within(dialog).findByRole("textbox");
+    fireEvent.change(typed, { target: { value: "Projets" } });
+    press("Enter");
+    await waitFor(() => expect(gateway.createAccountGroup).toHaveBeenCalledWith("Projets"));
+  });
+
+  it("ACV-170, ACV-370: Delete on a bank in use says why it stays", async () => {
+    gateway.deleteBank.mockRejectedValue({ code: "in_use", account_count: 2 });
+    await shown();
+    press("l", { ctrlKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Groupes, banques, titulaires" });
+    press("ArrowRight");
+    await within(dialog).findByText("Banque Alpha");
+    press("Delete");
+    expect(
+      await within(dialog).findByText(
+        "Impossible de supprimer « Banque Alpha » : 2 comptes l'utilisent, clôturés compris.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("the view reads again when the accounts change", async () => {
+    let changed = () => {};
+    gateway.onAccountsChanged.mockImplementation(async (onChange) => {
+      changed = onChange;
+      return () => {};
+    });
+    await shown();
+    const reads = gateway.getAccounts.mock.calls.length;
+    await act(async () => changed());
+    await waitFor(() => expect(gateway.getAccounts.mock.calls.length).toBeGreaterThan(reads));
+  });
+
+  it("ACV-030, ACV-250: Ctrl+N with groups but no holder says to create one first", async () => {
+    gateway.getAccountLists.mockResolvedValue({ ...lists, holders: [] });
+    await shown();
+    press("n", { ctrlKey: true });
+    expect(await screen.findByText("Créez d'abord un titulaire.")).toBeInTheDocument();
+  });
+
+  it("UXC-070: Escape answers no to closing; the account stays open", async () => {
+    await shown();
+    press("w", { ctrlKey: true });
+    await screen.findByRole("dialog", { name: "Clôturer « Compte courant » ?" });
+    press("Escape");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(gateway.closeAccount).not.toHaveBeenCalled();
+  });
+
+  it("ACV-080, UXC-190, UXC-240: a refused change keeps the dialog, focuses the field, clears on edit", async () => {
+    gateway.changeAccount.mockRejectedValue({
+      code: "refused",
+      refusals: ["account_number_taken"],
+    });
+    await shown();
+    press("F2");
+    const dialog = await screen.findByRole("dialog", { name: "Modifier « Compte courant »" });
+    press("Enter", { ctrlKey: true });
+    const number = within(dialog).getByRole("textbox", { name: "Numéro de compte" });
+    await waitFor(() => expect(number).toHaveFocus());
+    expect(number).toHaveAccessibleDescription("Un autre compte a déjà ce numéro de compte.");
+    fireEvent.change(number, { target: { value: "FR76 1" } });
+    expect(number).not.toHaveAccessibleDescription();
+  });
+
+  it("ACV-220: a new account starts in the selected account's group", async () => {
+    const second = structuredClone(overview);
+    second.account_groups[1].accounts = [account("a9", "Livret A", "g2", 1)];
+    await shown(second);
+    press("ArrowDown");
+    press("ArrowDown");
+    press("n", { ctrlKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte" });
+    expect(within(dialog).getByRole("combobox", { name: "Groupe" })).toHaveValue("g2");
+  });
+
+  it("ACV-390: the account types are offered in the order of ACC-160", async () => {
+    await shown();
+    press("n", { ctrlKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte" });
+    const types = within(within(dialog).getByRole("combobox", { name: "Type" })).getAllByRole(
+      "option",
+    );
+    expect(types.map((option) => option.textContent)).toEqual([
+      "Courant",
+      "Épargne",
+      "Carte à débit différé",
+      "Prêt",
+      "Placement",
+      "Espèces",
+    ]);
+  });
+
+  it("UXC-210, UXC-220: typing narrows the holders, Enter adds one, Backspace removes it", async () => {
+    gateway.getAccountLists.mockResolvedValue({
+      ...lists,
+      holders: [...lists.holders, { holder_id: "cam", name: "Camille", account_count: 0 }],
+    });
+    await shown();
+    press("n", { ctrlKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte" });
+    const add = within(dialog).getByRole("textbox", { name: "Ajouter un titulaire" });
+    fireEvent.change(add, { target: { value: "cam" } });
+    fireEvent.keyDown(add, { key: "Enter" });
+    expect(within(dialog).getByRole("button", { name: "Retirer Camille" })).toBeInTheDocument();
+    fireEvent.keyDown(add, { key: "Backspace" });
+    expect(within(dialog).queryByRole("button", { name: "Retirer Camille" })).toBeNull();
+    expect(gateway.createAccount).not.toHaveBeenCalled();
+  });
+
+  it("UXC-070: Enter on Cancel answers no", async () => {
+    await shown();
+    press("w", { ctrlKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Clôturer « Compte courant » ?" });
+    fireEvent.keyDown(within(dialog).getByRole("button", { name: /Annuler/ }), { key: "Enter" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(gateway.closeAccount).not.toHaveBeenCalled();
+  });
+
+  it("ACV-150, ACV-160: F2 renames the selected item in place", async () => {
+    gateway.renameAccountGroup.mockResolvedValue(null);
+    await shown();
+    press("l", { ctrlKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Groupes, banques, titulaires" });
+    press("F2");
+    const typed = await within(dialog).findByRole("textbox");
+    fireEvent.change(typed, { target: { value: "Quotidien" } });
+    press("Enter");
+    await waitFor(() => expect(gateway.renameAccountGroup).toHaveBeenCalledWith("g1", "Quotidien"));
+  });
+
+  it("ACV-170: Delete removes an item no account uses, without asking", async () => {
+    gateway.deleteAccountGroup.mockResolvedValue(null);
+    await shown();
+    press("l", { ctrlKey: true });
+    await screen.findByRole("dialog", { name: "Groupes, banques, titulaires" });
+    press("ArrowDown");
+    press("Delete");
+    await waitFor(() => expect(gateway.deleteAccountGroup).toHaveBeenCalledWith("g2"));
+  });
+
+  it("ACV-200: Escape closes the lists dialog", async () => {
+    await shown();
+    press("l", { ctrlKey: true });
+    await screen.findByRole("dialog", { name: "Groupes, banques, titulaires" });
+    press("Escape");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+});
