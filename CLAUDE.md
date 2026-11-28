@@ -4,17 +4,18 @@ This project runs daneel's flow (`flow@daneel`) and app (`app@daneel`); their `m
 
 ## Where knowledge lives
 
-- **Spec** — expected behaviour, technology-agnostic. Repository `phileggel/budgeo-spec`, cloned (gitignored) in `docs/spec/`: `git -C docs/spec pull` before reading it. Never edited here; it changes only through `/app:spec-proposal`.
-  - `core/` holds the business rules; `surfaces/` (frontend, MCP, CLI) holds what each surface adds. A surface cites a core rule by its ID, never restates it.
-  - A frontend surface spec names views, navigation, keyboard, states and messages; it never describes a mock in text.
-- **Mocks** — repository `phileggel/budgeo-design`, by view: the view id is the same in the design, the spec and the code.
-- **Contracts** — technical exchanges (commands, types, errors, agent tools): `docs/contracts/`, one per core domain, plus one for MCP.
-- **ADRs** — technical choices costly to reverse: `docs/adr/` (its README holds the gate).
-- A spec never names a technology; a contract or an ADR never states a business rule.
+- **Spec**: the expected behaviour, independent of any technology. It lives in the repository `phileggel/budgeo-spec`, cloned in `docs/spec/` and ignored by git. Run `git -C docs/spec pull` before reading it. It is never edited here: it changes only through `/app:spec-proposal`.
+  - `core/` holds the business rules. `surfaces/` holds what each surface adds: the frontend, MCP and the CLI. A surface cites a core rule by its ID and never restates it.
+  - A frontend spec names views, navigation, keyboard use, states and messages. It never describes a mock in text.
+- **Mocks**: the repository `phileggel/budgeo-design`, one folder per view. A view has the same ID in the mocks, the spec and the code.
+- **Contracts**: the technical exchanges (commands, types, errors, MCP tools). `docs/contracts/` will hold one contract per core domain and one for MCP.
+- **ADRs**: the technical choices that are costly to reverse, in `docs/adr/`. Its README holds the gate.
+- A spec never names a technology.
+- A contract or an ADR never states a business rule.
 
 ## Limits
 
-- Never commit or push to `main`; never publish a release; never bypass a hook.
+- Never commit or push to `main`. Never publish a release. Never bypass a hook.
 - Never add a `Co-Authored-By` line to a commit, nor a generated-by line to a pull request.
 - Real banking data never enters the repository, an issue, a pull request or a mock. The MS Comptes Bancaires exports (`C:\Users\phili\Documents\MS Comptes Bancaires\`) are read-only reference data: read them, never copy them.
-- Merge only through the ruleset's methods (squash or rebase), on green.
+- Merge with squash or rebase only, when all checks pass.
