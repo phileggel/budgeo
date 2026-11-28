@@ -1,1 +1,78 @@
 @import "tailwindcss";
+
+/* Graphite, Budgeo's design system (#16; budgeo-design@cdd78fc/proposals/16): cool greys,
+   one amber accent, Geist and Geist Mono, 28 px rows. The theme follows the system's. */
+:root {
+  color-scheme: light dark;
+  --bg: #f3f3f4;
+  --surface: #ffffff;
+  --surface-2: #ebebed;
+  --line: #e3e3e6;
+  --line-strong: #cdcdd3;
+  --text: #17171a;
+  --muted: #6f6f78;
+  --accent: #b45309;
+  --on-accent: #ffffff;
+  --accent-soft: #fcefd9;
+  --positive: #15803d;
+  --negative: #b91c1c;
+  --on-negative: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0a0a0b;
+    --surface: #111113;
+    --surface-2: #1b1b1e;
+    --line: #222226;
+    --line-strong: #34343a;
+    --text: #ededef;
+    --muted: #8a8a93;
+    --accent: #f59e0b;
+    --on-accent: #1a1203;
+    --accent-soft: #2b2110;
+    --positive: #4ade80;
+    --negative: #f87171;
+    --on-negative: #1f0707;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-positive: var(--positive);
+  --color-negative: var(--negative);
+  --color-on-negative: var(--on-negative);
+  --font-sans: "Geist Sans", system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+  --radius-ui: 4px;
+  --spacing-row: 28px;
+  --text-ui: 13px;
+  --text-small: 11px;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-ui);
+  line-height: 1.4;
+}
+
+/* A key hint inside a filled button takes the button's text colour. */
+[data-variant="primary"] kbd,
+[data-variant="danger"] kbd {
+  background: transparent;
+  color: inherit;
+  border-color: currentColor;
+  opacity: 0.8;
+}
