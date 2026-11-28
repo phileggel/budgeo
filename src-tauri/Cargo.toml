@@ -1,0 +1,27 @@
+[package]
+name = "budgeo"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "GPL-3.0-or-later"
+
+[lib]
+name = "budgeo_lib"
+
+[build-dependencies]
+tauri-build = { version = "=3.0.0-alpha.4", features = [] }
+
+# Tauri 3 and Specta are pre-releases: every version is pinned exactly (ADR-001).
+[dependencies]
+tauri = { version = "=3.0.0-alpha.6", features = [] }
+tauri-runtime-wry = "=3.0.0-alpha.6"
+serde = { version = "1", features = ["derive"] }
+specta = { version = "=2.0.0-rc.28", features = ["derive"] }
+
+[dev-dependencies]
+specta-serde = "=0.0.15"
+specta-typescript = "=0.0.15"
+
+[profile.release]
+lto = true
+strip = true

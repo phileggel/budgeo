@@ -1,0 +1,7 @@
+{
+  "app": {
+    "title": "Budgeo",
+    "version": "Version {{version}}",
+    "versionUnavailable": "The application's version cannot be found."
+  }
+}
