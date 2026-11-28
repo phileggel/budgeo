@@ -140,7 +140,10 @@ jobs:
         if: steps.gate.outputs.run == 'true' && steps.once.outputs.review == 'true'
         run: |
           set -euo pipefail
-          grep -rlZ "PRIVATE KEY" "$RUNNER_TEMP" "$HOME/.ssh" 2>/dev/null | xargs -0 -r rm -f
+          for dir in "$RUNNER_TEMP" "$HOME/.ssh"; do
+            [[ -d "$dir" ]] || continue
+            { grep -rlZ "PRIVATE KEY" "$dir" 2>/dev/null || true; } | xargs -0 -r rm -f
+          done
           ssh-add -D 2>/dev/null || true
 
       - name: Prepare the checkout, the prompt and the tools
