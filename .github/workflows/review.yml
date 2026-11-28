@@ -1,0 +1,243 @@
+name: Review
+
+# daneel's reviewers, from the pinned release (DANEEL_REF), one job per lane the diff
+# touches. A lane reviews a pull request once (daneel's loop.md § 5): its report is a PR
+# comment and fails the check on a 🔴; on a later push the job passes once every 🔴 and 🟡
+# is graded in a newer comment. The spec is read from its own repository with a read-only
+# deploy key (SPEC_DEPLOY_KEY). Sessions run on the owner's Claude subscription
+# (CLAUDE_CODE_OAUTH_TOKEN, minted with `claude setup-token`); without it the check fails
+# rather than pass a review that did not happen. A fork or Dependabot pull request gets no
+# secret, so its lanes fail closed: such a pull request is reviewed locally or by the owner.
+# The `spec` lane never runs here: the spec lives in its own repository, never in the diff.
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: review-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DANEEL_REF: app--v0.16.0
+
+jobs:
+  lanes:
+    name: Lanes touched by the diff
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      lanes: ${{ steps.detect.outputs.lanes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: phileggel/daneel
+          ref: ${{ env.DANEEL_REF }}
+          path: .daneel
+          persist-credentials: false
+      - name: Map the changed files to lanes, with the base branch's settings
+        id: detect
+        env:
+          BASE: ${{ github.base_ref || 'main' }}
+        run: |
+          set -euo pipefail
+          rm -f .claude/daneel.json
+          if git cat-file -e "origin/$BASE:.claude/daneel.json" 2>/dev/null; then
+            git show "origin/$BASE:.claude/daneel.json" > .claude/daneel.json
+          fi
+          lanes=$(git diff --name-only "origin/$BASE...HEAD" | bash .daneel/plugins/app/scripts/review-lanes.sh --json)
+          echo "lanes=$lanes" >> "$GITHUB_OUTPUT"
+          echo "$lanes"
+
+  review:
+    name: reviewer-${{ matrix.lane }}
+    needs: lanes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      SESSION_LOG: /home/runner/work/_temp/claude-execution-output.json
+      TREE: /home/runner/work/_temp/branch
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [backend, arch, frontend, sql, infra, security, e2e, contract, adr, guides]
+    steps:
+      - name: Skip a lane the diff does not touch
+        id: gate
+        env:
+          LANES: ${{ needs.lanes.outputs.lanes }}
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          if [[ "$(jq -r --arg l "$LANE" '.[$l]' <<<"$LANES")" == "true" ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "reviewer-$LANE: no file of its lane changed"
+          fi
+
+      - name: Require the subscription token
+        if: steps.gate.outputs.run == 'true'
+        env:
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [[ -z "$TOKEN" ]]; then
+            echo "::error::CLAUDE_CODE_OAUTH_TOKEN is not set: the reviewer cannot run, and a review that did not happen must not pass."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.gate.outputs.run == 'true'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.gate.outputs.run == 'true'
+        with:
+          repository: phileggel/daneel
+          ref: ${{ env.DANEEL_REF }}
+          path: .daneel
+          persist-credentials: false
+
+      - name: Review a pull request once
+        id: once
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          code=0
+          python3 .daneel/plugins/app/scripts/lane-reviewed.py "$PR_NUMBER" "$LANE" || code=$?
+          case "$code" in
+            3) echo "review=true" >> "$GITHUB_OUTPUT" ;;
+            0) echo "review=false" >> "$GITHUB_OUTPUT" ;;
+            *) exit 1 ;;
+          esac
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.gate.outputs.run == 'true' && steps.once.outputs.review == 'true'
+        with:
+          repository: phileggel/budgeo-spec
+          ssh-key: ${{ secrets.SPEC_DEPLOY_KEY }}
+          path: docs/spec
+          persist-credentials: false
+
+      - name: Forget the deploy key before the session starts
+        if: steps.gate.outputs.run == 'true' && steps.once.outputs.review == 'true'
+        run: |
+          set -euo pipefail
+          grep -rlZ "PRIVATE KEY" "$RUNNER_TEMP" "$HOME/.ssh" 2>/dev/null | xargs -0 -r rm -f
+          ssh-add -D 2>/dev/null || true
+
+      - name: Prepare the checkout, the prompt and the tools
+        id: prepare
+        if: steps.gate.outputs.run == 'true' && steps.once.outputs.review == 'true'
+        env:
+          BASE: ${{ github.base_ref || 'main' }}
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          bash .daneel/plugins/app/scripts/review-prepare.sh "origin/$BASE" "$TREE"
+          {
+            echo "tools=$(bash .daneel/plugins/app/scripts/review-tools.sh "$LANE")"
+            echo "prompt<<PROMPT_END"
+            bash .daneel/plugins/app/scripts/review-prompt.sh "$LANE" "$TREE"
+            echo "PROMPT_END"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Run the reviewer
+        if: steps.prepare.outcome == 'success'
+        uses: anthropics/claude-code-action@c3d45e8e941e1b2ad7b278c57482d9c5bf1f35b3 # v1.0.99
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          prompt: ${{ steps.prepare.outputs.prompt }}
+          claude_args: |
+            --model claude-sonnet-5-5
+            --max-turns 80
+            --add-dir ${{ env.TREE }}
+            --allowedTools ${{ steps.prepare.outputs.tools }}
+
+      - name: Redact secrets from what leaves the runner
+        # The secrets' exact values (every line of the deploy key included), then any
+        # token shape, are removed from the report and the session log.
+        if: ${{ steps.prepare.outcome == 'success' && !cancelled() }}
+        env:
+          SECRET_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          SECRET_KEY: ${{ secrets.SPEC_DEPLOY_KEY }}
+          SECRET_GITHUB: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          scrub() {
+            python3 -c '
+          import os, re, sys
+          text = sys.stdin.read()
+          values = [os.environ.get(n, "") for n in ("SECRET_TOKEN", "SECRET_GITHUB")]
+          values += [l.strip() for l in os.environ.get("SECRET_KEY", "").splitlines() if l.strip() and "-----" not in l]
+          for v in sorted(filter(None, values), key=len, reverse=True):
+              text = text.replace(v, "[redacted]")
+          text = re.sub(r"sk-ant-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{20,}", "[redacted]", text)
+          sys.stdout.write(text)'
+          }
+          for f in .review/reviewer-*.md; do [[ -e "$f" ]] && { scrub < "$f" > "$f.tmp" && mv "$f.tmp" "$f"; }; done
+          if [[ -f "$SESSION_LOG" ]]; then scrub < "$SESSION_LOG" > review-session.json; fi
+
+      - name: Keep the session log
+        if: ${{ steps.prepare.outcome == 'success' && !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: review-session-${{ matrix.lane }}
+          path: review-session.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Post the report and fail on a critical
+        if: ${{ steps.prepare.outcome == 'success' && !cancelled() }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          LANE: ${{ matrix.lane }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          report=$(ls -t .review/reviewer-"$LANE"-*.md 2>/dev/null | head -n 1 || true)
+          marker="<!-- review:$LANE -->"
+          if [[ -z "$report" ]]; then
+            last=$(jq -r 'if type=="array" then .[] else . end | select(.type=="result") | .result // empty' review-session.json 2>/dev/null | tail -c 1500 || true)
+            if grep -qiE "hit your (session|usage|weekly) limit|usage limit reached" <<<"$last"; then
+              heading="did not run (usage limit)"
+            else
+              heading="no report"
+            fi
+            body=$(printf '%s\n## reviewer-%s — %s\n\n[run](%s)\n\n> %s\n' "$marker" "$LANE" "$heading" "$RUN_URL" "${last:-(no final message)}")
+            criticals=1
+          else
+            criticals=$( { grep -Eo '[0-9]+ critical' "$report" || true; } | grep -Eo '[0-9]+' | head -n 1 || true)
+            if [[ -z "$criticals" ]]; then
+              if grep -qE '^(#+ +|- +)?🔴' "$report"; then criticals=1
+              elif grep -qE '✅|🟡|🔵' "$report"; then criticals=0
+              elif grep -qE '^ℹ️ No .+ files modified — review skipped\.' "$report"; then criticals=0
+              else criticals=1
+              fi
+            fi
+            body=$(printf '%s\n%s\n\n[run](%s)\n' "$marker" "$(head -c 60000 "$report")" "$RUN_URL")
+          fi
+          gh pr comment "$PR_NUMBER" --body "$body"
+          if [[ "$criticals" != "0" ]]; then
+            echo "::error::reviewer-$LANE reported $criticals critical finding(s): see the PR comment."
+            exit 1
+          fi
