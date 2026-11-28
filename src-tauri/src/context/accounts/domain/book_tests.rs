@@ -49,8 +49,13 @@ fn create(book: &mut AccountBook, name: &str) -> AccountId {
     book.create_account(values, today()).unwrap().0
 }
 
+/// The account as the book holds it; a test that asks for a missing one fails here.
+fn stored<'a>(book: &'a AccountBook, id: &AccountId) -> &'a Account {
+    book.account(id).expect("the account exists")
+}
+
 fn values_of(book: &AccountBook, id: &AccountId) -> AccountValues {
-    book.account(id).unwrap().values()
+    stored(book, id).values()
 }
 
 fn refusals(result: Result<impl std::fmt::Debug, AccountsError>) -> Vec<Refusal> {
@@ -273,7 +278,7 @@ fn test_acc150_account_takes_the_defaults_and_comes_last_in_its_group() {
     let mut book = started();
     create(&mut book, "Premier");
     let id = create(&mut book, "Second");
-    let account = book.account(&id).unwrap();
+    let account = stored(&book, &id);
     assert_eq!(account.position, 2);
     assert_eq!(account.account_type, AccountType::Current);
     assert_eq!(account.account_number, None);
@@ -351,7 +356,7 @@ fn test_acc190_overdraft_limit_of_zero_is_kept_apart_from_none() {
     let mut values = new_account(&book, "Courant");
     values.overdraft_limit = Some(Amount(0));
     let (id, _) = book.create_account(values, today()).unwrap();
-    assert_eq!(book.account(&id).unwrap().overdraft_limit, Some(Amount(0)));
+    assert_eq!(stored(&book, &id).overdraft_limit, Some(Amount(0)));
 }
 
 #[test]
@@ -396,7 +401,7 @@ fn test_acc210_account_renamed_records_account_renamed() {
     let mut values = values_of(&book, &id);
     values.name = "Quotidien".to_owned();
     let ((), facts) = book.change_account(&id, values).unwrap();
-    assert_eq!(book.account(&id).unwrap().name, "Quotidien");
+    assert_eq!(stored(&book, &id).name, "Quotidien");
     assert_eq!(facts, [Fact::AccountRenamed]);
 }
 
@@ -408,8 +413,8 @@ fn test_acc220_account_moved_goes_last_and_its_old_group_closes_up() {
     let mut values = values_of(&book, &first);
     values.account_group_id = group(&book, 2);
     let ((), facts) = book.change_account(&first, values).unwrap();
-    assert_eq!(book.account(&first).unwrap().position, 1);
-    assert_eq!(book.account(&second).unwrap().position, 1);
+    assert_eq!(stored(&book, &first).position, 1);
+    assert_eq!(stored(&book, &second).position, 1);
     assert_eq!(facts, [Fact::AccountMoved]);
 }
 
@@ -420,9 +425,9 @@ fn test_acc230_account_reordered_keeps_the_others_in_order() {
     let second = create(&mut book, "Second");
     let third = create(&mut book, "Troisième");
     let ((), facts) = book.reorder_account(&third, 1).unwrap();
-    assert_eq!(book.account(&third).unwrap().position, 1);
-    assert_eq!(book.account(&first).unwrap().position, 2);
-    assert_eq!(book.account(&second).unwrap().position, 3);
+    assert_eq!(stored(&book, &third).position, 1);
+    assert_eq!(stored(&book, &first).position, 2);
+    assert_eq!(stored(&book, &second).position, 3);
     assert_eq!(facts, [Fact::AccountsReordered]);
 }
 
@@ -500,7 +505,7 @@ fn test_acc280_account_closed_keeps_its_group_and_position() {
     create(&mut book, "Premier");
     let id = create(&mut book, "Second");
     let ((), facts) = book.close_account(&id).unwrap();
-    let account = book.account(&id).unwrap();
+    let account = stored(&book, &id);
     assert_eq!(account.account_state, AccountState::Closed);
     assert_eq!(account.position, 2);
     assert_eq!(facts, [Fact::AccountClosed]);
@@ -635,7 +640,7 @@ fn test_acc260_bank_holders_number_note_and_limit_changed_record_one_fact() {
     values.bank_id = None;
     let ((), facts) = book.change_account(&id, values).unwrap();
     assert_eq!(facts, [Fact::AccountDetailsChanged]);
-    assert_eq!(book.account(&id).unwrap().bank_id, None);
+    assert_eq!(stored(&book, &id).bank_id, None);
 }
 
 #[test]
@@ -699,7 +704,8 @@ fn test_acc320_group_reordered_to_its_position_and_bank_holder_renamed_to_their_
             .is_empty()
     );
     let holder = me(&book);
-    assert!(book.rename_holder(&holder, "Moi").unwrap().1.is_empty());
+    let ((), facts) = book.rename_holder(&holder, "Moi").unwrap();
+    assert!(facts.is_empty());
 }
 
 #[test]

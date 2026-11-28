@@ -98,10 +98,8 @@ mod tests {
 
     #[test]
     fn test_acc020_name_typed_with_a_separate_accent_compares_as_the_accented_letter() {
-        assert_eq!(
-            name_key(&clean_name("E\u{301}pargne").unwrap()),
-            name_key("épargne")
-        );
+        let name = clean_name("E\u{301}pargne").unwrap();
+        assert_eq!(name_key(&name), name_key("épargne"));
     }
 
     #[test]

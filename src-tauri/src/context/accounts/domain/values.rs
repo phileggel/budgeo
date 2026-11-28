@@ -167,10 +167,8 @@ mod tests {
     #[test]
     fn test_acc010_amount_with_a_fraction_of_a_cent_is_refused_when_read() {
         assert!(serde_json::from_str::<Amount>("12.5").is_err());
-        assert_eq!(
-            serde_json::from_str::<Amount>("-1250").unwrap(),
-            Amount(-1250)
-        );
+        let read: Amount = serde_json::from_str("-1250").unwrap();
+        assert_eq!(read, Amount(-1250));
     }
 
     #[test]

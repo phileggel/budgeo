@@ -44,7 +44,8 @@ async fn test_acc030_first_start_after_everything_was_deleted_creates_nothing() 
             .unwrap();
     }
     accounts.prepare_first_start(Language::Fr).await.unwrap();
-    assert!(accounts.lists().await.unwrap().account_groups.is_empty());
+    let lists = accounts.lists().await.unwrap();
+    assert!(lists.account_groups.is_empty());
 }
 
 #[tokio::test]
@@ -103,5 +104,6 @@ async fn test_acc380_refused_change_leaves_the_stored_account_as_it_was() {
             refusals: vec![Refusal::NoHolder]
         })
     );
-    assert_eq!(accounts.accounts().await.unwrap(), before);
+    let after = accounts.accounts().await.unwrap();
+    assert_eq!(after, before);
 }

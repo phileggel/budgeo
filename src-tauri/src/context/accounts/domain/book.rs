@@ -573,7 +573,10 @@ impl AccountBook {
             Ok(Some(number)) => {
                 let key = account_number_key(&number);
                 if others().any(|a| {
-                    a.account_number.as_deref().map(account_number_key) == Some(key.clone())
+                    a.account_number
+                        .as_deref()
+                        .map(account_number_key)
+                        .is_some_and(|other| other == key)
                 }) {
                     refusals.push(Refusal::AccountNumberTaken);
                 }
