@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT holder_id, name FROM holder",
+  "describe": {
+    "columns": [
+      {
+        "name": "holder_id",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "37a52e03595295ccff4c93de0c9c25b74d94584a26da4be802e3eea2438a1cb5"
+}

@@ -1,0 +1,32 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT account_group_id, name, position FROM account_group ORDER BY position",
+  "describe": {
+    "columns": [
+      {
+        "name": "account_group_id",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "position",
+        "ordinal": 2,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "c5e0dbd902007c4b2e954909a0612d9d4ec616e749b9bfb8d7ec9df045725d1e"
+}

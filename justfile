@@ -2,6 +2,9 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 core := "--manifest-path src-tauri/Cargo.toml"
 
+# The backend's queries are checked against src-tauri/.sqlx, never a live database.
+export SQLX_OFFLINE := "true"
+
 # List the recipes
 default:
     @just --list
@@ -17,6 +20,13 @@ dev: (_used "dev")
 # Write the frontend's copy of the core's types (src/bindings.ts)
 generate-types: (_used "generate-types")
     cargo test {{core}} --quiet export_bindings
+
+# Rewrite src-tauri/.sqlx after a query or a migration changes (needs sqlx-cli; rebuilds
+# a throwaway database in src-tauri/target, never the owner's)
+prepare-sqlx:
+    cd src-tauri && mkdir -p target && rm -f target/sqlx-dev.sqlite && \
+        DATABASE_URL="sqlite:$PWD/target/sqlx-dev.sqlite" SQLX_OFFLINE=false cargo sqlx database setup --source migrations && \
+        DATABASE_URL="sqlite:$PWD/target/sqlx-dev.sqlite" SQLX_OFFLINE=false cargo sqlx prepare -- --all-targets
 
 # Format the frontend and the core
 format:

@@ -1,0 +1,92 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT account_id, name, account_group_id, position, account_type, bank_id,\n                      account_number, note, opening_date, opening_balance, overdraft_limit,\n                      left_out_of_totals, account_state\n               FROM account ORDER BY account_group_id, position",
+  "describe": {
+    "columns": [
+      {
+        "name": "account_id",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "account_group_id",
+        "ordinal": 2,
+        "type_info": "Text"
+      },
+      {
+        "name": "position",
+        "ordinal": 3,
+        "type_info": "Integer"
+      },
+      {
+        "name": "account_type",
+        "ordinal": 4,
+        "type_info": "Text"
+      },
+      {
+        "name": "bank_id",
+        "ordinal": 5,
+        "type_info": "Text"
+      },
+      {
+        "name": "account_number",
+        "ordinal": 6,
+        "type_info": "Text"
+      },
+      {
+        "name": "note",
+        "ordinal": 7,
+        "type_info": "Text"
+      },
+      {
+        "name": "opening_date",
+        "ordinal": 8,
+        "type_info": "Text"
+      },
+      {
+        "name": "opening_balance",
+        "ordinal": 9,
+        "type_info": "Integer"
+      },
+      {
+        "name": "overdraft_limit",
+        "ordinal": 10,
+        "type_info": "Integer"
+      },
+      {
+        "name": "left_out_of_totals",
+        "ordinal": 11,
+        "type_info": "Integer"
+      },
+      {
+        "name": "account_state",
+        "ordinal": 12,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "16b96143eab2fa01156bdc87fca1e67d160e839da53d9f7d6bc6ae190a4d5c0c"
+}

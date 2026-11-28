@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO account_holder (account_id, holder_id, ordinal) VALUES (?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "64c82bebfca7692f7e40d65f964f11147da4b220ff6cff9d6bc52d4e70738dcc"
+}

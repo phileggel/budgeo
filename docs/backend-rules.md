@@ -31,11 +31,14 @@ The rules of the Rust backend (`src-tauri/`): the core and the agent and CLI sur
 
 ## Repositories
 
-- A repository is a trait; its implementation uses SQLite through compile-time checked queries. Every query takes its values as parameters;
-  no query is built by joining strings.
+- A repository is a trait; its implementation uses SQLite through compile-time checked
+  queries. Every query takes its values as parameters; no query is built by joining strings.
 - The schema changes only through a new migration in `migrations/`; a migration is never
   edited once merged.
-- How amounts are stored: an ADR to be written (ticket #14).
+- Queries are checked at compile time against `src-tauri/.sqlx` (`just prepare-sqlx` rewrites
+  it after a query or a migration changes); CI never reaches a live database.
+- An amount is stored as `i64` cents (`Amount`, ACC-010); a date as `YYYY-MM-DD`. How each
+  crosses to the frontend is its contract's.
 
 ## Security and privacy
 
