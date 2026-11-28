@@ -1,0 +1,92 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { Amount } from "./Amount";
+import { Button } from "./Button";
+import { Kbd } from "./Kbd";
+import { StatusBadge } from "./StatusBadge";
+import { TextField } from "./TextField";
+
+/** Finds a text whatever the spaces Intl puts in it (U+202F, U+00A0). */
+const amount = (text: string) =>
+  screen.getByText(
+    (_, element) =>
+      element?.hasAttribute("data-tone") === true &&
+      element.textContent?.replace(/\s/g, " ") === text,
+  );
+
+describe("Graphite components (#16)", () => {
+  it("a button shows its label and its kind, and acts on a click", () => {
+    const act = vi.fn();
+    render(
+      <Button variant="primary" onClick={act}>
+        Créer
+      </Button>,
+    );
+    const button = screen.getByRole("button", { name: "Créer" });
+    expect(button).toHaveAttribute("data-variant", "primary");
+    expect(button).toHaveAttribute("type", "button");
+    fireEvent.click(button);
+    expect(act).toHaveBeenCalledTimes(1);
+  });
+
+  it("a disabled button does not act", () => {
+    const act = vi.fn();
+    render(
+      <Button disabled onClick={act}>
+        Créer
+      </Button>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Créer" }));
+    expect(act).not.toHaveBeenCalled();
+  });
+
+  it("a key hint shows its key", () => {
+    render(<Kbd>Ctrl</Kbd>);
+    expect(screen.getByText("Ctrl").tagName).toBe("KBD");
+  });
+
+  it("a status badge shows its text", () => {
+    render(<StatusBadge>Clôturé</StatusBadge>);
+    expect(screen.getByText("Clôturé")).toBeInTheDocument();
+  });
+
+  it("a field is named by its label and shows its error", () => {
+    render(<TextField label="Nom" defaultValue="" error="Saisissez un nom." />);
+    const field = screen.getByRole("textbox", { name: "Nom" });
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveAccessibleDescription("Saisissez un nom.");
+  });
+
+  it("a field without an error is not marked invalid, and keeps the id it is given", () => {
+    render(<TextField label="Nom" id="accounts-dialog-name" defaultValue="" />);
+    const field = screen.getByRole("textbox", { name: "Nom" });
+    expect(field).toHaveAttribute("id", "accounts-dialog-name");
+    expect(field).not.toHaveAttribute("aria-invalid");
+    expect(field).not.toHaveAccessibleDescription();
+  });
+
+  it("an income shows in green with a plus", () => {
+    render(<Amount cents={248650} kind="flow" />);
+    expect(amount("+2 486,50 €")).toHaveAttribute("data-tone", "positive");
+  });
+
+  it("an expense shows in the text colour with a minus", () => {
+    render(<Amount cents={-1234} kind="flow" />);
+    expect(amount("−12,34 €")).toHaveAttribute("data-tone", "neutral");
+  });
+
+  it("a negative balance shows in red, a positive one with no sign", () => {
+    render(
+      <>
+        <Amount cents={-34210} kind="balance" />
+        <Amount cents={8000} kind="balance" />
+      </>,
+    );
+    expect(amount("−342,10 €")).toHaveAttribute("data-tone", "negative");
+    expect(amount("80,00 €")).toHaveAttribute("data-tone", "neutral");
+  });
+
+  it("a zero shows no sign, in the text colour", () => {
+    render(<Amount cents={0} kind="flow" />);
+    expect(amount("0,00 €")).toHaveAttribute("data-tone", "neutral");
+  });
+});
