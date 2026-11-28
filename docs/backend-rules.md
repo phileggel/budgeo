@@ -1,6 +1,6 @@
 # Backend rules
 
-The rules of the Rust core (`src-tauri/`). Where code lives: [`ARCHITECTURE.md`](../ARCHITECTURE.md).
+The rules of the Rust backend (`src-tauri/`): the core and the agent and CLI surfaces it serves. Where code lives: [`ARCHITECTURE.md`](../ARCHITECTURE.md).
 
 ## Contexts and use cases
 

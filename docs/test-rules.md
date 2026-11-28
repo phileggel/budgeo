@@ -2,7 +2,8 @@
 
 ## Every task
 
-- Each clause of a ticket's "Done when" (a field of its form) is proved by a test, written first and seen failing,
+- Each clause of a feature or bug ticket's "Done when" (a field of its form; task and flow
+  forms have none) is proved by a test, written first and seen failing,
   unless no test can prove it: the pull request then says why and how it was checked.
 - Test data is invented. No real account, amount, payee or name, ever.
 - `just harness` runs every test, as CI does.
@@ -14,7 +15,7 @@
 - The gateway is mocked; a command is never called from a test.
 - A test checks the gateway calls a view makes, with their arguments.
 
-## Core (Rust)
+## Backend (Rust)
 
 - **Unit tests**: inline, beside the code; a repository is replaced by a test double.
 - **Storage tests**: a repository against a real SQLite database in memory, with the

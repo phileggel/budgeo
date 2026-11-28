@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-This project runs daneel's flow (`flow@daneel`) and app (`app@daneel`); their `method.md` and `loop.md` are the method, and this file holds only what is this project's own.
+This project runs daneel's flow (`flow@daneel`) and app (`app@daneel`); their `method.md` and `loop.md` are the method.
 
 ## Where knowledge lives
 
@@ -9,8 +9,8 @@ This project runs daneel's flow (`flow@daneel`) and app (`app@daneel`); their `m
   - A frontend spec names views, navigation, keyboard use, states and messages. It never describes a mock in text.
 - **Mocks**: the repository `phileggel/budgeo-design`, one folder per view. A view has the same ID in the mocks, the spec and the code.
 - **Contracts**: the technical exchanges (commands, types, errors, the agent's MCP tools): `docs/contracts/`, one per core domain and one for the agent. Its README holds the format.
-- **ADRs**: the technical choices that are costly to reverse, in `docs/adr/`. Its README holds the gate.
-- **Code**: `ARCHITECTURE.md` maps it; `docs/*-rules.md` hold the rules of the core, the frontend, the tests and the commits.
+- **ADRs**: the technical choices that are costly to reverse, in `docs/adr/`. Its README holds the gate and who authorizes one.
+- **Code**: `ARCHITECTURE.md` maps it; `docs/*-rules.md` hold the rules of the backend, the frontend, the tests and the commits.
 - A spec never names a technology.
 - A contract or an ADR never states a business rule.
 

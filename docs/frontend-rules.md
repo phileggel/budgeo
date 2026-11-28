@@ -5,18 +5,18 @@ The rules of the React frontend (`src/`). Where code lives: [`ARCHITECTURE.md`](
 ## Features
 
 - One folder per view of the spec, `features/<view-id>/`, named with the view's ID.
-- The core is called only from a feature's `gateway.ts`, through `commands` (generated or,
+- The backend is called only from a feature's `gateway.ts`, through `commands` (generated or,
   until ticket #15, `src/commands.ts`). A component never calls a command.
 - A hook (`use<Something>.ts`) holds a view's state and calls the gateway. An effect that
   calls the gateway ignores a result that arrives after the component is gone.
-- A presenter holds pure functions that turn core data into what the view shows (amounts,
+- A presenter holds pure functions that turn backend data into what the view shows (amounts,
   dates, labels): no state, no call.
 - `features/shared/` is the one folder that is not a view: it holds what several views use.
   A feature imports another feature only through it.
 
 ## Errors
 
-- The gateway returns the core's typed error. The view shows a translated message chosen by
+- The gateway returns the backend's typed error. The view shows a translated message chosen by
   the error's code; it never shows the raw error.
 
 ## Texts and languages
