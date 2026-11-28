@@ -1,23 +1,9 @@
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { AppInfo } from "./bindings";
-import { commands } from "./commands";
+import { useAppInfo } from "./features/shell/useAppInfo";
 
 export function App() {
   const { t } = useTranslation();
-  const [info, setInfo] = useState<AppInfo | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    commands
-      .appInfo()
-      .then((value) => active && setInfo(value))
-      .catch(() => active && setFailed(true));
-    return () => {
-      active = false;
-    };
-  }, []);
+  const { info, failed } = useAppInfo();
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-2">
