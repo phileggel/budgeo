@@ -2,12 +2,6 @@
 
 This project runs daneel's flow (`flow@daneel`) and app (`app@daneel`); their `method.md` and `loop.md` are the method, and this file holds only what is this project's own.
 
-## Language
-
-- The owner writes in French: answer in French.
-- Everything in the repository is in English: code, comments, docs, issues, pull requests, commit messages.
-- Replies are terse: results, decisions needed, commands to run. No narration, no transitions.
-
 ## Where knowledge lives
 
 - **Spec** — expected behaviour, technology-agnostic. Repository `phileggel/budgeo-spec`, cloned (gitignored) in `docs/spec/`: `git -C docs/spec pull` before reading it. Never edited here; it changes only through `/app:spec-proposal`.
