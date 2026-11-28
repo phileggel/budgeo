@@ -21,7 +21,7 @@ export function TextField({
         id={fieldId}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
-        className={`h-row w-full rounded-ui border bg-surface px-2 text-text outline-none focus:border-accent focus:outline-2 focus:outline-accent-soft ${error ? "border-negative" : "border-line-strong"}`}
+        className={`h-row w-full rounded-ui border bg-surface px-2 text-text outline-hidden focus:border-accent focus:outline-2 focus:outline-solid focus:outline-accent-soft ${error ? "border-negative" : "border-line-strong"}`}
       />
       {error && (
         <p id={errorId} className="mt-1 text-small text-negative">

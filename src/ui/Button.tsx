@@ -3,9 +3,9 @@ import type { ButtonHTMLAttributes } from "react";
 type Variant = "primary" | "secondary" | "danger";
 
 const look: Record<Variant, string> = {
-  primary: "border-accent bg-accent text-on-accent hover:brightness-110",
-  secondary: "border-line-strong bg-surface text-text hover:bg-surface-2",
-  danger: "border-negative bg-negative text-on-negative hover:brightness-110",
+  primary: "border-accent bg-accent text-on-accent enabled:hover:brightness-110",
+  secondary: "border-line-strong bg-surface text-text enabled:hover:bg-surface-2",
+  danger: "border-negative bg-negative text-on-negative enabled:hover:brightness-110",
 };
 
 /** A Graphite button: 28 px high, square corners, one of three kinds. */
