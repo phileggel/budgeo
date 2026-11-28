@@ -14,5 +14,25 @@
     "vite_preview_host": "127.0.0.1",
     "global_css_import": "src/ui/global.css",
     "i18n_import": "src/i18n/config.ts"
+  },
+  "review": {
+    "glossary": "docs/spec/glossary.md",
+    "rules": {
+      "backend": ["docs/backend-rules.md", "docs/test-rules.md"],
+      "frontend": ["docs/frontend-rules.md", "docs/test-rules.md"],
+      "arch": ["ARCHITECTURE.md", "docs/backend-rules.md", "docs/frontend-rules.md"],
+      "security": ["docs/backend-rules.md"],
+      "infra": ["docs/commit-rules.md"],
+      "contract": ["docs/contracts/README.md"]
+    }
+  },
+  "flow-audit": {
+    "guides": [
+      "CLAUDE.md",
+      "ARCHITECTURE.md",
+      "docs/*-rules.md",
+      "docs/contracts/README.md",
+      "docs/adr/README.md"
+    ]
   }
 }
