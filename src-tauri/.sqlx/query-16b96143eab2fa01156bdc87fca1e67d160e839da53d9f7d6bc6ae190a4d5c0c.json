@@ -6,67 +6,145 @@
       {
         "name": "account_id",
         "ordinal": 0,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "account_id"
+          }
+        }
       },
       {
         "name": "name",
         "ordinal": 1,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "name"
+          }
+        }
       },
       {
         "name": "account_group_id",
         "ordinal": 2,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "account_group_id"
+          }
+        }
       },
       {
         "name": "position",
         "ordinal": 3,
-        "type_info": "Integer"
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "position"
+          }
+        }
       },
       {
         "name": "account_type",
         "ordinal": 4,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "account_type"
+          }
+        }
       },
       {
         "name": "bank_id",
         "ordinal": 5,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "bank_id"
+          }
+        }
       },
       {
         "name": "account_number",
         "ordinal": 6,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "account_number"
+          }
+        }
       },
       {
         "name": "note",
         "ordinal": 7,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "note"
+          }
+        }
       },
       {
         "name": "opening_date",
         "ordinal": 8,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "opening_date"
+          }
+        }
       },
       {
         "name": "opening_balance",
         "ordinal": 9,
-        "type_info": "Integer"
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "opening_balance"
+          }
+        }
       },
       {
         "name": "overdraft_limit",
         "ordinal": 10,
-        "type_info": "Integer"
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "overdraft_limit"
+          }
+        }
       },
       {
         "name": "left_out_of_totals",
         "ordinal": 11,
-        "type_info": "Integer"
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "left_out_of_totals"
+          }
+        }
       },
       {
         "name": "account_state",
         "ordinal": 12,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "account_state"
+          }
+        }
       }
     ],
     "parameters": {

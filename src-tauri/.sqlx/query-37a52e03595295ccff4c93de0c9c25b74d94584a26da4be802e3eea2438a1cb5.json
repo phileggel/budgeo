@@ -6,12 +6,24 @@
       {
         "name": "holder_id",
         "ordinal": 0,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "holder",
+            "name": "holder_id"
+          }
+        }
       },
       {
         "name": "name",
         "ordinal": 1,
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "holder",
+            "name": "name"
+          }
+        }
       }
     ],
     "parameters": {
