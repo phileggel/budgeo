@@ -1,0 +1,59 @@
+import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
+import { useDialogOpen } from "../../ui/Dialog";
+import { KeyTip } from "../../ui/KeyTip";
+
+/** The views the navigation lists, in order, each with its key (SHV-200). */
+export const VIEWS = [
+  { id: "accounts", label: "shell.accounts", key: "1", codes: ["Digit1", "Numpad1"] },
+  { id: "categories", label: "shell.categories", key: "2", codes: ["Digit2", "Numpad2"] },
+] as const;
+
+export type ViewId = (typeof VIEWS)[number]["id"];
+
+/**
+ * The shell's navigation (SHV-200): Ctrl+1, Ctrl+2, or a click on an entry, shows its view;
+ * while a dialog is open the keys do nothing, and on the view shown nothing changes.
+ */
+export function Navigation({ shown, onShow }: { shown: ViewId; onShow: (view: ViewId) => void }) {
+  const { t } = useTranslation();
+  const dialogOpen = useDialogOpen();
+  const ctrl = t("conventions.keyCtrl");
+
+  useEffect(() => {
+    if (dialogOpen) return;
+    function onKey(event: KeyboardEvent) {
+      if (!event.ctrlKey) return;
+      // UXC-160, UXC-410: a name typed in place, or an open menu, keeps its keys.
+      if ((event.target as HTMLElement).closest?.("input, textarea, [role='menu']")) return;
+      // The key's place, not its character: on an AZERTY keyboard, Ctrl+1 types "&".
+      const view = VIEWS.find((v) => (v.codes as readonly string[]).includes(event.code));
+      if (!view) return;
+      event.preventDefault();
+      onShow(view.id);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [dialogOpen, onShow]);
+
+  return (
+    <nav aria-label={t("shell.navigation")} className="flex flex-col gap-0.5">
+      {VIEWS.map((view) => {
+        const on = view.id === shown;
+        return (
+          <KeyTip key={view.id} label={t(view.label)} keys={[ctrl, view.key]} className="flex">
+            <button
+              id={`shell-nav-${view.id}`}
+              type="button"
+              aria-current={on ? "page" : undefined}
+              onClick={() => onShow(view.id)}
+              className={`w-full rounded-ui px-2 py-1.5 text-left ${on ? "bg-accent-soft font-semibold text-accent" : "text-text hover:bg-surface-2"}`}
+            >
+              {t(view.label)}
+            </button>
+          </KeyTip>
+        );
+      })}
+    </nav>
+  );
+}

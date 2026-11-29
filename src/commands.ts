@@ -3,6 +3,8 @@
 // The accounts commands are those of docs/contracts/accounts-contract.md, argument names
 // included; a failed command rejects with its AccountsError. The newer-version commands are
 // the view `shell`'s (SHV-100 to SHV-140); one that fails rejects with its NewerVersionError.
+// The categories commands are those of docs/contracts/categories-contract.md; a failed one
+// rejects with its CategoriesError.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   AccountGroupId,
@@ -12,11 +14,14 @@ import type {
   AccountValues,
   AppInfo,
   BankId,
+  CategoryId,
+  CategoryNode,
   DownloadProgress,
   HolderId,
   Language,
   NewAccount,
   NewerVersion,
+  Place,
 } from "./bindings";
 
 export const commands = {
@@ -55,6 +60,17 @@ export const commands = {
     invoke("close_account", { account_id: accountId }),
   reopenAccount: (accountId: AccountId): Promise<null> =>
     invoke("reopen_account", { account_id: accountId }),
+  getCategories: (): Promise<CategoryNode[]> => invoke("get_categories"),
+  createCategory: (name: string, place: Place): Promise<CategoryId> =>
+    invoke("create_category", { name, place }),
+  renameCategory: (categoryId: CategoryId, name: string): Promise<null> =>
+    invoke("rename_category", { category_id: categoryId, name }),
+  reorderCategory: (categoryId: CategoryId, position: number): Promise<null> =>
+    invoke("reorder_category", { category_id: categoryId, position }),
+  moveCategory: (categoryId: CategoryId, place: Place): Promise<null> =>
+    invoke("move_category", { category_id: categoryId, place }),
+  deleteCategory: (categoryId: CategoryId): Promise<null> =>
+    invoke("delete_category", { category_id: categoryId }),
 };
 
 /** The event the core's changes reach the window by (ADR-002): its payload is `Changes`. */
