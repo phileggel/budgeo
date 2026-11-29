@@ -35,13 +35,14 @@
   `AccountsError`, and the command records nothing. The frontend refuses a fraction first
   (UXC-320)._
 - A command whose target does not exist fails with `not_found` before any value is checked;
-  `refused` then lists at most one refusal per value.
+  `refused` then lists at most one refusal per value. For `holder_ids`, the first that holds
+  of `no_holder`, `holder_repeated`, `holder_unknown`.
 - A rename to the current name, or a reorder to the current position, is accepted and
   records nothing (ACC-320).
 - `get_accounts` reads ACC-060 and ACC-330 to ACC-360; `get_account_lists` reads ACC-060
   and ACC-370.
-- `create_account` applies ACC-150 to ACC-200; a value left out takes its ACC-150 default,
-  applied by the core.
+- `create_account` applies ACC-150 to ACC-200; a value sent as `null` takes its ACC-150
+  default, applied by the core.
 - `change_account` takes every value of the account dialog and applies together (ACC-380)
   each one that differs: the name by ACC-210, the account group by ACC-220, the opening
   balance by ACC-240, the opening date by ACC-250, the account details by ACC-260, left out
@@ -58,7 +59,7 @@
   to TypeScript as a `number`. Read from the frontend, it admits whole cents from
   −(2^53 − 1) to 2^53 − 1, the exact range of a `number`; a decimal value or one beyond is
   rejected by the boundary, not as a `Refusal` (UXC-320 on the frontend). No amount the
-  owner keeps comes near that bound, so beyond it the view shows its generic failure. A sum
+  owner keeps comes near that bound, so beyond it the view shows UXC-280. A sum
   the core sends back is not bounded: one beyond 2^53 − 1 cents is not exact in TypeScript.
 - **`Date`**: `chrono::NaiveDate`, sent as `YYYY-MM-DD`; a `string` in TypeScript.
 - **`Language`**: `fr`, `en`; the frontend sends `en` for any other interface language
@@ -67,11 +68,12 @@
   `cash` (ACC-160).
 - **`AccountState`**: `open`, `closed`.
 - **`EntityKind`**: `account_group`, `bank`, `holder`, `account`.
-- **`NewAccount`**: `name: String`, `account_group_id: AccountGroupId`,
-  `holder_ids: Vec<HolderId>`, `bank_id: Option<BankId>` (none: no bank); and, each `null`
-  for its ACC-150 default (the TypeScript type requires every key), `account_type: Option<AccountType>`,
-  `account_number: Option<String>`, `note: Option<String>`, `opening_date: Option<Date>`, `opening_balance: Option<Amount>`,
-  `overdraft_limit: Option<Amount>`, `left_out_of_totals: Option<bool>`.
+- **`NewAccount`**: `name: String`, `account_group_id: AccountGroupId`, `holder_ids:
+  Vec<HolderId>`, `bank_id: Option<BankId>` (none: no bank); and, each `null` for its
+  ACC-150 default (the TypeScript type requires every key), `account_type:
+  Option<AccountType>`, `account_number: Option<String>`, `note: Option<String>`,
+  `opening_date: Option<Date>`, `opening_balance: Option<Amount>`, `overdraft_limit:
+  Option<Amount>`, `left_out_of_totals: Option<bool>`.
 - **`AccountValues`**: every value of an account the owner sets: `name: String`,
   `account_group_id: AccountGroupId`, `account_type: AccountType`,
   `bank_id: Option<BankId>` (none: no bank), `holder_ids: Vec<HolderId>`,

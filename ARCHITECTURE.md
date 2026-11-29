@@ -65,8 +65,8 @@ A component calls a hook; the hook calls its feature's gateway; the gateway is t
 code that calls a command; the command calls its context's service or a use case (or, for
 a newer version, `newer_version/`'s service); the service reads and writes the database
 through its repository. A command that changed something sends its domain's notification
-(`accounts-changed`, a Tauri event); each view that shows that domain listens through its
-gateway and reads it again.
+(a Tauri event its domain's contract names); each view that shows that domain listens
+through its gateway and reads it again.
 
 The application is the database's only writer: the agent surface reaches the data through
 the running application, with the owner's consent.

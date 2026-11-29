@@ -9,7 +9,12 @@ async function call<T>(run: () => Promise<T>, fallback: NewerVersionError): Prom
   try {
     return await run();
   } catch (error) {
-    if (typeof error === "object" && error !== null && "code" in error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      typeof error.code === "string"
+    ) {
       throw error as NewerVersionError;
     }
     throw fallback;
