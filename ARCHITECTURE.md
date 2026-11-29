@@ -58,7 +58,8 @@ bindings.ts        generated from the backend; never edited by hand
 commands.ts        the backend's commands, written by hand until tauri-specta lists them (ticket #15)
 features/<view>/   one folder per view of the spec, holding as needed: gateway.ts, hooks,
                    components, presenter
-features/shared/   not yet: what several views use
+features/shared/   what several views use: the window's cache of readings, its keys, the
+                   one listener of the core's changes and its gateway (ADR-002)
 ui/                the design system: tokens, shared components, and the helpers for
                    shortcuts, clicks and drag
 i18n/              the translations: fr.json, en.json

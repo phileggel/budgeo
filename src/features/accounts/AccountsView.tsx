@@ -46,7 +46,7 @@ export function AccountsView() {
           </Button>
         </p>
       )}
-      <AccountsList overview={state.overview} lists={state.lists} reload={reload} />
+      <AccountsList overview={state.overview} lists={state.lists} />
     </>
   );
 }

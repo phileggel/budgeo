@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import type { AccountLists, AccountsOverview } from "../../bindings";
+import type { AccountLists, AccountsError, AccountsOverview, AccountValues } from "../../bindings";
+import { queryKeys } from "../shared/queries";
 import { accountsGateway } from "./gateway";
+import { type AccountField, accountRefusals, type ListKind, listFailure } from "./presenter";
 
 export type AccountsState =
   | { status: "loading" }
@@ -15,83 +18,171 @@ export type AccountsState =
     };
 
 /**
- * The accounts and the lists of the view `accounts`: on its first start Budgeo creates the
- * first account groups and holder in the interface's language (ACV-010, ACC-030); the view
- * reads again after each change the backend notifies.
+ * The accounts and the lists of the view `accounts`, from the window's cache (ADR-002): on its
+ * first start Budgeo creates the first account groups and holder in the interface's language
+ * (ACV-010, ACC-030); the core's changes then mark the readings stale, and they are read again.
  */
 export function useAccounts(): { state: AccountsState; reload: () => Promise<void> } {
   const { i18n } = useTranslation();
-  const [state, setState] = useState<AccountsState>({ status: "loading" });
-  // The latest reading wins: an older one that arrives later is dropped.
-  const latest = useRef(0);
-
-  const read = useCallback(async (): Promise<AccountsState> => {
-    try {
-      const [overview, lists] = await Promise.all([
-        accountsGateway.getAccounts(),
-        accountsGateway.getAccountLists(),
-      ]);
-      return { status: "ready", overview, lists };
-    } catch {
-      return { status: "failed" };
-    }
-  }, []);
-
-  /** Reads again; once shown, the accounts stay shown when a later reading fails. */
-  const apply = useCallback(
-    async (first: boolean) => {
-      const ticket = ++latest.current;
-      const next = await read();
-      if (ticket !== latest.current) return;
-      setState((shown) =>
-        next.status === "failed" && !first && shown.status === "ready"
-          ? { ...shown, stale: true }
-          : next,
-      );
-    },
-    [read],
-  );
-
-  const reload = useCallback(async () => {
-    await apply(false);
-  }, [apply]);
-
   // ACC-030 takes the language Budgeo starts in; a later change of language starts nothing.
   const startLanguage = useRef(i18n.language);
+  const language = startLanguage.current.startsWith("fr") ? "fr" : "en";
+  const firstStart = useQuery({
+    queryKey: queryKeys.firstStart,
+    // It never fails here: a failed first start shows in the readings below, which fail too.
+    queryFn: () => accountsGateway.prepareFirstStart(language).catch(() => null),
+  });
+  const ready = firstStart.isSuccess;
+  const overview = useQuery({
+    queryKey: queryKeys.accounts.overview,
+    queryFn: accountsGateway.getAccounts,
+    enabled: ready,
+  });
+  const lists = useQuery({
+    queryKey: queryKeys.accounts.lists,
+    queryFn: accountsGateway.getAccountLists,
+    enabled: ready,
+  });
 
-  useEffect(() => {
-    // A result that arrives after the view is gone is ignored.
-    let active = true;
-    let unlisten: (() => void) | undefined;
-    const language = startLanguage.current.startsWith("fr") ? "fr" : "en";
-    (async () => {
-      try {
-        await accountsGateway.prepareFirstStart(language);
-      } catch {
-        // The reading below says whether the accounts can be read.
-      }
-      if (active) await apply(true);
-    })();
-    accountsGateway
-      .onAccountsChanged(() => {
-        if (active) void apply(false);
-      })
-      .then((stop) => {
-        if (active) unlisten = stop;
-        else stop();
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-      latest.current++;
-      unlisten?.();
+  const reload = useCallback(async () => {
+    await Promise.all([overview.refetch(), lists.refetch()]);
+  }, [overview.refetch, lists.refetch]);
+
+  let state: AccountsState;
+  if (overview.data && lists.data) {
+    // Once shown, the accounts stay shown when a later reading fails.
+    state = {
+      status: "ready",
+      overview: overview.data,
+      lists: lists.data,
+      stale: overview.isError || lists.isError,
     };
-  }, [apply]);
-
+  } else if (overview.isError || lists.isError) {
+    state = { status: "failed" };
+  } else {
+    state = { status: "loading" };
+  }
   return { state, reload };
 }
 
-/** The changes the view `accounts` asks of the backend; each rejects with its AccountsError. */
-export function useAccountActions() {
-  return accountsGateway;
+/**
+ * The view's changes to accounts (ACV-090 to ACV-120): each a mutation that resolves to null
+ * when made, or to its message; the core's changes then bring the view up to date (ADR-002).
+ */
+export function useAccountWrites() {
+  const reorder = useMutation({
+    mutationFn: (args: { id: string; position: number }) =>
+      accountsGateway.reorderAccount(args.id, args.position),
+  }).mutateAsync;
+  const close = useMutation({
+    mutationFn: (id: string) => accountsGateway.closeAccount(id),
+  }).mutateAsync;
+  const reopen = useMutation({
+    mutationFn: (id: string) => accountsGateway.reopenAccount(id),
+  }).mutateAsync;
+  return useMemo(() => {
+    const made = (run: Promise<unknown>): Promise<ListFailure> =>
+      run.then(
+        () => null,
+        () => ({ key: "conventions.changeFailed" }),
+      );
+    return {
+      reorderAccount: (id: string, position: number) => made(reorder({ id, position })),
+      closeAccount: (id: string) => made(close(id)),
+      reopenAccount: (id: string) => made(reopen(id)),
+    };
+  }, [reorder, close, reopen]);
+}
+
+/** What a refused account form says: each refused field's message key, or a failure. */
+export type AccountSaveResult =
+  | { saved: true; created?: string }
+  | { saved: false; refusals: Partial<Record<AccountField, string>> | null };
+
+/** Creates or changes an account (ACV-040, ACV-060), its refusals mapped to their fields. */
+export function useAccountSave() {
+  const create = useMutation({
+    mutationFn: (values: AccountValues) => accountsGateway.createAccount(values),
+  });
+  const change = useMutation({
+    mutationFn: (args: { id: string; values: AccountValues }) =>
+      accountsGateway.changeAccount(args.id, args.values),
+  });
+  return async (id: string | undefined, values: AccountValues): Promise<AccountSaveResult> => {
+    try {
+      if (id) {
+        await change.mutateAsync({ id, values });
+        return { saved: true };
+      }
+      return { saved: true, created: await create.mutateAsync(values) };
+    } catch (error) {
+      return { saved: false, refusals: accountRefusals(error as AccountsError) };
+    }
+  };
+}
+
+/** A list's change refused: its message key and values; null when it was made. */
+export type ListFailure = { key: string; values?: Record<string, string | number> } | null;
+
+/**
+ * The lists dialog's changes to account groups, banks and holders (ACV-150 to ACV-180, ACV-490),
+ * each resolving to null when made, or to its message.
+ */
+export function useListWrites() {
+  const create = useMutation({
+    mutationFn: (args: { kind: ListKind; name: string }) =>
+      ({
+        account_groups: accountsGateway.createAccountGroup,
+        banks: accountsGateway.createBank,
+        holders: accountsGateway.createHolder,
+      })[args.kind](args.name),
+  });
+  const rename = useMutation({
+    mutationFn: (args: { kind: ListKind; id: string; name: string }) =>
+      ({
+        account_groups: accountsGateway.renameAccountGroup,
+        banks: accountsGateway.renameBank,
+        holders: accountsGateway.renameHolder,
+      })[args.kind](args.id, args.name),
+  });
+  const remove = useMutation({
+    mutationFn: (args: { kind: ListKind; id: string }) =>
+      ({
+        account_groups: accountsGateway.deleteAccountGroup,
+        banks: accountsGateway.deleteBank,
+        holders: accountsGateway.deleteHolder,
+      })[args.kind](args.id),
+  });
+  const reorder = useMutation({
+    mutationFn: (args: { id: string; position: number }) =>
+      accountsGateway.reorderAccountGroup(args.id, args.position),
+  });
+  const failure = (error: unknown, kind: ListKind, name: string): ListFailure =>
+    listFailure(error as AccountsError, kind, name);
+  return {
+    /** Resolves to the new item's identity, or to its failure. */
+    create: (
+      kind: ListKind,
+      name: string,
+    ): Promise<{ made: true; id: string } | { made: false; failure: ListFailure }> =>
+      create.mutateAsync({ kind, name }).then(
+        (id) => ({ made: true as const, id }),
+        (error) => ({ made: false as const, failure: failure(error, kind, name) }),
+      ),
+    rename: (kind: ListKind, id: string, name: string): Promise<ListFailure> =>
+      rename.mutateAsync({ kind, id, name }).then(
+        () => null,
+        (error) => failure(error, kind, name),
+      ),
+    remove: (kind: ListKind, id: string, name: string): Promise<ListFailure> =>
+      remove.mutateAsync({ kind, id }).then(
+        () => null,
+        (error) => failure(error, kind, name),
+      ),
+    reorder: (id: string, position: number): Promise<ListFailure> =>
+      reorder.mutateAsync({ id, position }).then(
+        () => null,
+        () => ({ key: "conventions.changeFailed" }),
+      ),
+  };
 }

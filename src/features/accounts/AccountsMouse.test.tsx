@@ -1,5 +1,6 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { AccountLists, AccountOverview, AccountsOverview } from "../../bindings";
+import { renderWithCache } from "../../test-support";
 import { KeyboardHelp } from "../shell/KeyboardHelp";
 import { AccountsView } from "./AccountsView";
 import { accountsGateway } from "./gateway";
@@ -24,7 +25,6 @@ vi.mock("./gateway", () => ({
     reorderAccount: vi.fn(),
     closeAccount: vi.fn(),
     reopenAccount: vi.fn(),
-    onAccountsChanged: vi.fn(),
   },
 }));
 
@@ -83,7 +83,7 @@ const lists: AccountLists = {
 
 async function shown() {
   gateway.getAccounts.mockResolvedValue(overview);
-  render(<AccountsView />);
+  renderWithCache(<AccountsView />);
   await waitFor(() => expect(screen.queryByText("Chargement…")).not.toBeInTheDocument());
   await act(async () => {});
 }
@@ -102,7 +102,6 @@ beforeEach(() => {
   vi.resetAllMocks();
   gateway.prepareFirstStart.mockResolvedValue(null);
   gateway.getAccountLists.mockResolvedValue(lists);
-  gateway.onAccountsChanged.mockResolvedValue(() => {});
   gateway.reorderAccount.mockResolvedValue(null);
   gateway.reorderAccountGroup.mockResolvedValue(null);
   gateway.createAccountGroup.mockResolvedValue("g4");
@@ -325,7 +324,7 @@ describe("view accounts with the mouse (#70)", () => {
         },
       ],
     });
-    render(<AccountsView />);
+    renderWithCache(<AccountsView />);
     await waitFor(() => expect(row("a3")).toBeInTheDocument());
     layout("[data-drag-group]");
     const handle = within(row("a3")).getByTitle("Glisser pour déplacer");
@@ -387,7 +386,7 @@ describe("view accounts with the mouse (#70)", () => {
 
   it("UXC-530: F1 does nothing while a menu is open, and keeps a name typed in place", async () => {
     gateway.getAccounts.mockResolvedValue(overview);
-    render(
+    renderWithCache(
       <>
         <AccountsView />
         <KeyboardHelp />
@@ -416,7 +415,7 @@ describe("view accounts with the mouse (#70)", () => {
   it("KSV-040: the keyboard help leaves the view's message as it was", async () => {
     gateway.getAccountLists.mockResolvedValue({ ...lists, account_groups: [] });
     gateway.getAccounts.mockResolvedValue(overview);
-    render(
+    renderWithCache(
       <>
         <AccountsView />
         <KeyboardHelp />

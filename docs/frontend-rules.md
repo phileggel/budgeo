@@ -8,10 +8,15 @@ The rules of the React frontend (`src/`). Where code lives: [`ARCHITECTURE.md`](
 - A view's state keeps one ID in its mock (`<view-id>-<theme>-<state>.png`), its view spec,
   its visual-proof preview (`state-<state>`, see § Elements and styles) and the title of its
   tests.
-- The backend is called only from a feature's `gateway.ts`, through `commands` (generated or,
-  until ticket #15, `src/commands.ts`). A component never calls a command.
-- A hook (`use<Something>.ts`) holds a view's state and calls the gateway. An effect that
-  calls the gateway ignores a result that arrives after the component is gone.
+- The backend is called only from a feature's `gateway.ts` (or `features/shared/gateway.ts`,
+  for what every view shares), through `commands` (generated or, until ticket #15,
+  `src/commands.ts`). A component never calls a command.
+- A hook (`use<Something>.ts`) holds a view's state and calls the gateway. An effect outside
+  the cache that calls the gateway ignores a result that arrives after the component is gone.
+- A reading goes through the window's cache, under a key from `features/shared/queries.ts`; a
+  write is a mutation, whose hook turns its failure into a result the view maps to its
+  message. No view listens to the core's changes: `features/shared/useChanges.ts` is the one
+  listener, and marks stale the readings the changes touch (ADR-002).
 - A presenter holds pure functions that turn backend data into what the view shows (amounts,
   dates, labels): no state, no call.
 - `features/shared/` is the one folder that is not a view: it holds what several views use.

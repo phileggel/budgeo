@@ -1,6 +1,5 @@
-import { listen } from "@tauri-apps/api/event";
-import type { AccountsError, Changes } from "../../bindings";
-import { CHANGES, commands } from "../../commands";
+import type { AccountsError } from "../../bindings";
+import { commands } from "../../commands";
 
 /**
  * The view `accounts`'s only way to the backend. A failed call rejects with the backend's
@@ -45,13 +44,4 @@ export const accountsGateway = {
     call(() => commands.reorderAccount(id, position)),
   closeAccount: (id: string) => call(() => commands.closeAccount(id)),
   reopenAccount: (id: string) => call(() => commands.reopenAccount(id)),
-  /**
-   * Calls `onChange` when the core's changes touch the accounts, or when some were lost
-   * (ADR-002); returns the unlisten.
-   */
-  onAccountsChanged: (onChange: () => void): Promise<() => void> =>
-    listen<Changes>(CHANGES, ({ payload }) => {
-      if (payload.everything || payload.changes.some((change) => change.domain === "accounts"))
-        onChange();
-    }),
 };
