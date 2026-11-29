@@ -17,7 +17,8 @@
 
 ## Backend (Rust)
 
-- **Unit tests**: inline, beside the code; a repository is replaced by a test double.
+- **Unit tests**: beside the code they test, in its file's `tests` module or in a sibling
+  `<file>_tests.rs`; a repository is replaced by a test double.
 - **Storage tests**: a repository against a real SQLite database in memory, with the
   migrations applied.
 - **Flow tests**: a command or a use case from input to stored result, in `src-tauri/tests/`.

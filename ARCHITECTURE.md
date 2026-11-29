@@ -28,8 +28,7 @@ lib.rs             wires the window: the runtime, the database, the commands, th
 app_info.rs        the application's name and version
 newer_version/     a newer version of Budgeo, checked, received and installed through
                    Tauri's updater, which checks its signature (the view `shell`)
-context/<domain>/  one bounded context per core domain of the spec: accounts; not yet
-                   transactions, categories, payees…:
+context/<domain>/  one bounded context per core domain of the spec (today: accounts):
   domain/            its entities and their rules
   service.rs         what its commands do, using the domain and the repository
   repository.rs      how it reads and writes the database
@@ -64,8 +63,10 @@ i18n/              the translations: fr.json, en.json
 
 A component calls a hook; the hook calls its feature's gateway; the gateway is the only
 code that calls a command; the command calls its context's service or a use case (or, for
-a newer version, `newer_version/`'s service); the service reads and writes the database through its repository. A change made from the
-window notifies the views that show it; they read it again.
+a newer version, `newer_version/`'s service); the service reads and writes the database
+through its repository. A command that changed something sends its domain's notification
+(a Tauri event its domain's contract names); each view that shows that domain listens
+through its gateway and reads it again.
 
 The application is the database's only writer: the agent surface reaches the data through
 the running application, with the owner's consent.

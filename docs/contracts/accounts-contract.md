@@ -1,6 +1,6 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-010 to ACC-390)
+> Last updated by: `core/accounts.md` (ACC-010, ACC-150, ACC-310, ACC-390)
 
 ## Commands
 
@@ -29,15 +29,20 @@
   `get_accounts` (ACV-010), with the interface's language. _It cannot be refused: ACC-030
   names no failure; once it has run it does nothing, records no fact and sends no
   `accounts-changed`._
-- _`create_account` and `change_account`: a fraction of a cent (ACC-010) or an unknown field
-  is rejected before the command runs, as the boundary's argument error, not an
-  `AccountsError`; the frontend refuses a fraction first (UXC-320)._
+- _`create_account` and `change_account`: a fraction of a cent (ACC-010), an amount beyond
+  2^53 − 1 cents either way, or an unknown field is rejected before the command runs, as the
+  boundary's argument error: the call rejects with the host's message (a string), not an
+  `AccountsError`, and the command records nothing. The frontend refuses a fraction first
+  (UXC-320)._
+- A command whose target does not exist fails with `not_found` before any value is checked;
+  `refused` then lists at most one refusal per value. For `holder_ids`, the first that holds
+  of `no_holder`, `holder_repeated`, `holder_unknown`.
 - A rename to the current name, or a reorder to the current position, is accepted and
   records nothing (ACC-320).
 - `get_accounts` reads ACC-060 and ACC-330 to ACC-360; `get_account_lists` reads ACC-060
   and ACC-370.
-- `create_account` applies ACC-150 to ACC-200; a value left out takes its ACC-150 default,
-  applied by the core.
+- `create_account` applies ACC-150 to ACC-200; a value sent as `null` takes its ACC-150
+  default, applied by the core.
 - `change_account` takes every value of the account dialog and applies together (ACC-380)
   each one that differs: the name by ACC-210, the account group by ACC-220, the opening
   balance by ACC-240, the opening date by ACC-250, the account details by ACC-260, left out
@@ -51,9 +56,11 @@
 - **`AccountGroupId`, `BankId`, `HolderId`, `AccountId`**: `struct Id(String)`, an identity
   the core makes (a UUID), never reused; a `string` in TypeScript.
 - **`Amount`**: `Amount(i64)`, euros as a signed whole number of cents (ACC-010); exported
-  to TypeScript as a `number`, exact up to 2^53 cents. The frontend sends whole cents only:
-  a decimal value is rejected by the boundary, not as a `Refusal`: ACC-010 is enforced by
-  this type, which cannot express a fraction of a cent (UXC-320 on the frontend).
+  to TypeScript as a `number`. Read from the frontend, it admits whole cents from
+  −(2^53 − 1) to 2^53 − 1, the exact range of a `number`; a decimal value or one beyond is
+  rejected by the boundary, not as a `Refusal` (UXC-320 on the frontend). No amount the
+  owner keeps comes near that bound, so beyond it the view shows UXC-280. A sum
+  the core sends back is not bounded: one beyond 2^53 − 1 cents is not exact in TypeScript.
 - **`Date`**: `chrono::NaiveDate`, sent as `YYYY-MM-DD`; a `string` in TypeScript.
 - **`Language`**: `fr`, `en`; the frontend sends `en` for any other interface language
   (ACC-030).
@@ -61,11 +68,12 @@
   `cash` (ACC-160).
 - **`AccountState`**: `open`, `closed`.
 - **`EntityKind`**: `account_group`, `bank`, `holder`, `account`.
-- **`NewAccount`**: `name: String`, `account_group_id: AccountGroupId`,
-  `holder_ids: Vec<HolderId>`, `bank_id: Option<BankId>` (none: no bank); and, each `None`
-  for its ACC-150 default, `account_type: Option<AccountType>`,
-  `account_number: Option<String>`, `note: Option<String>`, `opening_date: Option<Date>`, `opening_balance: Option<Amount>`,
-  `overdraft_limit: Option<Amount>`, `left_out_of_totals: Option<bool>`.
+- **`NewAccount`**: `name: String`, `account_group_id: AccountGroupId`, `holder_ids:
+  Vec<HolderId>`, `bank_id: Option<BankId>` (none: no bank); and, each `null` for its
+  ACC-150 default (the TypeScript type requires every key), `account_type:
+  Option<AccountType>`, `account_number: Option<String>`, `note: Option<String>`,
+  `opening_date: Option<Date>`, `opening_balance: Option<Amount>`, `overdraft_limit:
+  Option<Amount>`, `left_out_of_totals: Option<bool>`.
 - **`AccountValues`**: every value of an account the owner sets: `name: String`,
   `account_group_id: AccountGroupId`, `account_type: AccountType`,
   `bank_id: Option<BankId>` (none: no bank), `holder_ids: Vec<HolderId>`,
@@ -142,3 +150,6 @@ A fact is not stored: it names a change, in the tests and in the notification
 ## Changelog
 
 - 2026-11-28 — created, from `core/accounts.md` (ACC-010 to ACC-390).
+- 2026-11-29 — the boundary's argument error, the order of `not_found` and `refused`,
+  `Amount`'s admitted range, `NewAccount`'s `null` defaults, from `core/accounts.md`
+  (ACC-010, ACC-150, ACC-310, ACC-390) (#54).
