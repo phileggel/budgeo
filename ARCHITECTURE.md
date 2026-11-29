@@ -76,6 +76,10 @@ asked for the write. The forwarder started in `lib.rs` sends them to the window 
 `changes`. Each view that shows that domain listens through its gateway and reads again only
 the readings the facts make stale, or everything when some were lost.
 
+A contract records a core domain's commands (`docs/contracts/`). `newer_version/`'s commands
+belong to no domain and change no stored data: their module's documentation and the view
+`shell`'s spec are their record.
+
 The application is the database's only writer: the agent surface reaches the data through
 the running application, with the owner's consent.
 
