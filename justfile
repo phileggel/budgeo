@@ -44,12 +44,19 @@ test-rust:
 # Run every check CI runs: format, lint, types, tests, bindings, build
 harness: (_used "harness") harness-frontend harness-rust
 
-# The frontend's half of the harness: format, lint, types, tests, build (CI job "Frontend")
+# The frontend's half of the harness: format, lint, types, tests, build, and the scripts'
+# tests (CI job "Frontend")
 harness-frontend:
     npx biome ci .
     npx tsc
     npx vitest run
     npx vite build
+    python3 -B -m unittest discover -s scripts -p "*_test.py"
+
+# Publish the newest draft release, after checking it and asking: the owner's alone, the
+# agent never runs it (scripts/publish_release.py)
+publish-release:
+    python3 scripts/publish_release.py
 
 # The core's half of the harness: format, lint, tests, bindings (CI job "Rust")
 harness-rust:

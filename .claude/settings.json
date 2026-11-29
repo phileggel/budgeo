@@ -17,7 +17,9 @@
       "Bash(gh api *releases*)",
       "Bash(gh release create *)",
       "Bash(gh release edit *)",
-      "Edit(/docs/spec/**)"
+      "Edit(/docs/spec/**)",
+      "Bash(just publish-release*)",
+      "Bash(python3 scripts/publish_release.py*)"
     ]
   }
 }
