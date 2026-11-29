@@ -34,5 +34,16 @@
       "docs/contracts/README.md",
       "docs/adr/README.md"
     ]
+  },
+  "run-batch": {
+    "release_check": "harness",
+    "version_files": [
+      "package.json",
+      "package-lock.json",
+      "src-tauri/Cargo.toml",
+      "src-tauri/tauri.conf.json"
+    ],
+    "changelog": "CHANGELOG.md",
+    "release_workflow": "release.yml"
   }
 }

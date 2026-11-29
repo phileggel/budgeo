@@ -1,0 +1,110 @@
+name: Release
+
+# A `v*` tag builds the Windows installer and drafts its release (#33); the owner publishes
+# it. The installer is not code-signed (owner, 2026-11-28: Windows SmartScreen warns on a
+# manual install). The update files are signed with the updater's key
+# (TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD, set by the owner), and
+# `latest.json` describes them for the updater (#49). run-batch's release.py waits for this
+# run, then writes the release's notes.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Windows installer
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      SQLX_OFFLINE: true
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install the Rust toolchain of rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Require the tag to name the version the files carry
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          conf=$(jq -r .version src-tauri/tauri.conf.json)
+          # No end anchor: a Windows checkout may end the line with a carriage return.
+          cargo=$(sed -n 's/^version = "\([^"]*\)".*/\1/p' src-tauri/Cargo.toml | head -n 1)
+          npm=$(jq -r .version package.json)
+          if [[ "$conf" != "$version" || "$cargo" != "$version" || "$npm" != "$version" ]]; then
+            echo "::error::$TAG does not match tauri.conf.json ($conf), Cargo.toml ($cargo) and package.json ($npm)."
+            exit 1
+          fi
+      - name: Require the updater's signing key
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [[ -z "$KEY" ]]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY is not set: the update files cannot be signed."
+            exit 1
+          fi
+      - name: Build the installer and its signed update files
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build
+      - name: Write latest.json for the updater
+        env:
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          dir=src-tauri/target/release/bundle/nsis
+          installer=$(ls "$dir"/*-setup.exe | head -n 1)
+          name=$(basename "$installer")
+          signature=$(cat "$installer.sig")
+          jq -n \
+            --arg version "$version" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg signature "$signature" \
+            --arg url "https://github.com/$REPO/releases/download/$TAG/$name" \
+            '{version: $version, pub_date: $date,
+              platforms: {"windows-x86_64": {signature: $signature, url: $url}}}' \
+            > "$dir/latest.json"
+          echo "INSTALLER=$installer" >> "$GITHUB_ENV"
+          echo "DIR=$dir" >> "$GITHUB_ENV"
+      - name: Draft the release with the installer
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          files=("$INSTALLER" "$INSTALLER.sig" "$DIR/latest.json")
+          # A run again after a partial upload replaces the files of the draft it made.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" --clobber "${files[@]}"
+          else
+            gh release create "$TAG" --draft --verify-tag --title "$TAG" \
+              --notes "Notes pending: run-batch writes them." "${files[@]}"
+          fi
