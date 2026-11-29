@@ -1,8 +1,9 @@
 // The backend's commands, written by hand in the shape tauri-specta generates (ADR-001):
 // replaced by the generated calls once tauri-specta lists commands on Tauri 3 (#15).
 // The accounts commands are those of docs/contracts/accounts-contract.md, argument names
-// included; a failed command rejects with its AccountsError.
-import { invoke } from "@tauri-apps/api/core";
+// included; a failed command rejects with its AccountsError. The newer-version commands are
+// the view `shell`'s (SHV-100 to SHV-140); one that fails rejects with its NewerVersionError.
+import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   AccountGroupId,
   AccountId,
@@ -11,13 +12,19 @@ import type {
   AccountValues,
   AppInfo,
   BankId,
+  DownloadProgress,
   HolderId,
   Language,
   NewAccount,
+  NewerVersion,
 } from "./bindings";
 
 export const commands = {
   appInfo: (): Promise<AppInfo> => invoke("app_info"),
+  checkForNewerVersion: (): Promise<NewerVersion | null> => invoke("check_for_newer_version"),
+  receiveNewerVersion: (onProgress: (progress: DownloadProgress) => void): Promise<null> =>
+    invoke("receive_newer_version", { on_progress: new Channel(onProgress) }),
+  installNewerVersion: (): Promise<null> => invoke("install_newer_version"),
   prepareFirstStart: (language: Language): Promise<null> =>
     invoke("prepare_first_start", { language }),
   getAccounts: (): Promise<AccountsOverview> => invoke("get_accounts"),

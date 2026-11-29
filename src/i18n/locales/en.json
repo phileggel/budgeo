@@ -24,7 +24,15 @@
   },
   "shell": {
     "navigation": "Navigation",
-    "accounts": "Accounts"
+    "accounts": "Accounts",
+    "newerVersion": {
+      "available": "Version {{version}} is available.",
+      "install": "Install",
+      "downloading": "Downloading version {{version}}… {{percent}}%",
+      "progress": "Downloading the newer version",
+      "failed": "Version {{version}} could not be installed.",
+      "retry": "Retry"
+    }
   },
   "accounts": {
     "title": "Accounts",

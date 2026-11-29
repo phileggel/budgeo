@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { AccountsView } from "./features/accounts/AccountsView";
+import { NewerVersion } from "./features/shell/NewerVersion";
 import { useAppInfo } from "./features/shell/useAppInfo";
 
 /** The view `shell`: the window's frame and its navigation; it opens on `accounts` (ACV-010). */
@@ -20,13 +21,14 @@ export function App() {
             {t("shell.accounts")}
           </span>
         </nav>
-        <div className="mt-auto px-2 text-xs text-muted">
+        <div className="mt-auto flex flex-col gap-2 px-2 text-xs text-muted">
           {info && <p className="font-mono">{t("app.version", { version: info.version })}</p>}
           {failed && (
             <p role="alert" className="text-negative">
               {t("app.versionUnavailable")}
             </p>
           )}
+          <NewerVersion />
         </div>
       </aside>
       <main className="flex min-h-0 flex-col">

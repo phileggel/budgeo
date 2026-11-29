@@ -24,7 +24,15 @@
   },
   "shell": {
     "navigation": "Navigation",
-    "accounts": "Comptes"
+    "accounts": "Comptes",
+    "newerVersion": {
+      "available": "La version {{version}} est disponible.",
+      "install": "Installer",
+      "downloading": "Téléchargement de la version {{version}}… {{percent}} %",
+      "progress": "Téléchargement de la nouvelle version",
+      "failed": "La version {{version}} n'a pas pu être installée.",
+      "retry": "Réessayer"
+    }
   },
   "accounts": {
     "title": "Comptes",

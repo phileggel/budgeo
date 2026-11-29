@@ -120,6 +120,11 @@ export type BankSummary = {
 	account_count: number,
 };
 
+/**  How much of the newer version has been received, from 0 to 100 (SHV-080). */
+export type DownloadProgress = {
+	percent: number,
+};
+
 /**  What a reference names (ACC-310). */
 export type EntityKind = "account_group" | "bank" | "holder" | "account";
 
@@ -153,6 +158,26 @@ export type NewAccount = {
 	overdraft_limit: Amount | null,
 	left_out_of_totals: boolean | null,
 };
+
+/**  A version newer than the one Budgeo runs, as the window shows it (SHV-070). */
+export type NewerVersion = {
+	version: string,
+};
+
+/**  Why checking, receiving or installing a newer version failed. */
+export type NewerVersionError = 
+/**  The published versions could not be read (SHV-060). */
+{ code: "unreachable" } | 
+/**  No newer version was found to receive. */
+{ code: "none_offered" } | 
+/**  The newer version could not be received whole (SHV-050). */
+{ code: "not_received" } | 
+/**  The newer version's signature does not prove it was published for Budgeo (SHV-110). */
+{ code: "not_proven" } | 
+/**  Nothing was received to install (SHV-120). */
+{ code: "nothing_received" } | 
+/**  The installation could not start (SHV-050). */
+{ code: "not_installed" };
 
 /**  One refused value (ACC-020, ACC-170 to ACC-200, ACC-310). */
 export type Refusal = "name_empty" | "name_too_long" | "name_taken" | "account_number_too_long" | "account_number_taken" | "note_too_long" | "negative_overdraft_limit" | "no_holder" | "holder_repeated" | "account_group_unknown" | "bank_unknown" | "holder_unknown";
