@@ -230,6 +230,8 @@ impl AccountsRepository for SqliteAccountsRepository {
             )
             .execute(&mut *tx)
             .await?;
+            // `account_holder`'s primary key is (account_id, holder_id): a holder appears once
+            // per account (ACC-200); `ordinal` keeps the order the owner gave.
             sqlx::query!(
                 r#"DELETE FROM account_holder WHERE account_id = ?"#,
                 account.id.0

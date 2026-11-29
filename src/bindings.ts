@@ -89,7 +89,7 @@ export type AccountsError =
 { code: "already_closed" } | 
 /**  ACC-290. */
 { code: "already_open" } | 
-/**  The database could not be read or written. */
+/**  The database could not be read or written, or holds a value the core cannot read. */
 { code: "storage_failure" };
 
 /**  Every account group by position, and the overall total (ACC-360). */

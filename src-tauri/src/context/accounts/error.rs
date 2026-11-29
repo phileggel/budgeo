@@ -53,7 +53,7 @@ pub enum AccountsError {
     /// ACC-290.
     #[error("already open")]
     AlreadyOpen,
-    /// The database could not be read or written.
+    /// The database could not be read or written, or holds a value the core cannot read.
     #[error("storage failure")]
     StorageFailure,
 }

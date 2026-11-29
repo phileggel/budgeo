@@ -6,8 +6,7 @@ The rules of the React frontend (`src/`). Where code lives: [`ARCHITECTURE.md`](
 
 - One folder per view of the spec, `features/<view-id>/`, named with the view's ID.
 - A view's state keeps one ID in its mock (`<view-id>-<theme>-<state>.png`), its view spec,
-  its visual-proof preview (`id="state-<state>"`, the preview's wrapper, outside the id form
-  below) and the title of its tests.
+  its visual-proof preview and the title of its tests.
 - The backend is called only from a feature's `gateway.ts`, through `commands` (generated or,
   until ticket #15, `src/commands.ts`). A component never calls a command.
 - A hook (`use<Something>.ts`) holds a view's state and calls the gateway. An effect that
@@ -19,8 +18,9 @@ The rules of the React frontend (`src/`). Where code lives: [`ARCHITECTURE.md`](
 
 ## Errors
 
-- The gateway returns the backend's typed error. The view shows a translated message chosen by
-  the error's code; it never shows the raw error.
+- A gateway call that fails rejects with the backend's typed error; the gateway turns any
+  other rejection (the boundary refusing the arguments, a string) into a typed error too. The
+  view shows a translated message chosen by the error's code; it never shows the raw error.
 
 ## Texts and languages
 
@@ -34,8 +34,9 @@ The rules of the React frontend (`src/`). Where code lives: [`ARCHITECTURE.md`](
 
 - An element a test or the agent targets has a stable `id`: `<view-id>-<component>-<role>`.
   An element that is the only one of its kind on the page needs none.
-- Colours, spacing and type come from the design system's tokens (`ui/`, ticket #16); no raw colour
-  in a component.
+- Except: a visual-proof preview wraps each state in `id="state-<state>"`, outside that form.
+- Colours, spacing and type come from the design system's tokens (`ui/`); no raw colour in a
+  component.
 
 ## Tests
 

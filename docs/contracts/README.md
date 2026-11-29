@@ -11,7 +11,7 @@ never states a business rule: it cites the spec's rule IDs.
   context. It traces to the `core` rules of the domain's spec (the scope the review tooling
   calls `backend`).
 - **One agent contract**: `agent-contract.md`, for the tools the agent surface (MCP) offers:
-  each tool's name, the description the agent reads, its input, the core commands it calls,
+  each tool's name, the description the agent reads, its input, the backend commands it calls,
   and whether it needs the owner's consent. It traces to the `agent` rules of the spec.
 - No contract for the frontend, which calls the domain contracts' commands, nor for the
   CLI, whose verbs and options are in its spec.
