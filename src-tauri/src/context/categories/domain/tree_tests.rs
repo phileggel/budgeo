@@ -58,14 +58,12 @@ fn test_cat030_cat040_creation_below_level_four_is_refused() {
     let (mut tree, [_, groceries, ..]) = tree();
     let third = tree.create("Bio", &under(&groceries)).unwrap().0;
     let fourth = tree.create("Marché", &under(&third)).unwrap().0;
-    assert_eq!(
-        tree.nodes()
-            .iter()
-            .find(|n| n.category_id == fourth)
-            .unwrap()
-            .level,
-        4
-    );
+    let nodes = tree.nodes();
+    let node = nodes
+        .iter()
+        .find(|n| n.category_id == fourth)
+        .expect("created");
+    assert_eq!(node.level, 4);
     assert_eq!(
         tree.create("Trop bas", &under(&fourth)),
         Err(CategoriesError::TooDeep)

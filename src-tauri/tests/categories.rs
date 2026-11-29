@@ -60,5 +60,6 @@ async fn test_cat090_refused_delete_publishes_nothing_and_keeps_the_tree() {
         Err(CategoriesError::HoldsCategories { category_count: 1 })
     );
     assert!(receiver.try_recv().is_err());
-    assert_eq!(categories.categories().await.unwrap().len(), 2);
+    let kept = categories.categories().await.unwrap();
+    assert_eq!(kept.len(), 2);
 }
