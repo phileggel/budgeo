@@ -48,6 +48,7 @@ implemented. Then add its row to the index below. In text, an ADR is named `ADR-
 
 ## Index
 
-| ADR                                            | Title                                        | Status   |
-| ---------------------------------------------- | -------------------------------------------- | -------- |
-| [ADR-001](001-build-on-tauri-3-with-specta.md) | Build on Tauri 3 with Specta-Generated Types | Accepted |
+| ADR                                                                        | Title                                                                    | Status   |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------ | -------- |
+| [ADR-001](001-build-on-tauri-3-with-specta.md)                             | Build on Tauri 3 with Specta-Generated Types                             | Accepted |
+| [ADR-002](002-the-core-publishes-changes-the-window-reads-what-changed.md) | The Core Publishes Each Change; the Window Reads Again Only What Changed | Accepted |
