@@ -85,12 +85,15 @@ pub trait Releases: Send + Sync {
     fn install(&self, release: &Self::Release, package: &[u8]) -> Result<(), ReleaseFailure>;
 }
 
-/// The newer version found when Budgeo started, and the package received for it, kept
-/// with the release it was received for so that the two are installed together.
+/// A received package, with the release it was received for: the two are installed
+/// together.
+type Received<R> = (Arc<R>, Vec<u8>);
+
+/// The newer version found when Budgeo started, and the package received for it.
 pub struct NewerVersions<S: Releases> {
     source: S,
     offered: Mutex<Option<Arc<S::Release>>>,
-    received: Mutex<Option<(Arc<S::Release>, Vec<u8>)>>,
+    received: Mutex<Option<Received<S::Release>>>,
 }
 
 /// A lock that a panic elsewhere left poisoned still holds a usable value.
