@@ -23,6 +23,7 @@ export const queryKeys = {
     overview: ["accounts", "overview"] as const,
     lists: ["accounts", "lists"] as const,
   },
+  categories: { all: ["categories"] as const },
 };
 
 /**
@@ -37,10 +38,13 @@ export function staleKeys(changes: Changes): QueryKey[] | null {
       case "accounts":
         keys.push(queryKeys.accounts.all);
         break;
+      case "categories":
+        keys.push(queryKeys.categories.all);
+        break;
       default: {
         // A new domain in the bindings fails here until its facts name their keys.
-        const unknown: never = change.domain;
-        throw new Error(`no readings for the domain ${unknown}`);
+        const unknown: never = change;
+        throw new Error(`no readings for the change ${JSON.stringify(unknown)}`);
       }
     }
   }
