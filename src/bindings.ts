@@ -70,11 +70,6 @@ export type AccountValues = {
 	left_out_of_totals: boolean,
 };
 
-/**  The payload of `accounts-changed`: the facts of one command, in the order recorded. */
-export type AccountsChanged = {
-	facts: Fact[],
-};
-
 /**  Why a command of the accounts domain failed. */
 export type AccountsError = 
 /**  Every refused value at once (ACC-390). */
@@ -118,6 +113,18 @@ export type BankSummary = {
 	bank_id: BankId,
 	name: string,
 	account_count: number,
+};
+
+/**  The facts of one committed write, by the domain that made it. */
+export type Change = { domain: "accounts"; facts: Fact[] };
+
+/**
+ *  What the window is told: the changes of a short span, and whether some were lost, so that
+ *  it reads everything again.
+ */
+export type Changes = {
+	changes: Change[],
+	everything: boolean,
 };
 
 /**  How much of the newer version has been received, from 0 to 100 (SHV-080). */

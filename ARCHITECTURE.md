@@ -24,8 +24,11 @@ This file is a map: where code lives and what each place holds.
 
 ```
 main.rs            starts the application and reports a failed start
-lib.rs             wires the window: the runtime, the database, the commands, the state
+lib.rs             wires the window: the runtime, the database, the commands, the state,
+                   the change forwarder
 app_info.rs        the application's name and version
+changes.rs         the change bus: the services publish each saved write's facts on it; it
+                   names each domain's facts, and holds the forwarder
 logging.rs         the log: failures by operation and identifiers, one file a day in
                    the application's log folder
 newer_version/     a newer version of Budgeo, checked, received and installed through
@@ -67,9 +70,10 @@ i18n/              the translations: fr.json, en.json
 A component calls a hook; the hook calls its feature's gateway; the gateway is the only
 code that calls a command; the command calls its context's service or a use case (or, for
 a newer version, `newer_version/`'s service); the service reads and writes the database
-through its repository. A command that changed something sends its domain's notification
-(a Tauri event its domain's contract names); each view that shows that domain listens
-through its gateway and reads it again.
+through its repository. A service that saved a write publishes its facts on the change bus
+([ADR-002](docs/adr/002-the-core-publishes-changes-the-window-reads-what-changed.md)), whoever
+asked for the write. The forwarder started in `lib.rs` sends them to the window as the event
+`changes`. Each view that shows that domain listens through its gateway and reads it again.
 
 The application is the database's only writer: the agent surface reaches the data through
 the running application, with the owner's consent.

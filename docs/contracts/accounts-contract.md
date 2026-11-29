@@ -1,6 +1,6 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-010, ACC-150, ACC-310, ACC-390)
+> Last updated by: ADR-002, for the facts of `core/accounts.md` (ACC-030 to ACC-290)
 
 ## Commands
 
@@ -27,8 +27,8 @@
 
 - `prepare_first_start` applies ACC-030. The frontend calls it when Budgeo starts, before
   `get_accounts` (ACV-010), with the interface's language. _It cannot be refused: ACC-030
-  names no failure; once it has run it does nothing, records no fact and sends no
-  `accounts-changed`._
+  names no failure; once it has run it does nothing and records no fact, so nothing is
+  published._
 - _`create_account` and `change_account`: a fraction of a cent (ACC-010), an amount beyond
   2^53 − 1 cents either way, or an unknown field is rejected before the command runs, as the
   boundary's argument error: the call rejects with the host's message (a string), not an
@@ -114,14 +114,17 @@
     (ACC-290);
   - `storage_failure`: the database could not be read or written, or holds a value the core
     cannot read.
-- **`AccountsChanged`**: the notification's payload, `facts: Vec<Fact>`, the facts of one
-  command, in the order recorded; a fact carries no identity, the views read again.
+- **`Change`**, its variant for this domain: `{ domain: "accounts", facts: Vec<Fact> }`, the
+  facts of one saved write, in the order recorded (the README, § Across domains). A fact
+  carries no identity yet, so a view of the accounts reads them again whole; facts gain one
+  with the first view that reads part of a domain (#20).
 - **`Fact`**: one of the event names below.
 
 ## Events
 
-A fact is not stored: it names a change, in the tests and in the notification
-`accounts-changed` (`AccountsChanged`), sent after each command that changed something.
+A fact is not stored: it names a change, in the tests and on the change bus. The service
+publishes the facts of each saved write as a `Change`, whoever made it; the forwarder started in
+`lib.rs` sends them to the window as the event `changes` (ADR-002).
 
 | Event                        | Recorded when (rule) |
 | ---------------------------- | -------------------- |
@@ -153,3 +156,6 @@ A fact is not stored: it names a change, in the tests and in the notification
 - 2026-11-29 — the boundary's argument error, the order of `not_found` and `refused`,
   `Amount`'s admitted range, `NewAccount`'s `null` defaults, from `core/accounts.md`
   (ACC-010, ACC-150, ACC-310, ACC-390) (#54).
+- 2026-11-29 — the notification `accounts-changed` (`AccountsChanged`) gives way to the
+  change bus (`Change`, the README's `Changes` and event `changes`), from ADR-002 for the
+  facts of `core/accounts.md` (ACC-030 to ACC-290) (#57).
