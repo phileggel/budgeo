@@ -56,11 +56,14 @@ export function useAccounts(): { state: AccountsState; reload: () => Promise<voi
     await apply(false);
   }, [apply]);
 
+  // ACC-030 takes the language Budgeo starts in; a later change of language starts nothing.
+  const startLanguage = useRef(i18n.language);
+
   useEffect(() => {
     // A result that arrives after the view is gone is ignored.
     let active = true;
     let unlisten: (() => void) | undefined;
-    const language = i18n.language.startsWith("fr") ? "fr" : "en";
+    const language = startLanguage.current.startsWith("fr") ? "fr" : "en";
     (async () => {
       try {
         await accountsGateway.prepareFirstStart(language);
@@ -83,7 +86,7 @@ export function useAccounts(): { state: AccountsState; reload: () => Promise<voi
       latest.current++;
       unlisten?.();
     };
-  }, [i18n.language, apply]);
+  }, [apply]);
 
   return { state, reload };
 }

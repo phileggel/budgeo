@@ -105,10 +105,9 @@ export function ListsDialog({
   async function keep() {
     if (!typing) return;
     try {
-      const id =
-        typing.id === null
-          ? await actions[kind].create(typing.text)
-          : (await actions[kind].rename(typing.id, typing.text), typing.id);
+      let id = typing.id;
+      if (id === null) id = await actions[kind].create(typing.text);
+      else await actions[kind].rename(id, typing.text);
       setTyping(null);
       setMessage(null);
       setFollow(id);
@@ -208,7 +207,7 @@ export function ListsDialog({
     <Dialog
       id="accounts-lists-dialog"
       title={t("accounts.lists")}
-      width={720}
+      size="wide"
       onKeyDown={onKeyDown}
       actions={
         <div className="flex w-full items-center justify-between">
@@ -232,7 +231,7 @@ export function ListsDialog({
               <Kbd>{t("conventions.keyDelete")}</Kbd> {t("accounts.keyDelete")}
             </span>
           </span>
-          {/* biome-ignore lint/a11y/noAutofocus: the dialog opens on its list (UXC-010) */}
+          {/* UXC-010: the dialog opens on its list. */}
           <Button id="accounts-lists-done" onClick={onDone} autoFocus>
             {t("conventions.done")} <Kbd>{t("conventions.keyEscape")}</Kbd>
           </Button>

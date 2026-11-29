@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { AccountLists, AccountOverview, AccountsOverview } from "../../bindings";
+import i18n from "../../i18n/config";
 import { AccountsView } from "./AccountsView";
 import { accountsGateway } from "./gateway";
 
@@ -134,6 +135,18 @@ describe("view accounts (ACV, UXC)", () => {
     render(<AccountsView />);
     expect(screen.getByText("Chargement…")).toBeInTheDocument();
     await waitFor(() => expect(gateway.prepareFirstStart).toHaveBeenCalledWith("fr"));
+  });
+
+  it("#53: a change of the interface's language neither starts again nor listens twice", async () => {
+    await shown();
+    await act(async () => {
+      await i18n.changeLanguage("en");
+    });
+    await act(async () => {
+      await i18n.changeLanguage("fr");
+    });
+    expect(gateway.prepareFirstStart).toHaveBeenCalledTimes(1);
+    expect(gateway.onAccountsChanged).toHaveBeenCalledTimes(1);
   });
 
   it("ACV-010, UXC-270: when the accounts cannot be read, Try again reads them again", async () => {
