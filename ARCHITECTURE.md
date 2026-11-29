@@ -26,6 +26,8 @@ This file is a map: where code lives and what each place holds.
 main.rs            starts the application and reports a failed start
 lib.rs             wires the window: the runtime, the database, the commands, the state
 app_info.rs        the application's name and version
+logging.rs         the log: failures by operation and identifiers, one file a day in
+                   the application's log folder
 newer_version/     a newer version of Budgeo, checked, received and installed through
                    Tauri's updater, which checks its signature (the view `shell`)
 context/<domain>/  one bounded context per core domain of the spec (today: accounts):

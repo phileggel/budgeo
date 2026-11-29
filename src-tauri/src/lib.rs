@@ -1,5 +1,6 @@
 mod app_info;
 pub mod context;
+pub mod logging;
 pub mod newer_version;
 
 use std::error::Error;
@@ -45,14 +46,45 @@ fn keep_private(_folder: &std::path::Path, _file: &std::path::Path) -> std::io::
     Ok(())
 }
 
+/// Logs which step of the start failed and the kind of its error, never the error's message,
+/// which could quote a stored value. The log starts first thing in `setup`: a failure before
+/// it (a plugin, the window's context) only reaches `main.rs`'s message.
+fn logged_start_failure(step: &'static str, error: &(dyn Error + 'static)) {
+    let kind = if let Some(database) = error.downcast_ref::<sqlx::Error>() {
+        logging::database_failure_kind(database)
+    } else if error
+        .downcast_ref::<sqlx::migrate::MigrateError>()
+        .is_some()
+    {
+        "a migration failed".to_owned()
+    } else if let Some(io) = error.downcast_ref::<std::io::Error>() {
+        format!("input/output {:?}", io.kind())
+    } else {
+        "another failure".to_owned()
+    };
+    tracing::error!(target: logging::START, step, kind, "Budgeo could not start");
+}
+
 /// Starts Budgeo's window on the system webview (ADR-001).
 pub fn run() -> Result<(), tauri::Error> {
     tauri::Builder::default()
         .runtime(tauri_runtime_wry::Wry::default())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
-            let folder = app.path().app_data_dir()?;
-            let pool = tauri::async_runtime::block_on(open_database(folder))?;
+            // Without a log, Budgeo still starts: the log only records failures.
+            match app.path().app_log_dir() {
+                Ok(folder) => {
+                    if let Err(error) = logging::start(&folder) {
+                        eprintln!("Budgeo's log cannot be written: {error}");
+                    }
+                }
+                Err(error) => eprintln!("Budgeo's log folder cannot be found: {error}"),
+            }
+            let folder = app.path().app_data_dir().inspect_err(|error| {
+                logged_start_failure("data folder", error);
+            })?;
+            let pool = tauri::async_runtime::block_on(open_database(folder))
+                .inspect_err(|error| logged_start_failure("database", error.as_ref()))?;
             app.manage(AccountsService::new(SqliteAccountsRepository::new(pool)));
             app.manage(NewerVersions::new(PluginReleases::new(
                 app.handle().clone(),
@@ -84,6 +116,21 @@ pub fn run() -> Result<(), tauri::Error> {
             accounts::reopen_account,
         ])
         .run(tauri::generate_context!())
+}
+
+#[cfg(test)]
+mod start_tests {
+    use super::*;
+    use crate::logging::captured;
+
+    #[test]
+    fn test_failed_start_is_logged() {
+        let error = sqlx::Error::Protocol("near 'Banque Zéphyr-4711'".to_owned());
+        let log = captured(|| logged_start_failure("database", &error));
+        assert!(log.contains("start"), "{log}");
+        assert!(log.contains("database"), "{log}");
+        assert!(!log.contains("Zéphyr"), "{log}");
+    }
 }
 
 #[cfg(test)]

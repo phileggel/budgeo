@@ -733,3 +733,11 @@ fn test_acc370_bank_count_includes_closed_accounts() {
     book.close_account(&id).unwrap();
     assert_eq!(book.lists().banks[0].account_count, 1);
 }
+
+#[test]
+fn test_account_group_stored_at_position_0_cannot_be_restored() {
+    assert_eq!(
+        AccountGroup::restore(AccountGroupId("g".to_owned()), "Épargne".to_owned(), 0).err(),
+        Some(Unrestorable("account_group.position"))
+    );
+}

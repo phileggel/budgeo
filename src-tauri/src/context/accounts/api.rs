@@ -11,6 +11,7 @@ use super::domain::{
 use super::error::AccountsError;
 use super::repository::SqliteAccountsRepository;
 use super::service::AccountsService;
+use crate::logging;
 
 /// The accounts service the window's commands share.
 pub type Accounts = AccountsService<SqliteAccountsRepository>;
@@ -30,9 +31,16 @@ fn notify<R: Runtime, T>(app: &AppHandle<R>, outcome: Outcome<T>) -> Result<T, A
     if !facts.is_empty() {
         // A notification that cannot be sent leaves the change made: the views read again on
         // their next load.
-        let _ = app.emit(ACCOUNTS_CHANGED, AccountsChanged { facts });
+        logged_if_dropped(app.emit(ACCOUNTS_CHANGED, AccountsChanged { facts }));
     }
     Ok(value)
+}
+
+/// Logs a notification the views did not get.
+fn logged_if_dropped<E: std::fmt::Display>(sent: Result<(), E>) {
+    if let Err(error) = sent {
+        tracing::warn!(target: logging::NOTIFICATION, %error, event = ACCOUNTS_CHANGED, "a notification was not sent");
+    }
 }
 
 fn today() -> chrono::NaiveDate {
@@ -212,4 +220,22 @@ pub async fn reopen_account<R: Runtime>(
     account_id: AccountId,
 ) -> Result<(), AccountsError> {
     notify(&app, accounts.reopen_account(&account_id).await)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::logging::captured;
+
+    #[test]
+    fn test_notification_that_cannot_be_sent_is_logged() {
+        let log = captured(|| logged_if_dropped(Err::<(), _>("no window")));
+        assert!(log.contains("notification"), "{log}");
+        assert!(log.contains("accounts-changed"), "{log}");
+    }
+
+    #[test]
+    fn test_notification_sent_logs_nothing() {
+        assert_eq!(captured(|| logged_if_dropped(Ok::<(), &str>(()))), "");
+    }
 }

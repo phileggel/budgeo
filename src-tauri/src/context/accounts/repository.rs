@@ -8,9 +8,10 @@ use sqlx::SqlitePool;
 
 use super::domain::{
     Account, AccountBook, AccountGroup, AccountGroupId, AccountId, AccountState, AccountType,
-    AccountValues, Amount, Bank, BankId, Holder, HolderId,
+    AccountValues, Amount, Bank, BankId, Holder, HolderId, Unrestorable,
 };
 use super::error::AccountsError;
+use crate::logging;
 
 const FIRST_START_DONE: &str = "first_start_done";
 
@@ -44,19 +45,31 @@ impl SqliteAccountsRepository {
     }
 }
 
-fn corrupt() -> AccountsError {
+/// A stored value the core cannot read, named by its table and column (never its value).
+fn corrupt(column: &'static str) -> AccountsError {
+    tracing::error!(target: logging::STORAGE, column, "a stored value cannot be read");
     AccountsError::StorageFailure
 }
 
-/// Only the repository knows the database: a database error is a storage failure.
+/// Only the repository knows the database: a database error is a storage failure, logged
+/// by its kind alone, never by the database's message, which could quote a stored value.
 impl From<sqlx::Error> for AccountsError {
-    fn from(_: sqlx::Error) -> Self {
+    fn from(error: sqlx::Error) -> Self {
+        let kind = logging::database_failure_kind(&error);
+        tracing::error!(target: logging::STORAGE, kind, "a database call failed");
         AccountsError::StorageFailure
     }
 }
 
-fn position(value: i64) -> Result<u32, AccountsError> {
-    u32::try_from(value).map_err(|_| corrupt())
+fn position(value: i64, column: &'static str) -> Result<u32, AccountsError> {
+    u32::try_from(value).map_err(|_| corrupt(column))
+}
+
+/// A value the domain refuses to restore is a stored value the core cannot read.
+impl From<Unrestorable> for AccountsError {
+    fn from(Unrestorable(column): Unrestorable) -> Self {
+        corrupt(column)
+    }
 }
 
 impl AccountsRepository for SqliteAccountsRepository {
@@ -69,11 +82,11 @@ impl AccountsRepository for SqliteAccountsRepository {
         .await?
         .into_iter()
         .map(|row| {
-            AccountGroup::restore(
+            Ok(AccountGroup::restore(
                 AccountGroupId(row.account_group_id),
                 row.name,
-                position(row.position)?,
-            )
+                position(row.position, "account_group.position")?,
+            )?)
         })
         .collect::<Result<Vec<_>, AccountsError>>()?;
         let banks = sqlx::query!(r#"SELECT bank_id, name FROM bank"#)
@@ -100,6 +113,8 @@ impl AccountsRepository for SqliteAccountsRepository {
                 .or_default()
                 .push(HolderId(row.holder_id));
         }
+        // Nothing relies on this order: the overview sorts account groups and accounts by their
+        // positions (`domain/book.rs`); the order only keeps each load the same.
         let accounts = sqlx::query!(
             r#"SELECT account_id, name, account_group_id, position, account_type, bank_id,
                       account_number, note, opening_date, opening_balance, overdraft_limit,
@@ -114,22 +129,24 @@ impl AccountsRepository for SqliteAccountsRepository {
                 holder_ids: holders_of.remove(&row.account_id).unwrap_or_default(),
                 name: row.name,
                 account_group_id: AccountGroupId(row.account_group_id),
-                account_type: AccountType::from_code(&row.account_type).ok_or_else(corrupt)?,
+                account_type: AccountType::from_code(&row.account_type)
+                    .ok_or_else(|| corrupt("account.account_type"))?,
                 bank_id: row.bank_id.map(BankId),
                 account_number: row.account_number,
                 note: row.note,
                 opening_date: NaiveDate::parse_from_str(&row.opening_date, "%Y-%m-%d")
-                    .map_err(|_| corrupt())?,
+                    .map_err(|_| corrupt("account.opening_date"))?,
                 opening_balance: Amount(row.opening_balance),
                 overdraft_limit: row.overdraft_limit.map(Amount),
                 left_out_of_totals: row.left_out_of_totals != 0,
             };
-            Account::restore(
+            Ok(Account::restore(
                 AccountId(row.account_id),
-                position(row.position)?,
-                AccountState::from_code(&row.account_state).ok_or_else(corrupt)?,
+                position(row.position, "account.position")?,
+                AccountState::from_code(&row.account_state)
+                    .ok_or_else(|| corrupt("account.account_state"))?,
                 values,
-            )
+            )?)
         })
         .collect::<Result<Vec<_>, AccountsError>>()?;
         Ok(AccountBook::restore(
@@ -239,7 +256,8 @@ impl AccountsRepository for SqliteAccountsRepository {
             .execute(&mut *tx)
             .await?;
             for (ordinal, holder) in account.holder_ids.iter().enumerate() {
-                let ordinal = i64::try_from(ordinal).map_err(|_| corrupt())?;
+                let ordinal =
+                    i64::try_from(ordinal).map_err(|_| corrupt("account_holder.ordinal"))?;
                 sqlx::query!(
                     r#"INSERT INTO account_holder (account_id, holder_id, ordinal) VALUES (?, ?, ?)"#,
                     account.id.0,
@@ -308,7 +326,42 @@ impl AccountsRepository for SqliteAccountsRepository {
 mod tests {
     use super::*;
     use crate::context::accounts::domain::{Language, NewAccount};
+    use crate::logging::captured;
     use sqlx::sqlite::SqlitePoolOptions;
+
+    #[test]
+    fn test_unreadable_value_is_logged_by_its_column_and_is_a_storage_failure() {
+        let mut failure = None;
+        let log = captured(|| failure = Some(corrupt("account.account_type")));
+        assert_eq!(failure, Some(AccountsError::StorageFailure));
+        assert!(log.contains("storage"), "{log}");
+        assert!(log.contains("account.account_type"), "{log}");
+    }
+
+    #[test]
+    fn test_database_error_is_logged_and_is_a_storage_failure() {
+        let mut failure = None;
+        let log = captured(|| failure = Some(AccountsError::from(sqlx::Error::RowNotFound)));
+        assert_eq!(failure, Some(AccountsError::StorageFailure));
+        assert!(log.contains("storage"), "{log}");
+        assert!(log.contains("no row found"), "{log}");
+    }
+
+    #[tokio::test]
+    async fn test_database_error_is_logged_by_its_kind_never_by_a_stored_value() {
+        let repository = repository().await;
+        let insert = "INSERT INTO bank (bank_id, name) VALUES ('b', 'Banque Zéphyr-4711')";
+        sqlx::query(insert).execute(&repository.pool).await.unwrap();
+        let error = sqlx::query(insert)
+            .execute(&repository.pool)
+            .await
+            .unwrap_err();
+        let mut failure = None;
+        let log = captured(|| failure = Some(AccountsError::from(error)));
+        assert_eq!(failure, Some(AccountsError::StorageFailure));
+        assert!(log.contains("UniqueViolation"), "{log}");
+        assert!(!log.contains("Zéphyr"), "{log}");
+    }
 
     async fn repository() -> SqliteAccountsRepository {
         let pool = SqlitePoolOptions::new()
