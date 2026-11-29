@@ -1,5 +1,6 @@
 mod app_info;
 pub mod context;
+pub mod newer_version;
 
 use std::error::Error;
 
@@ -10,6 +11,7 @@ pub use app_info::AppInfo;
 use context::accounts::{
     api as accounts, repository::SqliteAccountsRepository, service::AccountsService,
 };
+use newer_version::{NewerVersions, PluginReleases, api as newer};
 
 /// The database's file, in the application's data folder.
 const DATABASE_FILE: &str = "budgeo.sqlite";
@@ -47,14 +49,21 @@ fn keep_private(_folder: &std::path::Path, _file: &std::path::Path) -> std::io::
 pub fn run() -> Result<(), tauri::Error> {
     tauri::Builder::default()
         .runtime(tauri_runtime_wry::Wry::default())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let folder = app.path().app_data_dir()?;
             let pool = tauri::async_runtime::block_on(open_database(folder))?;
             app.manage(AccountsService::new(SqliteAccountsRepository::new(pool)));
+            app.manage(NewerVersions::new(PluginReleases::new(
+                app.handle().clone(),
+            )));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             app_info::app_info,
+            newer::check_for_newer_version,
+            newer::receive_newer_version,
+            newer::install_newer_version,
             accounts::prepare_first_start,
             accounts::get_accounts,
             accounts::get_account_lists,
@@ -80,6 +89,7 @@ pub fn run() -> Result<(), tauri::Error> {
 #[cfg(test)]
 mod bindings {
     use crate::context::accounts::{api, domain, error};
+    use crate::newer_version;
 
     /// Writes the frontend's copy of the backend's types (`just generate-types`); the
     /// harness fails when the committed copy differs.
@@ -97,7 +107,10 @@ mod bindings {
             .register::<domain::BankId>()
             .register::<domain::HolderId>()
             .register::<error::AccountsError>()
-            .register::<api::AccountsChanged>();
+            .register::<api::AccountsChanged>()
+            .register::<newer_version::NewerVersion>()
+            .register::<newer_version::DownloadProgress>()
+            .register::<newer_version::NewerVersionError>();
         specta_typescript::Typescript::default()
             .export_to("../src/bindings.ts", &types, specta_serde::Format)
             .expect("the bindings are written");

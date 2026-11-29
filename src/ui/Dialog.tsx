@@ -1,4 +1,36 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useSyncExternalStore,
+} from "react";
+
+/** How many dialogs are open, and who wants to know when that changes. */
+let openDialogs = 0;
+const listeners = new Set<() => void>();
+
+function changeOpenDialogs(by: number) {
+  openDialogs += by;
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** Whether a dialog is open anywhere in the window (SHV-180 waits for none). */
+export function useDialogOpen(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => openDialogs > 0,
+    () => false,
+  );
+}
 
 /** A modal dialog over its view: a title, a body and a row of actions. */
 export function Dialog({
@@ -18,6 +50,12 @@ export function Dialog({
 }) {
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
+
+  // The window knows a dialog is open for as long as this one is shown.
+  useEffect(() => {
+    changeOpenDialogs(1);
+    return () => changeOpenDialogs(-1);
+  }, []);
 
   // The focus stays in the dialog, and goes back where it was when the dialog closes.
   useEffect(() => {

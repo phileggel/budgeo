@@ -34,5 +34,14 @@
         "languages": ["French", "English"]
       }
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc3RTJGNDg3MEM4QjA4QkYKUldTL0NJc01oL1RpZDJZOWpDZ1JyaFdqMjFzSC9Rdmp4a00rTGVPUzdNdlRZTU9NSmUxVGJMSnUK",
+      "endpoints": ["https://github.com/phileggel/budgeo/releases/latest/download/latest.json"],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

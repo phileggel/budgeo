@@ -26,6 +26,8 @@ This file is a map: where code lives and what each place holds.
 main.rs            starts the application and reports a failed start
 lib.rs             wires the window: the runtime, the database, the commands, the state
 app_info.rs        the application's name and version
+newer_version/     a newer version of Budgeo, checked, received and installed through
+                   Tauri's updater, which checks its signature (the view `shell`)
 context/<domain>/  one bounded context per core domain of the spec: accounts; not yet
                    transactions, categories, payees…:
   domain/            its entities and their rules
@@ -61,8 +63,8 @@ i18n/              the translations: fr.json, en.json
 ## Data flow
 
 A component calls a hook; the hook calls its feature's gateway; the gateway is the only
-code that calls a command; the command calls its context's service or a use case; the
-service reads and writes the database through its repository. A change made from the
+code that calls a command; the command calls its context's service or a use case (or, for
+a newer version, `newer_version/`'s service); the service reads and writes the database through its repository. A change made from the
 window notifies the views that show it; they read it again.
 
 The application is the database's only writer: the agent surface reaches the data through
