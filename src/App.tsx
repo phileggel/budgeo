@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { AccountsView } from "./features/accounts/AccountsView";
+import { KeyboardHelp } from "./features/shell/KeyboardHelp";
 import { NewerVersion } from "./features/shell/NewerVersion";
 import { useAppInfo } from "./features/shell/useAppInfo";
 
@@ -22,6 +23,7 @@ export function App() {
           </span>
         </nav>
         <div className="mt-auto flex flex-col gap-2 px-2 text-xs text-muted">
+          <KeyboardHelp />
           {info && <p className="font-mono">{t("app.version", { version: info.version })}</p>}
           {failed && (
             <p role="alert" className="text-negative">

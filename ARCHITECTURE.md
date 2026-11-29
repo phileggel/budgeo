@@ -57,7 +57,8 @@ commands.ts        the backend's commands, written by hand until tauri-specta li
 features/<view>/   one folder per view of the spec, holding as needed: gateway.ts, hooks,
                    components, presenter
 features/shared/   not yet: what several views use
-ui/                the design system: tokens and shared components
+ui/                the design system: tokens, shared components, and the helpers for
+                   shortcuts, clicks and drag
 i18n/              the translations: fr.json, en.json
 ```
 

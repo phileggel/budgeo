@@ -4,7 +4,11 @@ import type { AccountLists, AccountOverview, AccountsOverview } from "../../bind
 import { Amount } from "../../ui/Amount";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
-import { Kbd } from "../../ui/Kbd";
+import { useDialogOpen } from "../../ui/Dialog";
+import { KeyTip } from "../../ui/KeyTip";
+import { Menu, type MenuEntry } from "../../ui/Menu";
+import { useShortcuts } from "../../ui/shortcuts";
+import { droppedPosition, useDragReorder } from "../../ui/useDragReorder";
 import { AccountDialog } from "./AccountDialog";
 import { AccountRow } from "./AccountRow";
 import { CloseDialog } from "./CloseDialog";
@@ -17,9 +21,10 @@ type Open =
   | { kind: "edit"; account: AccountOverview }
   | { kind: "close"; account: AccountOverview }
   | { kind: "lists" }
+  | { kind: "menu"; account: AccountOverview; at: { x: number; y: number } }
   | null;
 
-/** The accounts by account group, with their totals, keys and dialogs (ACV). */
+/** The accounts by account group, with their totals, keys, gestures and dialogs (ACV). */
 export function AccountsList({
   overview,
   lists,
@@ -31,12 +36,14 @@ export function AccountsList({
 }) {
   const { t } = useTranslation();
   const actions = useAccountActions();
+  const dialogOpen = useDialogOpen();
   // ACV-210: closed accounts are hidden each time the view is shown.
   const [showClosed, setShowClosed] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [open, setOpen] = useState<Open>(null);
   const [message, setMessage] = useState<string | null>(null);
   const pending = useRef<string | null>(null);
+  const table = useRef<HTMLTableSectionElement>(null);
 
   const groups = useMemo(() => shownGroups(overview, showClosed), [overview, showClosed]);
   const shown = useMemo(() => shownAccounts(groups), [groups]);
@@ -61,6 +68,10 @@ export function AccountsList({
 
   const current = shown.find((account) => account.account_id === effective) ?? null;
   const allAccounts = overview.account_groups.flatMap((group) => group.accounts);
+  const keyName = {
+    ctrl: t("conventions.keyCtrl"),
+    alt: t("conventions.keyAlt"),
+  };
 
   const change = useCallback(
     async (run: () => Promise<unknown>) => {
@@ -80,9 +91,55 @@ export function AccountsList({
     else setOpen({ kind: "new" });
   }, [lists, t]);
 
+  /** The account shown just before or after this one in its group (ACV-120, UXC-120). */
+  const neighbour = useCallback(
+    (account: AccountOverview, step: -1 | 1) => {
+      const mates = shown.filter((a) => a.account_group_id === account.account_group_id);
+      return mates[mates.indexOf(account) + step] ?? null;
+    },
+    [shown],
+  );
+
+  const move = useCallback(
+    (account: AccountOverview, step: -1 | 1) => {
+      const other = neighbour(account, step);
+      if (other) void change(() => actions.reorderAccount(account.account_id, other.position));
+    },
+    [neighbour, change, actions],
+  );
+
+  const closeOrReopen = useCallback(
+    (account: AccountOverview) => {
+      if (account.account_state === "open") setOpen({ kind: "close", account });
+      else void change(() => actions.reopenAccount(account.account_id));
+    },
+    [change, actions],
+  );
+
+  // UXC-460: dropped just after the account shown above, or first in its group.
+  const drop = useCallback(
+    (id: string, aboveId: string | null) => {
+      const account = shown.find((a) => a.account_id === id);
+      if (!account) return;
+      setSelected(id);
+      // Dropped where it is shown already, hidden accounts aside, it changes nothing.
+      const mates = shown.filter((a) => a.account_group_id === account.account_group_id);
+      const before = mates[mates.indexOf(account) - 1]?.account_id ?? null;
+      if (before === aboveId) return;
+      const above = aboveId === null ? null : (shown.find((a) => a.account_id === aboveId) ?? null);
+      const position = droppedPosition(account.position, above);
+      if (position !== null) void change(() => actions.reorderAccount(id, position));
+    },
+    [shown, change, actions],
+  );
+  const { drag, start } = useDragReorder(table, drop);
+  const closeMenu = useCallback(() => setOpen((was) => (was?.kind === "menu" ? null : was)), []);
+
   useEffect(() => {
-    if (open) return;
+    if (open || dialogOpen || drag) return;
     function onKey(event: KeyboardEvent) {
+      // KSV-040: the keyboard help changes nothing in the view, its message included.
+      if (event.key === "F1") return;
       const key = event.key.toLowerCase();
       // UXC-240: the view's message stays until the next key.
       setMessage(null);
@@ -101,12 +158,7 @@ export function AccountsList({
         setOpen({ kind: "lists" });
       } else if (event.altKey && (key === "arrowup" || key === "arrowdown")) {
         handled();
-        if (!current) return;
-        // ACV-120, UXC-120: before or after the account shown next to it in its group.
-        const mates = shown.filter((a) => a.account_group_id === current.account_group_id);
-        const index = mates.indexOf(current);
-        const other = mates[key === "arrowup" ? index - 1 : index + 1];
-        if (other) void change(() => actions.reorderAccount(current.account_id, other.position));
+        if (current) move(current, key === "arrowup" ? -1 : 1);
       } else if (
         (key === "arrowup" || key === "arrowdown") &&
         !event.ctrlKey &&
@@ -123,16 +175,91 @@ export function AccountsList({
         if (current) setOpen({ kind: "edit", account: current });
       } else if (event.ctrlKey && key === "w") {
         handled();
-        if (!current) return;
-        if (current.account_state === "open") setOpen({ kind: "close", account: current });
-        else void change(() => actions.reopenAccount(current.account_id));
+        if (current) closeOrReopen(current);
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, current, shown, ids, change, startNew, actions]);
+  }, [open, dialogOpen, drag, current, ids, startNew, move, closeOrReopen]);
+
+  // KSV-030: the keys that act in the view's state, in the order of its spec.
+  const some = allAccounts.length > 0;
+  useShortcuts({
+    title: t("accounts.title"),
+    keys: [
+      ...(some ? [{ keys: [keyName.ctrl, "H"], label: t("accounts.showClosed") }] : []),
+      { keys: [keyName.ctrl, "N"], label: t("accounts.newAccount") },
+      ...(some
+        ? [
+            { keys: ["F2"], label: t("accounts.menuChange") },
+            { keys: [keyName.ctrl, "W"], label: t("accounts.shortcutClose") },
+            { keys: [keyName.alt, "↑", "↓"], label: t("accounts.shortcutMove") },
+          ]
+        : []),
+      { keys: [keyName.ctrl, "L"], label: t("accounts.lists") },
+    ],
+    shared: some ? [{ keys: ["↑", "↓"], label: t("accounts.shortcutSelect") }] : [],
+  });
+
+  function menuFor(account: AccountOverview): MenuEntry[] {
+    return [
+      {
+        id: "change",
+        label: t("accounts.menuChange"),
+        keys: ["F2"],
+        choose: () => setOpen({ kind: "edit", account }),
+      },
+      "separator",
+      {
+        id: "up",
+        label: t("accounts.menuMoveUp"),
+        keys: [keyName.alt, "↑"],
+        disabled: !neighbour(account, -1),
+        choose: () => move(account, -1),
+      },
+      {
+        id: "down",
+        label: t("accounts.menuMoveDown"),
+        keys: [keyName.alt, "↓"],
+        disabled: !neighbour(account, 1),
+        choose: () => move(account, 1),
+      },
+      "separator",
+      {
+        id: "close",
+        label: t(account.account_state === "open" ? "accounts.menuClose" : "accounts.menuReopen"),
+        keys: [keyName.ctrl, "W"],
+        choose: () => closeOrReopen(account),
+      },
+    ];
+  }
 
   const groupId = current?.account_group_id ?? lists.account_groups[0]?.account_group_id ?? "";
+  const dragged = drag ? shown.find((a) => a.account_id === drag.id) : undefined;
+
+  const newButton = (
+    <KeyTip label={t("accounts.newAccount")} keys={[keyName.ctrl, "N"]}>
+      <Button id="accounts-new" variant="primary" onClick={startNew}>
+        {t("accounts.newAccount")}
+      </Button>
+    </KeyTip>
+  );
+  const listsButton = (
+    <KeyTip label={t("accounts.lists")} keys={[keyName.ctrl, "L"]}>
+      <Button id="accounts-lists" onClick={() => setOpen({ kind: "lists" })}>
+        {t("accounts.lists")}
+      </Button>
+    </KeyTip>
+  );
+
+  /** The drop line, between two rows of the dragged account's group (UXC-460). */
+  const line = (
+    <tr aria-hidden id="accounts-drop-line">
+      <td colSpan={7} className="relative h-0 p-0">
+        <div className="absolute -top-px right-0 left-2 h-0.5 bg-accent" />
+      </td>
+    </tr>
+  );
 
   return (
     <section className="flex min-h-0 flex-1 flex-col">
@@ -162,33 +289,27 @@ export function AccountsList({
             <p className="mb-1.5 text-base font-semibold">{t("accounts.emptyTitle")}</p>
             <p className="mb-3.5 text-muted">{t("accounts.emptyText")}</p>
             <div className="flex justify-center gap-2">
-              <Button id="accounts-new" variant="primary" onClick={startNew}>
-                {t("accounts.newAccount")}
-              </Button>
-              <Button id="accounts-lists" onClick={() => setOpen({ kind: "lists" })}>
-                {t("accounts.lists")}
-              </Button>
+              {newButton}
+              {listsButton}
             </div>
           </div>
         </div>
       ) : (
         <>
           <div className="flex items-center gap-2 border-b border-line px-5 py-2">
-            <Button id="accounts-new" variant="primary" onClick={startNew}>
-              {t("accounts.newAccount")}
-            </Button>
-            <Button id="accounts-lists" onClick={() => setOpen({ kind: "lists" })}>
-              {t("accounts.lists")}
-            </Button>
-            <Checkbox
-              id="accounts-show-closed"
-              className="ml-auto text-muted"
-              label={t("accounts.showClosed")}
-              checked={showClosed}
-              onChange={(e) => setShowClosed(e.target.checked)}
-            />
+            {newButton}
+            {listsButton}
+            <KeyTip label={t("accounts.showClosed")} keys={[keyName.ctrl, "H"]} className="ml-auto">
+              <Checkbox
+                id="accounts-show-closed"
+                className="text-muted"
+                label={t("accounts.showClosed")}
+                checked={showClosed}
+                onChange={(e) => setShowClosed(e.target.checked)}
+              />
+            </KeyTip>
           </div>
-          <table className="w-full border-collapse">
+          <table className="w-full border-collapse select-none">
             <thead>
               <tr className="text-left text-small font-semibold tracking-wider text-muted uppercase">
                 <th className="border-b border-line-strong px-5 py-1.5">
@@ -209,33 +330,54 @@ export function AccountsList({
                 <th className="w-[150px] border-b border-line-strong px-5 text-right">
                   {t("accounts.columnRealBalance")}
                 </th>
+                <th className="w-10 border-b border-line-strong" />
               </tr>
             </thead>
-            <tbody>
-              {groups.map((group) => (
-                <Fragment key={group.account_group_id}>
-                  <tr className="bg-bg text-small font-semibold tracking-wider text-muted uppercase">
-                    <td colSpan={4} className="h-row border-b border-line px-5">
-                      {group.name}
-                    </td>
-                    <td className="border-b border-line px-5 text-right normal-case">
-                      <Amount cents={group.account_group_total.bank_balance} kind="balance" />
-                    </td>
-                    <td className="border-b border-line px-5 text-right normal-case">
-                      <Amount cents={group.account_group_total.real_balance} kind="balance" />
-                    </td>
-                  </tr>
-                  {group.accounts.map((account) => (
-                    <AccountRow
-                      key={account.account_id}
-                      account={account}
-                      lists={lists}
-                      selected={account.account_id === effective}
-                      onSelect={() => setSelected(account.account_id)}
-                    />
-                  ))}
-                </Fragment>
-              ))}
+            <tbody ref={table}>
+              {groups.map((group) => {
+                const here = drag?.inside && drag.group === group.account_group_id;
+                return (
+                  <Fragment key={group.account_group_id}>
+                    <tr className="bg-bg text-small font-semibold tracking-wider text-muted uppercase">
+                      <td colSpan={4} className="h-row border-b border-line px-5">
+                        {group.name}
+                      </td>
+                      <td className="border-b border-line px-5 text-right normal-case">
+                        <Amount cents={group.account_group_total.bank_balance} kind="balance" />
+                      </td>
+                      <td className="border-b border-line px-5 text-right normal-case">
+                        <Amount cents={group.account_group_total.real_balance} kind="balance" />
+                      </td>
+                      <td className="border-b border-line" />
+                    </tr>
+                    {here && drag.above === null && line}
+                    {group.accounts.map((account) => (
+                      <Fragment key={account.account_id}>
+                        <AccountRow
+                          account={account}
+                          lists={lists}
+                          selected={account.account_id === effective}
+                          menuOpen={
+                            open?.kind === "menu" && open.account.account_id === account.account_id
+                          }
+                          dragged={drag?.id === account.account_id}
+                          onSelect={() => setSelected(account.account_id)}
+                          onEdit={() => setOpen({ kind: "edit", account })}
+                          onMenu={(at) => {
+                            setSelected(account.account_id);
+                            setOpen({ kind: "menu", account, at });
+                          }}
+                          onDragStart={(event) => {
+                            setSelected(account.account_id);
+                            start(account.account_id, account.account_group_id, event);
+                          }}
+                        />
+                        {here && drag.above === account.account_id && line}
+                      </Fragment>
+                    ))}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </>
@@ -247,30 +389,26 @@ export function AccountsList({
         </p>
       )}
 
-      <footer className="mt-auto flex flex-wrap gap-4 border-t border-line px-5 py-2 text-xs text-muted">
-        <span>
-          <Kbd>↑</Kbd> <Kbd>↓</Kbd> {t("accounts.keyAccount")}
-        </span>
-        <span>
-          <Kbd>{t("conventions.keyCtrl")}</Kbd> <Kbd>N</Kbd> {t("accounts.keyNew")}
-        </span>
-        <span>
-          <Kbd>F2</Kbd> {t("accounts.keyEdit")}
-        </span>
-        <span>
-          <Kbd>{t("conventions.keyCtrl")}</Kbd> <Kbd>W</Kbd> {t("accounts.keyClose")}
-        </span>
-        <span>
-          <Kbd>{t("conventions.keyAlt")}</Kbd> <Kbd>↑</Kbd> <Kbd>↓</Kbd> {t("accounts.keyMove")}
-        </span>
-        <span>
-          <Kbd>{t("conventions.keyCtrl")}</Kbd> <Kbd>H</Kbd> {t("accounts.keyClosed")}
-        </span>
-        <span>
-          <Kbd>{t("conventions.keyCtrl")}</Kbd> <Kbd>L</Kbd> {t("accounts.keyLists")}
-        </span>
-      </footer>
+      {drag && dragged && (
+        <div
+          id="accounts-dragged"
+          aria-hidden
+          style={{ left: drag.x + 12, top: drag.y + 8 }}
+          className="pointer-events-none fixed z-30 flex h-row items-center gap-2 rounded-ui border border-accent bg-surface px-3 shadow-xl"
+        >
+          <span className="text-muted">⠿</span> {dragged.name}
+        </div>
+      )}
 
+      {open?.kind === "menu" && (
+        <Menu
+          id="accounts-menu"
+          label={open.account.name}
+          entries={menuFor(open.account)}
+          at={open.at}
+          onClose={closeMenu}
+        />
+      )}
       {(open?.kind === "new" || open?.kind === "edit") && (
         <AccountDialog
           account={open.kind === "edit" ? open.account : undefined}
