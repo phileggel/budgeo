@@ -6,6 +6,7 @@ import { Dialog } from "../../ui/Dialog";
 import { Kbd } from "../../ui/Kbd";
 import { KeyTip } from "../../ui/KeyTip";
 import { KEEPS_TYPING, type Shortcut, useTopShortcuts } from "../../ui/shortcuts";
+import { VIEWS } from "./Navigation";
 
 /**
  * The shell's entry "Keyboard shortcuts" and the dialog `shortcuts` it opens, as F1 does
@@ -53,7 +54,11 @@ export function KeyboardHelp() {
 function ShortcutsDialog({ onDone }: { onDone: () => void }) {
   const { t } = useTranslation();
   const top = useTopShortcuts();
-  const everywhere: Shortcut[] = [{ keys: ["F1"], label: t("shell.shortcuts") }];
+  const ctrl = t("conventions.keyCtrl");
+  const everywhere: Shortcut[] = [
+    ...VIEWS.map((view) => ({ keys: [ctrl, view.key], label: t(view.label) })),
+    { keys: ["F1"], label: t("shell.shortcuts") },
+  ];
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === "Escape") {

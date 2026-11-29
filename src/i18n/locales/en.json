@@ -48,7 +48,8 @@
     },
     "shortcuts": "Keyboard shortcuts",
     "shortcutsEverywhere": "Everywhere",
-    "shortcutsShared": "Shared by every view"
+    "shortcutsShared": "Shared by every view",
+    "categories": "Categories"
   },
   "accounts": {
     "title": "Accounts",
@@ -138,6 +139,40 @@
     "shortcutTab": "Change tab",
     "shortcutMoveGroup": "Move the group (tab Groups)",
     "shortcutSelectItem": "Choose an item",
+    "shortcutKeepName": "Keep the name typed (while typing)",
+    "shortcutDropName": "Drop the name typed (while typing)"
+  },
+  "categories": {
+    "title": "Categories",
+    "newCategory": "New category",
+    "newSubcategory": "New subcategory",
+    "expandAll": "Expand all",
+    "kind": {
+      "income": "Income",
+      "expense": "Expenses"
+    },
+    "emptyTitle": "No category yet",
+    "emptyText": "Add one under Income or Expenses.",
+    "addIn": "Add in “{{name}}”",
+    "nameTaken": "Another category already has this name.",
+    "tooDeep": "A category is at most four levels below Income or Expenses.",
+    "holdsCategories_one": "“{{name}}” cannot be deleted: it holds 1 category.",
+    "holdsCategories_other": "“{{name}}” cannot be deleted: it holds {{count}} categories.",
+    "otherKind": "A category stays under Income or under Expenses.",
+    "rename": "Rename",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "moveTo": "Move to…",
+    "delete": "Delete",
+    "moveToTitle": "Move “{{name}}” under…",
+    "move": "Move",
+    "moveToNote": "“{{name}}” and its subcategories are not offered.",
+    "fieldName": "Name",
+    "fold": "Fold",
+    "unfold": "Unfold",
+    "shortcutFold": "Fold or unfold",
+    "shortcutMove": "Move among its neighbours",
+    "shortcutSelect": "Choose a category",
     "shortcutKeepName": "Keep the name typed (while typing)",
     "shortcutDropName": "Drop the name typed (while typing)"
   }

@@ -12,6 +12,9 @@ vi.mock("./features/shell/gateway", () => ({
   },
 }));
 vi.mock("./features/accounts/AccountsView", () => ({ AccountsView: () => <p>accounts view</p> }));
+vi.mock("./features/categories/CategoriesView", () => ({
+  CategoriesView: () => <p>categories view</p>,
+}));
 
 describe("App (#37: the window reads through the shell's gateway)", () => {
   it("shows the application's name and version in French", async () => {
@@ -46,5 +49,33 @@ describe("App (#37: the window reads through the shell's gateway)", () => {
     expect(await screen.findByRole("progressbar")).toBeInTheDocument();
     expect(screen.getByText("accounts view")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("SHV-200: Ctrl+2, or a click on Categories, shows the view categories; Ctrl+1 goes back", async () => {
+    vi.mocked(shellGateway.appInfo).mockResolvedValue({ name: "Budgeo", version: "0.1.0" });
+    renderWithCache(<App />);
+    fireEvent.keyDown(window, { key: "é", code: "Digit2", ctrlKey: true });
+    expect(screen.getByText("categories view")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Catégories" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    fireEvent.keyDown(window, { key: "&", code: "Digit1", ctrlKey: true });
+    expect(screen.getByText("accounts view")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Catégories" }));
+    expect(screen.getByText("categories view")).toBeInTheDocument();
+  });
+
+  it("SHV-200: while a name is typed in place, Ctrl+2 does nothing", async () => {
+    vi.mocked(shellGateway.appInfo).mockResolvedValue({ name: "Budgeo", version: "0.1.0" });
+    renderWithCache(
+      <>
+        <App />
+        <input aria-label="Nom" />
+      </>,
+    );
+    const field = screen.getByRole("textbox", { name: "Nom" });
+    fireEvent.keyDown(field, { key: "é", code: "Digit2", ctrlKey: true });
+    expect(screen.getByText("accounts view")).toBeInTheDocument();
   });
 });

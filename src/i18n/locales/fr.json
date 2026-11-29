@@ -48,7 +48,8 @@
     },
     "shortcuts": "Raccourcis clavier",
     "shortcutsEverywhere": "Partout",
-    "shortcutsShared": "Communes à toutes les vues"
+    "shortcutsShared": "Communes à toutes les vues",
+    "categories": "Catégories"
   },
   "accounts": {
     "title": "Comptes",
@@ -138,6 +139,40 @@
     "shortcutTab": "Changer d'onglet",
     "shortcutMoveGroup": "Déplacer le groupe (onglet Groupes)",
     "shortcutSelectItem": "Choisir un élément",
+    "shortcutKeepName": "Garder le nom saisi (pendant la saisie)",
+    "shortcutDropName": "Abandonner le nom saisi (pendant la saisie)"
+  },
+  "categories": {
+    "title": "Catégories",
+    "newCategory": "Nouvelle catégorie",
+    "newSubcategory": "Nouvelle sous-catégorie",
+    "expandAll": "Tout déplier",
+    "kind": {
+      "income": "Revenus",
+      "expense": "Dépenses"
+    },
+    "emptyTitle": "Aucune catégorie",
+    "emptyText": "Ajoutez-en une sous Revenus ou Dépenses.",
+    "addIn": "Ajouter dans « {{name}} »",
+    "nameTaken": "Une autre catégorie porte déjà ce nom.",
+    "tooDeep": "Une catégorie est au plus à quatre niveaux sous Revenus ou Dépenses.",
+    "holdsCategories_one": "« {{name}} » ne peut pas être supprimée : elle contient 1 catégorie.",
+    "holdsCategories_other": "« {{name}} » ne peut pas être supprimée : elle contient {{count}} catégories.",
+    "otherKind": "Une catégorie reste sous Revenus ou sous Dépenses.",
+    "rename": "Renommer",
+    "moveUp": "Monter",
+    "moveDown": "Descendre",
+    "moveTo": "Déplacer vers…",
+    "delete": "Supprimer",
+    "moveToTitle": "Déplacer « {{name}} » sous…",
+    "move": "Déplacer",
+    "moveToNote": "« {{name}} » et ses sous-catégories n'y figurent pas.",
+    "fieldName": "Nom",
+    "fold": "Replier",
+    "unfold": "Déplier",
+    "shortcutFold": "Replier ou déplier",
+    "shortcutMove": "Déplacer parmi ses voisines",
+    "shortcutSelect": "Choisir une catégorie",
     "shortcutKeepName": "Garder le nom saisi (pendant la saisie)",
     "shortcutDropName": "Abandonner le nom saisi (pendant la saisie)"
   }

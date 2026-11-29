@@ -51,13 +51,17 @@ export function dropPlace(
  */
 export function useDragReorder(
   container: RefObject<HTMLElement | null>,
-  onDrop: (id: string, above: string | null) => void,
+  onDrop: (id: string, above: string | null, x: number, y: number) => void,
+  /** A drop outside the item's group, where the list lets it land (a tree, CTV-210). */
+  onDropElsewhere?: (id: string, x: number, y: number) => void,
 ) {
   const [press, setPress] = useState<(Drag & { moved: boolean }) | null>(null);
   // The latest drop handler, so that callers need not keep it stable.
   const dropped = useRef(onDrop);
+  const elsewhere = useRef(onDropElsewhere);
   useLayoutEffect(() => {
     dropped.current = onDrop;
+    elsewhere.current = onDropElsewhere;
   });
   const id = press?.id;
   const group = press?.group;
@@ -114,7 +118,8 @@ export function useDragReorder(
       setPress(null);
       if (!moved) return;
       const place = dropPlace(rows(), event.clientX, event.clientY);
-      if (place.inside) dropped.current(id as string, place.above);
+      if (place.inside) dropped.current(id as string, place.above, event.clientX, event.clientY);
+      else elsewhere.current?.(id as string, event.clientX, event.clientY);
     }
     function key(event: KeyboardEvent) {
       if (!moved && event.key !== "Escape") return;

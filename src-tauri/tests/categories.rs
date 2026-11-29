@@ -63,3 +63,76 @@ async fn test_cat090_refused_delete_publishes_nothing_and_keeps_the_tree() {
     let kept = categories.categories().await.unwrap();
     assert_eq!(kept.len(), 2);
 }
+
+#[tokio::test]
+async fn test_cat050_cat070_cat080_rename_reorder_and_move_are_stored_and_published() {
+    let bus = ChangeBus::default();
+    let categories = service_on(&bus).await;
+    let top = Place::Top {
+        kind: Kind::Expense,
+    };
+    let (food, _) = categories
+        .create_category("Alimentation", &top)
+        .await
+        .unwrap();
+    let (housing, _) = categories.create_category("Logement", &top).await.unwrap();
+    let mut receiver = bus.subscribe();
+    categories
+        .rename_category(&food, "Nourriture")
+        .await
+        .unwrap();
+    categories.reorder_category(&housing, 1).await.unwrap();
+    let under = Place::Under {
+        category_id: housing.clone(),
+    };
+    categories.move_category(&food, &under).await.unwrap();
+    let published: Vec<Change> = std::iter::from_fn(|| receiver.try_recv().ok()).collect();
+    assert_eq!(
+        published,
+        vec![
+            Change::Categories(vec![Fact::CategoryRenamed]),
+            Change::Categories(vec![Fact::CategoriesReordered]),
+            Change::Categories(vec![Fact::CategoryMoved]),
+        ]
+    );
+    let stored = categories.categories().await.unwrap();
+    let moved = stored
+        .iter()
+        .find(|n| n.category_id == food)
+        .expect("stored");
+    assert_eq!(moved.name, "Nourriture");
+    assert_eq!(moved.category_group_id, Some(housing));
+}
+
+#[tokio::test]
+async fn test_cat110_cat120_nothing_changed_or_unknown_publishes_nothing() {
+    let bus = ChangeBus::default();
+    let categories = service_on(&bus).await;
+    let top = Place::Top {
+        kind: Kind::Expense,
+    };
+    let (food, _) = categories
+        .create_category("Alimentation", &top)
+        .await
+        .unwrap();
+    let mut receiver = bus.subscribe();
+    categories
+        .rename_category(&food, "Alimentation")
+        .await
+        .unwrap();
+    categories.reorder_category(&food, 1).await.unwrap();
+    categories.move_category(&food, &top).await.unwrap();
+    let unknown = budgeo_lib::context::categories::domain::CategoryId::new();
+    let elsewhere = Place::Under {
+        category_id: unknown.clone(),
+    };
+    assert_eq!(
+        categories.reorder_category(&unknown, 1).await,
+        Err(CategoriesError::NotFound)
+    );
+    assert_eq!(
+        categories.move_category(&food, &elsewhere).await,
+        Err(CategoriesError::NotFound)
+    );
+    assert!(receiver.try_recv().is_err());
+}

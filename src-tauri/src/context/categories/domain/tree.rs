@@ -73,8 +73,9 @@ pub struct CategoryNode {
 /// CAT-010, as ACC-020 keeps names: composed, without leading and trailing blanks, at most
 /// 100 characters.
 fn clean_name(raw: &str) -> Result<String, Refusal> {
-    // Far past 100 characters, whatever their encoding: refused before any work on it.
-    if raw.len() > NAME_MAX * 16 {
+    // Far past 100 characters once its blanks are gone, whatever their encoding: refused
+    // before any work on it.
+    if raw.trim_matches(char::is_whitespace).len() > NAME_MAX * 16 {
         return Err(Refusal::NameTooLong);
     }
     let raw: String = raw.nfc().collect();
