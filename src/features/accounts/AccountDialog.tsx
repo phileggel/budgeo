@@ -10,7 +10,8 @@ import type {
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
 import { Dialog } from "../../ui/Dialog";
-import { Kbd } from "../../ui/Kbd";
+import { KeyTip } from "../../ui/KeyTip";
+import { useShortcuts } from "../../ui/shortcuts";
 import { TextField } from "../../ui/TextField";
 import { Choice } from "./Choice";
 import {
@@ -183,6 +184,27 @@ export function AccountDialog({
   }
 
   const title = account ? t("accounts.editTitle", { name: account.name }) : t("accounts.newTitle");
+  const confirm = account ? t("accounts.save") : t("accounts.create");
+  const confirmKeys = [t("conventions.keyCtrl"), t("conventions.keyEnter")];
+  // KSV-030: the keys of the dialog.
+  useShortcuts({
+    title,
+    keys: [
+      { keys: confirmKeys, label: confirm },
+      { keys: [t("conventions.keyEscape")], label: t("conventions.cancel") },
+    ],
+    shared: [
+      { keys: [t("conventions.keyTab")], label: t("conventions.shortcutNextField") },
+      {
+        keys: [t("conventions.keyShift"), t("conventions.keyTab")],
+        label: t("conventions.shortcutPreviousField"),
+      },
+      { keys: [t("conventions.keyEnter")], label: t("conventions.shortcutEnterConfirms") },
+      { keys: [t("conventions.keySpace")], label: t("conventions.shortcutYesNo") },
+      { keys: ["↑", "↓"], label: t("conventions.shortcutChoices") },
+      { keys: [t("conventions.keyBackspace")], label: t("conventions.shortcutRemoveChoice") },
+    ],
+  });
   return (
     <Dialog
       id="accounts-dialog"
@@ -191,18 +213,21 @@ export function AccountDialog({
       onKeyDown={onKeyDown}
       actions={
         <>
-          <Button id="accounts-dialog-cancel" onClick={onCancel}>
-            {t("conventions.cancel")} <Kbd>{t("conventions.keyEscape")}</Kbd>
-          </Button>
-          <Button
-            id="accounts-dialog-submit"
-            variant="primary"
-            disabled={saving}
-            onClick={() => void submit()}
-          >
-            {account ? t("accounts.save") : t("accounts.create")}{" "}
-            <Kbd>{t("conventions.keyCtrl")}</Kbd> <Kbd>{t("conventions.keyEnter")}</Kbd>
-          </Button>
+          <KeyTip label={t("conventions.cancel")} keys={[t("conventions.keyEscape")]}>
+            <Button id="accounts-dialog-cancel" onClick={onCancel}>
+              {t("conventions.cancel")}
+            </Button>
+          </KeyTip>
+          <KeyTip label={confirm} keys={confirmKeys}>
+            <Button
+              id="accounts-dialog-submit"
+              variant="primary"
+              disabled={saving}
+              onClick={() => void submit()}
+            >
+              {confirm}
+            </Button>
+          </KeyTip>
         </>
       }
     >
@@ -348,13 +373,22 @@ export function AccountDialog({
                 className="absolute top-full left-0 z-20 mt-1 w-full rounded-ui border border-line-strong bg-surface py-1 shadow"
               >
                 {matching.map((holder, index) => (
+                  // UXC-490: a click on a choice adds it, as Enter does.
                   <div
                     key={holder.holder_id}
                     id={`accounts-dialog-holder-${holder.holder_id}`}
                     role="option"
                     aria-selected={index === highlight}
                     tabIndex={-1}
-                    className={`px-2 py-1 ${index === highlight ? "bg-accent-soft" : ""}`}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onMouseEnter={() => setHighlight(index)}
+                    onClick={() => {
+                      changeHolders([...holders, holder.holder_id]);
+                      setHolderQuery("");
+                      setHighlight(0);
+                    }}
+                    onKeyDown={() => {}}
+                    className={`cursor-default px-2 py-1 ${index === highlight ? "bg-accent-soft" : ""}`}
                   >
                     {holder.name}
                   </div>

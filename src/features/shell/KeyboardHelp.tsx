@@ -1,0 +1,107 @@
+import { type KeyboardEvent, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
+import { Button } from "../../ui/Button";
+import { Dialog } from "../../ui/Dialog";
+import { Kbd } from "../../ui/Kbd";
+import { KeyTip } from "../../ui/KeyTip";
+import { KEEPS_TYPING, type Shortcut, useTopShortcuts } from "../../ui/shortcuts";
+
+/**
+ * The shell's entry "Keyboard shortcuts" and the dialog `shortcuts` it opens, as F1 does
+ * (SHV-210, UXC-530, KSV). The entry stays above an open dialog's veil.
+ */
+export function KeyboardHelp() {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+
+  // UXC-530: F1 opens it over the view or the dialog shown; F1 again closes it (KSV-020). A menu
+  // or a drag holds the keys while it lasts, so F1 does not reach here then.
+  useEffect(() => {
+    function onKey(event: globalThis.KeyboardEvent) {
+      if (event.key !== "F1") return;
+      event.preventDefault();
+      if (event.repeat) return;
+      setOpen((was) => !was);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <>
+      <KeyTip label={t("shell.shortcuts")} keys={["F1"]} className="relative z-20">
+        <button
+          id="shell-shortcuts"
+          type="button"
+          {...KEEPS_TYPING}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setOpen((was) => !was)}
+          className="flex items-center gap-1.5 text-muted hover:text-text"
+        >
+          <span aria-hidden>⌨</span>
+          {t("shell.shortcuts")}
+        </button>
+      </KeyTip>
+      {/* KSV-010: drawn last in the page, so over a dialog already open. */}
+      {open && createPortal(<ShortcutsDialog onDone={() => setOpen(false)} />, document.body)}
+    </>
+  );
+}
+
+/** The dialog `shortcuts`: the keys where the owner is, then the shell's (KSV-030). */
+function ShortcutsDialog({ onDone }: { onDone: () => void }) {
+  const { t } = useTranslation();
+  const top = useTopShortcuts();
+  const everywhere: Shortcut[] = [{ keys: ["F1"], label: t("shell.shortcuts") }];
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onDone();
+    }
+  }
+
+  const section = (id: string, title: string, keys: Shortcut[]) => (
+    <section id={id}>
+      <h3 className="mb-2 text-small font-semibold tracking-wider text-muted uppercase">{title}</h3>
+      <ul className="flex flex-col gap-1.5">
+        {keys.map((shortcut) => (
+          <li key={shortcut.label} className="flex items-center justify-between gap-3">
+            <span>{shortcut.label}</span>
+            <span className="flex gap-0.5">
+              {shortcut.keys.map((key) => (
+                <Kbd key={key}>{key}</Kbd>
+              ))}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+
+  return (
+    <Dialog
+      id="shell-shortcuts-dialog"
+      title={t("shell.shortcuts")}
+      size="large"
+      onKeyDown={onKeyDown}
+      actions={
+        <KeyTip label={t("conventions.done")} keys={[t("conventions.keyEscape")]}>
+          {/* UXC-010: a dialog with no field opens on its main action. */}
+          <Button id="shell-shortcuts-done" onClick={onDone} autoFocus {...KEEPS_TYPING}>
+            {t("conventions.done")}
+          </Button>
+        </KeyTip>
+      }
+    >
+      <div className="grid grid-cols-2 gap-6">
+        {top && section("shell-shortcuts-here", top.title, top.keys)}
+        {top?.shared?.length
+          ? section("shell-shortcuts-shared", t("shell.shortcutsShared"), top.shared)
+          : null}
+        {section("shell-shortcuts-everywhere", t("shell.shortcutsEverywhere"), everywhere)}
+      </div>
+    </Dialog>
+  );
+}

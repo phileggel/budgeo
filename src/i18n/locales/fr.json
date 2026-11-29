@@ -20,7 +20,20 @@
     "keyEnter": "Entrée",
     "keyDelete": "Suppr",
     "keyCtrl": "Ctrl",
-    "keyAlt": "Alt"
+    "keyAlt": "Alt",
+    "moreActions": "Plus d'actions",
+    "dragHandle": "Glisser pour déplacer",
+    "dropName": "Abandonner",
+    "keyTab": "Tab",
+    "keyShift": "Maj",
+    "keySpace": "Espace",
+    "keyBackspace": "Retour arrière",
+    "shortcutNextField": "Champ suivant",
+    "shortcutPreviousField": "Champ précédent",
+    "shortcutEnterConfirms": "Valider, depuis un champ d'une ligne",
+    "shortcutYesNo": "Cocher ou décocher",
+    "shortcutChoices": "Choisir dans une liste de choix",
+    "shortcutRemoveChoice": "Retirer le dernier choix ajouté (champ vide)"
   },
   "shell": {
     "navigation": "Navigation",
@@ -32,7 +45,10 @@
       "progress": "Téléchargement de la nouvelle version",
       "failed": "La version {{version}} n'a pas pu être installée.",
       "retry": "Réessayer"
-    }
+    },
+    "shortcuts": "Raccourcis clavier",
+    "shortcutsEverywhere": "Partout",
+    "shortcutsShared": "Communes à toutes les vues"
   },
   "accounts": {
     "title": "Comptes",
@@ -96,17 +112,6 @@
     "accountCount_other": "{{count}} comptes",
     "inUse_one": "Impossible de supprimer « {{name}} » : 1 compte l'utilise, clôturés compris.",
     "inUse_other": "Impossible de supprimer « {{name}} » : {{count}} comptes l'utilisent, clôturés compris.",
-    "keyAccount": "compte",
-    "keyNew": "nouveau",
-    "keyEdit": "modifier",
-    "keyClose": "clôturer / rouvrir",
-    "keyMove": "déplacer",
-    "keyClosed": "clôturés",
-    "keyLists": "listes",
-    "keyTab": "onglet",
-    "keyAdd": "ajouter",
-    "keyRename": "renommer",
-    "keyDelete": "supprimer",
     "types": {
       "current": "Courant",
       "savings": "Épargne",
@@ -117,6 +122,23 @@
     },
     "closeBalance": "Solde réel :",
     "notGiven": "—",
-    "addHolderHint": "＋"
+    "addHolderHint": "＋",
+    "menuChange": "Modifier…",
+    "menuMoveUp": "Monter",
+    "menuMoveDown": "Descendre",
+    "menuClose": "Clôturer…",
+    "menuReopen": "Rouvrir",
+    "menuRename": "Renommer",
+    "menuDelete": "Supprimer",
+    "addGroup": "Ajouter un groupe",
+    "addBank": "Ajouter une banque",
+    "shortcutSelect": "Choisir un compte",
+    "shortcutClose": "Clôturer ou rouvrir",
+    "shortcutMove": "Déplacer dans son groupe",
+    "shortcutTab": "Changer d'onglet",
+    "shortcutMoveGroup": "Déplacer le groupe (onglet Groupes)",
+    "shortcutSelectItem": "Choisir un élément",
+    "shortcutKeepName": "Garder le nom saisi (pendant la saisie)",
+    "shortcutDropName": "Abandonner le nom saisi (pendant la saisie)"
   }
 }

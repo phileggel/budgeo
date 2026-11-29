@@ -20,7 +20,20 @@
     "keyEnter": "Enter",
     "keyDelete": "Del",
     "keyCtrl": "Ctrl",
-    "keyAlt": "Alt"
+    "keyAlt": "Alt",
+    "moreActions": "More actions",
+    "dragHandle": "Drag to move",
+    "dropName": "Drop",
+    "keyTab": "Tab",
+    "keyShift": "Shift",
+    "keySpace": "Space",
+    "keyBackspace": "Backspace",
+    "shortcutNextField": "Next field",
+    "shortcutPreviousField": "Previous field",
+    "shortcutEnterConfirms": "Confirm, from a one-line field",
+    "shortcutYesNo": "Turn on or off",
+    "shortcutChoices": "Choose in a list of choices",
+    "shortcutRemoveChoice": "Remove the last choice added (empty field)"
   },
   "shell": {
     "navigation": "Navigation",
@@ -32,7 +45,10 @@
       "progress": "Downloading the newer version",
       "failed": "Version {{version}} could not be installed.",
       "retry": "Retry"
-    }
+    },
+    "shortcuts": "Keyboard shortcuts",
+    "shortcutsEverywhere": "Everywhere",
+    "shortcutsShared": "Shared by every view"
   },
   "accounts": {
     "title": "Accounts",
@@ -96,17 +112,6 @@
     "accountCount_other": "{{count}} accounts",
     "inUse_one": "“{{name}}” cannot be deleted: 1 account uses it, closed ones included.",
     "inUse_other": "“{{name}}” cannot be deleted: {{count}} accounts use it, closed ones included.",
-    "keyAccount": "account",
-    "keyNew": "new",
-    "keyEdit": "change",
-    "keyClose": "close / reopen",
-    "keyMove": "move",
-    "keyClosed": "closed",
-    "keyLists": "lists",
-    "keyTab": "tab",
-    "keyAdd": "add",
-    "keyRename": "rename",
-    "keyDelete": "delete",
     "types": {
       "current": "Current",
       "savings": "Savings",
@@ -117,6 +122,23 @@
     },
     "closeBalance": "Real balance:",
     "notGiven": "—",
-    "addHolderHint": "＋"
+    "addHolderHint": "＋",
+    "menuChange": "Change…",
+    "menuMoveUp": "Move up",
+    "menuMoveDown": "Move down",
+    "menuClose": "Close…",
+    "menuReopen": "Reopen",
+    "menuRename": "Rename",
+    "menuDelete": "Delete",
+    "addGroup": "Add a group",
+    "addBank": "Add a bank",
+    "shortcutSelect": "Choose an account",
+    "shortcutClose": "Close or reopen",
+    "shortcutMove": "Move within its group",
+    "shortcutTab": "Change tab",
+    "shortcutMoveGroup": "Move the group (tab Groups)",
+    "shortcutSelectItem": "Choose an item",
+    "shortcutKeepName": "Keep the name typed (while typing)",
+    "shortcutDropName": "Drop the name typed (while typing)"
   }
 }

@@ -4,7 +4,8 @@ import type { AccountOverview } from "../../bindings";
 import { Amount } from "../../ui/Amount";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
-import { Kbd } from "../../ui/Kbd";
+import { KeyTip } from "../../ui/KeyTip";
+import { useShortcuts } from "../../ui/shortcuts";
 
 /** The question before an account is closed (ACV-090, ACV-100, ACV-270; UXC-070). */
 export function CloseDialog({
@@ -28,6 +29,21 @@ export function CloseDialog({
       else onClose();
     }
   }
+  // KSV-030: the keys of the dialog.
+  useShortcuts({
+    title: t("accounts.closeTitle", { name: account.name }),
+    keys: [
+      { keys: [t("conventions.keyEnter")], label: t("accounts.close") },
+      { keys: [t("conventions.keyEscape")], label: t("conventions.cancel") },
+    ],
+    shared: [
+      { keys: [t("conventions.keyTab")], label: t("conventions.shortcutNextField") },
+      {
+        keys: [t("conventions.keyShift"), t("conventions.keyTab")],
+        label: t("conventions.shortcutPreviousField"),
+      },
+    ],
+  });
   return (
     <Dialog
       id="accounts-close"
@@ -35,13 +51,17 @@ export function CloseDialog({
       onKeyDown={onKeyDown}
       actions={
         <>
-          <Button id="accounts-close-cancel" onClick={onCancel}>
-            {t("conventions.cancel")} <Kbd>{t("conventions.keyEscape")}</Kbd>
-          </Button>
+          <KeyTip label={t("conventions.cancel")} keys={[t("conventions.keyEscape")]}>
+            <Button id="accounts-close-cancel" onClick={onCancel}>
+              {t("conventions.cancel")}
+            </Button>
+          </KeyTip>
           {/* UXC-010: a dialog with no field opens on its main action. */}
-          <Button id="accounts-close-confirm" variant="danger" onClick={onClose} autoFocus>
-            {t("accounts.close")} <Kbd>{t("conventions.keyEnter")}</Kbd>
-          </Button>
+          <KeyTip label={t("accounts.close")} keys={[t("conventions.keyEnter")]}>
+            <Button id="accounts-close-confirm" variant="danger" onClick={onClose} autoFocus>
+              {t("accounts.close")}
+            </Button>
+          </KeyTip>
         </>
       }
     >
