@@ -40,7 +40,7 @@ body:
     id: spec
     attributes:
       label: Spec
-      description: "none, needed (the change to the rules comes first), or validated with the IDs of the rules it adds or changes. Read where the project settles its spec before Ready."
+      description: "none, needed (the change to the rules comes first), or validated with the IDs of the rules it adds or changes. Read where the project settles its spec."
   - type: checkboxes
     id: privacy
     attributes:
