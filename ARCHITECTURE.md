@@ -63,8 +63,8 @@ i18n/              the translations: fr.json, en.json
 ## Data flow
 
 A component calls a hook; the hook calls its feature's gateway; the gateway is the only
-code that calls a command; the command calls its context's service or a use case; the
-service reads and writes the database through its repository. A change made from the
+code that calls a command; the command calls its context's service or a use case (or, for
+a newer version, `newer_version/`'s service); the service reads and writes the database through its repository. A change made from the
 window notifies the views that show it; they read it again.
 
 The application is the database's only writer: the agent surface reaches the data through

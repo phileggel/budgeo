@@ -85,11 +85,12 @@ pub trait Releases: Send + Sync {
     fn install(&self, release: &Self::Release, package: &[u8]) -> Result<(), ReleaseFailure>;
 }
 
-/// The newer version found when Budgeo started, and the package received for it.
+/// The newer version found when Budgeo started, and the package received for it, kept
+/// with the release it was received for so that the two are installed together.
 pub struct NewerVersions<S: Releases> {
     source: S,
     offered: Mutex<Option<Arc<S::Release>>>,
-    received: Mutex<Option<Vec<u8>>>,
+    received: Mutex<Option<(Arc<S::Release>, Vec<u8>)>>,
 }
 
 /// A lock that a panic elsewhere left poisoned still holds a usable value.
@@ -151,16 +152,13 @@ impl<S: Releases> NewerVersions<S> {
             }
         };
         let package = self.source.receive(&release, &mut on_chunk).await?;
-        *held(&self.received) = Some(package);
+        *held(&self.received) = Some((release, package));
         Ok(())
     }
 
     /// Installs the package `receive` kept (SHV-140); nothing is installed before it (SHV-120).
     pub fn install(&self) -> Result<(), NewerVersionError> {
-        let release = held(&self.offered)
-            .clone()
-            .ok_or(NewerVersionError::NothingReceived)?;
-        let package = held(&self.received)
+        let (release, package) = held(&self.received)
             .take()
             .ok_or(NewerVersionError::NothingReceived)?;
         Ok(self.source.install(&release, &package)?)
