@@ -7,7 +7,8 @@
     "repo": "phileggel/budgeo-spec"
   },
   "design-proposal": {
-    "repo": "phileggel/budgeo-design"
+    "repo": "phileggel/budgeo-design",
+    "views": "docs/spec/README.md"
   },
   "visual-proof": {
     "vite_preview_port": 1421,
