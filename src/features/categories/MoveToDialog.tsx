@@ -9,6 +9,9 @@ import { childrenOf, selfAndBelow } from "./presenter";
 
 type Option = { key: string; label: string; depth: number; place: Place };
 
+/** An option's indent by its depth below the kind. */
+const PADDING = ["pl-2.5", "pl-7.5", "pl-12.5", "pl-17.5", "pl-22.5"];
+
 /**
  * The dialog `move-to` (CTV-120 to CTV-140, CTV-260, CTV-330): the category's kind and every
  * category of that kind, except the category and those it holds.
@@ -118,8 +121,7 @@ export function MoveToDialog({
             onDoubleClick={() => onMove(option.place)}
             // The keys are the view's or the dialog's own, on the window or the panel.
             onKeyDown={() => {}}
-            style={{ paddingLeft: 10 + option.depth * 20 }}
-            className={`flex h-[30px] items-center border-b border-line pr-2.5 last:border-b-0 ${option.depth === 0 ? "text-small font-semibold tracking-wider text-muted uppercase" : ""} ${index === chosen ? "bg-accent-soft shadow-[inset_3px_0_0_var(--accent)]" : ""}`}
+            className={`flex h-[30px] items-center border-b border-line pr-2.5 last:border-b-0 ${PADDING[option.depth] ?? "pl-17.5"} ${option.depth === 0 ? "text-small font-semibold tracking-wider text-muted uppercase" : ""} ${index === chosen ? "bg-accent-soft shadow-[inset_3px_0_0_var(--accent)]" : ""}`}
           >
             {option.label}
           </div>

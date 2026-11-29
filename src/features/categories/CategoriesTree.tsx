@@ -1,10 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-/** The tree's row at a point of the window, if any. */
-function rowAt(x: number, y: number): DOMStringMap | undefined {
-  return document.elementFromPoint?.(x, y)?.closest<HTMLElement>("[data-row-id]")?.dataset;
-}
-
 import { useTranslation } from "react-i18next";
 import type { CategoryNode, Place } from "../../bindings";
 import { Button } from "../../ui/Button";
@@ -30,6 +25,14 @@ import {
   visibleRows,
 } from "./presenter";
 import { type CategoryFailure, useCategoryWrites } from "./useCategories";
+
+/** The tree's row at a point of the window, if any. */
+function rowAt(x: number, y: number): DOMStringMap | undefined {
+  return document.elementFromPoint?.(x, y)?.closest<HTMLElement>("[data-row-id]")?.dataset;
+}
+
+/** A row's indent by its depth: one step per level below the kinds. */
+const INDENT = ["w-0", "w-0", "w-5", "w-10", "w-15"];
 
 type Typing = { id: string | null; place: Place; text: string };
 
@@ -529,7 +532,7 @@ export function CategoriesTree({ nodes }: { nodes: CategoryNode[] }) {
                     }}
                   />
                 )}
-                <span style={{ width: Math.max(0, row.depth - 1) * 20 }} />
+                <span className={INDENT[row.depth] ?? "w-15"} />
                 <button
                   id={`categories-row-${row.id}-toggle`}
                   type="button"
