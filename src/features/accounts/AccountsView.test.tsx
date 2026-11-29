@@ -1,8 +1,21 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { AccountLists, AccountOverview, AccountsOverview } from "../../bindings";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import type { AccountLists, AccountOverview, AccountsOverview, Changes } from "../../bindings";
 import i18n from "../../i18n/config";
+import { renderWithCache } from "../../test-support";
+import { sharedGateway } from "../shared/gateway";
+import { useChanges } from "../shared/useChanges";
 import { AccountsView } from "./AccountsView";
 import { accountsGateway } from "./gateway";
+
+vi.mock("../shared/gateway", () => ({
+  sharedGateway: { onChanges: vi.fn(async () => () => {}) },
+}));
+
+/** The view as the window holds it: with the one listener of the core's changes. */
+function Window() {
+  useChanges();
+  return <AccountsView />;
+}
 
 vi.mock("./gateway", () => ({
   accountsGateway: {
@@ -24,7 +37,6 @@ vi.mock("./gateway", () => ({
     reorderAccount: vi.fn(),
     closeAccount: vi.fn(),
     reopenAccount: vi.fn(),
-    onAccountsChanged: vi.fn(),
   },
 }));
 
@@ -105,7 +117,7 @@ function press(key: string, init: KeyboardEventInit = {}) {
 
 async function shown(data: AccountsOverview = overview) {
   gateway.getAccounts.mockResolvedValue(data);
-  render(<AccountsView />);
+  renderWithCache(<Window />);
   await waitFor(() => expect(screen.queryByText("Chargement…")).not.toBeInTheDocument());
   // The view's keys are attached by an effect: let React run it before a key is pressed.
   await act(async () => {});
@@ -115,7 +127,6 @@ beforeEach(() => {
   vi.resetAllMocks();
   gateway.prepareFirstStart.mockResolvedValue(null);
   gateway.getAccountLists.mockResolvedValue(lists);
-  gateway.onAccountsChanged.mockResolvedValue(() => {});
   for (const change of [
     gateway.createAccount,
     gateway.changeAccount,
@@ -132,7 +143,7 @@ beforeEach(() => {
 describe("view accounts (ACV, UXC)", () => {
   it("ACV-010: Budgeo starts with the interface's language, then shows the accounts", async () => {
     gateway.getAccounts.mockReturnValue(new Promise(() => {}));
-    render(<AccountsView />);
+    renderWithCache(<Window />);
     expect(screen.getByText("Chargement…")).toBeInTheDocument();
     await waitFor(() => expect(gateway.prepareFirstStart).toHaveBeenCalledWith("fr"));
   });
@@ -146,13 +157,13 @@ describe("view accounts (ACV, UXC)", () => {
       await i18n.changeLanguage("fr");
     });
     expect(gateway.prepareFirstStart).toHaveBeenCalledTimes(1);
-    expect(gateway.onAccountsChanged).toHaveBeenCalledTimes(1);
+    expect(sharedGateway.onChanges).toHaveBeenCalledTimes(1);
   });
 
   it("ACV-010, UXC-270: when the accounts cannot be read, Try again reads them again", async () => {
     gateway.getAccounts.mockRejectedValueOnce({ code: "storage_failure" });
     gateway.getAccounts.mockResolvedValueOnce(overview);
-    render(<AccountsView />);
+    renderWithCache(<Window />);
     fireEvent.click(await screen.findByRole("button", { name: "Réessayer" }));
     expect(await screen.findByText("Compte courant")).toBeInTheDocument();
   });
@@ -306,15 +317,17 @@ describe("view accounts (ACV, UXC)", () => {
     ).toBeInTheDocument();
   });
 
-  it("the view reads again when the accounts change", async () => {
-    let changed = () => {};
-    gateway.onAccountsChanged.mockImplementation(async (onChange) => {
-      changed = onChange;
+  it("ADR-002: the view reads again when the core's changes touch the accounts", async () => {
+    let changed: (changes: Changes) => void = () => {};
+    vi.mocked(sharedGateway.onChanges).mockImplementation(async (onChanges) => {
+      changed = onChanges;
       return () => {};
     });
     await shown();
     const reads = gateway.getAccounts.mock.calls.length;
-    await act(async () => changed());
+    await act(async () =>
+      changed({ changes: [{ domain: "accounts", facts: ["account_created"] }], everything: false }),
+    );
     await waitFor(() => expect(gateway.getAccounts.mock.calls.length).toBeGreaterThan(reads));
   });
 

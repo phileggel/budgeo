@@ -1,0 +1,27 @@
+import { canBeStale, queryKeys, staleKeys } from "./queries";
+
+describe("the facts' map to the readings they make stale (ADR-002, #57)", () => {
+  it("an accounts change makes the accounts' readings stale", () => {
+    expect(
+      staleKeys({
+        changes: [{ domain: "accounts", facts: ["account_created"] }],
+        everything: false,
+      }),
+    ).toEqual([queryKeys.accounts.all]);
+  });
+
+  it("lost changes make everything stale", () => {
+    expect(staleKeys({ changes: [], everything: true })).toBeNull();
+  });
+
+  it("no change makes nothing stale", () => {
+    expect(staleKeys({ changes: [], everything: false })).toEqual([]);
+  });
+});
+
+describe("the one listener of the core's changes (ADR-002, #57)", () => {
+  it("never makes the first start stale", () => {
+    expect(canBeStale(queryKeys.firstStart)).toBe(false);
+    expect(canBeStale(queryKeys.accounts.overview)).toBe(true);
+  });
+});

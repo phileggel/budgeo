@@ -1,12 +1,6 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type {
-  AccountLists,
-  AccountOverview,
-  AccountsError,
-  AccountType,
-  AccountValues,
-} from "../../bindings";
+import type { AccountLists, AccountOverview, AccountType, AccountValues } from "../../bindings";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
 import { Dialog } from "../../ui/Dialog";
@@ -17,13 +11,12 @@ import { Choice } from "./Choice";
 import {
   ACCOUNT_TYPES,
   type AccountField,
-  accountRefusals,
   amountForInput,
   byName,
   readAmount,
   today,
 } from "./presenter";
-import { useAccountActions } from "./useAccounts";
+import { useAccountSave } from "./useAccounts";
 
 type Errors = Partial<Record<AccountField, string>>;
 
@@ -49,7 +42,7 @@ export function AccountDialog({
   onDone: (created?: string) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const actions = useAccountActions();
+  const saveAccount = useAccountSave();
   const language = i18n.language;
   const onlyHolder = lists.holders.length === 1 ? [lists.holders[0].holder_id] : [];
   const [name, setName] = useState(account?.name ?? "");
@@ -152,23 +145,17 @@ export function AccountDialog({
       overdraft_limit: limit ? limit.cents : null,
       left_out_of_totals: leftOut,
     };
-    try {
-      if (account) {
-        await actions.changeAccount(account.account_id, values);
-        onDone();
-      } else {
-        onDone(await actions.createAccount(values));
-      }
-    } catch (error) {
-      const refused = accountRefusals(error as AccountsError);
-      if (refused) {
-        const next: Errors = {};
-        for (const [field, key] of Object.entries(refused)) next[field as AccountField] = t(key);
-        setErrors(next);
-        setFailed(false);
-      } else {
-        setFailed(true);
-      }
+    const result = await saveAccount(account?.account_id, values);
+    if (result.saved) {
+      onDone(result.created);
+    } else if (result.refusals) {
+      const next: Errors = {};
+      for (const [field, key] of Object.entries(result.refusals))
+        next[field as AccountField] = t(key);
+      setErrors(next);
+      setFailed(false);
+    } else {
+      setFailed(true);
     }
   }
 

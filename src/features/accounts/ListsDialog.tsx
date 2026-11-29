@@ -1,6 +1,6 @@
 import { Fragment, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { AccountLists, AccountsError } from "../../bindings";
+import type { AccountLists } from "../../bindings";
 import { Button } from "../../ui/Button";
 import { swallowNextClick } from "../../ui/clicks";
 import { Dialog } from "../../ui/Dialog";
@@ -10,8 +10,8 @@ import { Menu, type MenuEntry } from "../../ui/Menu";
 import { MoreMark } from "../../ui/MoreMark";
 import { KEEPS_TYPING, useShortcuts } from "../../ui/shortcuts";
 import { droppedPosition, useDragReorder } from "../../ui/useDragReorder";
-import { byName, type ListKind, listFailure } from "./presenter";
-import { useAccountActions } from "./useAccounts";
+import { byName, type ListKind } from "./presenter";
+import { type ListFailure, useListWrites } from "./useAccounts";
 
 type Item = { id: string; name: string; account_count: number };
 
@@ -39,32 +39,11 @@ const TABS: { kind: ListKind; label: string; empty: string; add: string }[] = [
 /**
  * The lists dialog: account groups, banks and holders (ACV-130 to ACV-200, ACV-370, ACV-380,
  * ACV-440 to ACV-490; UXC-130, UXC-150 to UXC-180, UXC-350 to UXC-500). Its changes apply at
- * once; it reads the lists again after each.
+ * once; the core's changes bring the lists up to date (ADR-002).
  */
-export function ListsDialog({
-  lists,
-  onChanged,
-  onDone,
-}: {
-  lists: AccountLists;
-  onChanged: () => Promise<void>;
-  onDone: () => void;
-}) {
+export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: () => void }) {
   const { t, i18n } = useTranslation();
-  const gateway = useAccountActions();
-  const actions = {
-    account_groups: {
-      create: gateway.createAccountGroup,
-      rename: gateway.renameAccountGroup,
-      remove: gateway.deleteAccountGroup,
-    },
-    banks: { create: gateway.createBank, rename: gateway.renameBank, remove: gateway.deleteBank },
-    holders: {
-      create: gateway.createHolder,
-      rename: gateway.renameHolder,
-      remove: gateway.deleteHolder,
-    },
-  };
+  const writes = useListWrites();
   const [tab, setTab] = useState(0);
   const [selected, setSelected] = useState(0);
   const [typing, setTyping] = useState<{ id: string | null; text: string } | null>(null);
@@ -138,18 +117,22 @@ export function ListsDialog({
 
   async function keep() {
     if (!typing) return;
-    try {
-      let id = typing.id;
-      if (id === null) id = await actions[kind].create(typing.text);
-      else await actions[kind].rename(id, typing.text);
-      setTyping(null);
-      setMessage(null);
-      setFollow(id);
-      await onChanged();
-    } catch (error) {
-      const failure = listFailure(error as AccountsError, kind, typing.text);
-      setMessage(t(failure.key, failure.values ?? {}));
+    let id = typing.id;
+    let failure: ListFailure = null;
+    if (id === null) {
+      const created = await writes.create(kind, typing.text);
+      if (created.made) id = created.id;
+      else failure = created.failure;
+    } else {
+      failure = await writes.rename(kind, id, typing.text);
     }
+    if (failure || id === null) {
+      if (failure) setMessage(t(failure.key, failure.values ?? {}));
+      return;
+    }
+    setTyping(null);
+    setMessage(null);
+    setFollow(id);
   }
 
   function drop() {
@@ -176,25 +159,20 @@ export function ListsDialog({
   }, [typingNow, typing?.text]);
 
   async function remove(item: Item) {
-    try {
-      await actions[kind].remove(item.id);
-      setMessage(null);
-      await onChanged();
-      setSelected((index) => Math.max(0, Math.min(index, items.length - 2)));
-    } catch (error) {
-      const failure = listFailure(error as AccountsError, kind, item.name);
+    const failure = await writes.remove(kind, item.id, item.name);
+    if (failure) {
       setMessage(t(failure.key, failure.values ?? {}));
+      return;
     }
+    setMessage(null);
+    setSelected((index) => Math.max(0, Math.min(index, items.length - 2)));
   }
 
   async function reorderTo(item: Item, position: number) {
-    try {
-      await gateway.reorderAccountGroup(item.id, position);
-      await onChanged();
-      setSelected(position - 1);
-    } catch {
-      setMessage(t("conventions.changeFailed"));
-    }
+    const failure = await writes.reorder(item.id, position);
+    // The item stays selected once the lists show it in its new place.
+    if (failure) setMessage(t(failure.key));
+    else setFollow(item.id);
   }
 
   function reorder(item: Item, step: number) {

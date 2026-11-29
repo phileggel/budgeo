@@ -14,7 +14,7 @@ import { AccountRow } from "./AccountRow";
 import { CloseDialog } from "./CloseDialog";
 import { ListsDialog } from "./ListsDialog";
 import { nextSelection, shownAccounts, shownGroups } from "./presenter";
-import { useAccountActions } from "./useAccounts";
+import { useAccountWrites } from "./useAccounts";
 
 type Open =
   | { kind: "new" }
@@ -28,14 +28,12 @@ type Open =
 export function AccountsList({
   overview,
   lists,
-  reload,
 }: {
   overview: AccountsOverview;
   lists: AccountLists;
-  reload: () => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const actions = useAccountActions();
+  const writes = useAccountWrites();
   const dialogOpen = useDialogOpen();
   // ACV-210: closed accounts are hidden each time the view is shown.
   const [showClosed, setShowClosed] = useState(false);
@@ -73,16 +71,13 @@ export function AccountsList({
     alt: t("conventions.keyAlt"),
   };
 
+  // The core's changes bring the view up to date (ADR-002); a change not made says so.
   const change = useCallback(
-    async (run: () => Promise<unknown>) => {
-      try {
-        await run();
-        await reload();
-      } catch {
-        setMessage(t("conventions.changeFailed"));
-      }
+    async (run: () => Promise<{ key: string } | null>) => {
+      const failure = await run();
+      if (failure) setMessage(t(failure.key));
     },
-    [reload, t],
+    [t],
   );
 
   const startNew = useCallback(() => {
@@ -103,17 +98,17 @@ export function AccountsList({
   const move = useCallback(
     (account: AccountOverview, step: -1 | 1) => {
       const other = neighbour(account, step);
-      if (other) void change(() => actions.reorderAccount(account.account_id, other.position));
+      if (other) void change(() => writes.reorderAccount(account.account_id, other.position));
     },
-    [neighbour, change, actions],
+    [neighbour, change, writes],
   );
 
   const closeOrReopen = useCallback(
     (account: AccountOverview) => {
       if (account.account_state === "open") setOpen({ kind: "close", account });
-      else void change(() => actions.reopenAccount(account.account_id));
+      else void change(() => writes.reopenAccount(account.account_id));
     },
-    [change, actions],
+    [change, writes],
   );
 
   // UXC-460: dropped just after the account shown above, or first in its group.
@@ -128,9 +123,9 @@ export function AccountsList({
       if (before === aboveId) return;
       const above = aboveId === null ? null : (shown.find((a) => a.account_id === aboveId) ?? null);
       const position = droppedPosition(account.position, above);
-      if (position !== null) void change(() => actions.reorderAccount(id, position));
+      if (position !== null) void change(() => writes.reorderAccount(id, position));
     },
-    [shown, change, actions],
+    [shown, change, writes],
   );
   const { drag, start } = useDragReorder(table, drop);
   const closeMenu = useCallback(() => setOpen((was) => (was?.kind === "menu" ? null : was)), []);
@@ -418,7 +413,6 @@ export function AccountsList({
           onDone={(created) => {
             if (created) pending.current = created;
             setOpen(null);
-            void reload();
           }}
         />
       )}
@@ -428,13 +422,11 @@ export function AccountsList({
           onCancel={() => setOpen(null)}
           onClose={() => {
             setOpen(null);
-            void change(() => actions.closeAccount(open.account.account_id));
+            void change(() => writes.closeAccount(open.account.account_id));
           }}
         />
       )}
-      {open?.kind === "lists" && (
-        <ListsDialog lists={lists} onChanged={reload} onDone={() => setOpen(null)} />
-      )}
+      {open?.kind === "lists" && <ListsDialog lists={lists} onDone={() => setOpen(null)} />}
     </section>
   );
 }

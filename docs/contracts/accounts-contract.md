@@ -1,29 +1,29 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-030 to ACC-290), by ADR-002
+> Last updated by: `core/accounts.md` (ACC-010, ACC-030 to ACC-290), by ADR-002
 
 ## Commands
 
-| Command                 | Args                                                | Return             | Errors                                                                                            |
-| ----------------------- | --------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------- |
-| `prepare_first_start`   | `language: Language`                                | `()`               | `StorageFailure`                                                                                  |
-| `get_accounts`          | —                                                   | `AccountsOverview` | `StorageFailure`                                                                                  |
-| `get_account_lists`     | —                                                   | `AccountLists`     | `StorageFailure`                                                                                  |
-| `create_account_group`  | `name: String`                                      | `AccountGroupId`   | `Refused` (ACC-020), `StorageFailure`                                                             |
-| `rename_account_group`  | `account_group_id: AccountGroupId`, `name: String`  | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                       |
-| `reorder_account_group` | `account_group_id: AccountGroupId`, `position: u32` | `()`               | `PositionOutOfRange` (ACC-070), `NotFound` (ACC-310), `StorageFailure`                            |
-| `delete_account_group`  | `account_group_id: AccountGroupId`                  | `()`               | `InUse` (ACC-080), `NotFound` (ACC-310), `StorageFailure`                                         |
-| `create_bank`           | `name: String`                                      | `BankId`           | `Refused` (ACC-020), `StorageFailure`                                                             |
-| `rename_bank`           | `bank_id: BankId`, `name: String`                   | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                       |
-| `delete_bank`           | `bank_id: BankId`                                   | `()`               | `InUse` (ACC-110), `NotFound` (ACC-310), `StorageFailure`                                         |
-| `create_holder`         | `name: String`                                      | `HolderId`         | `Refused` (ACC-020), `StorageFailure`                                                             |
-| `rename_holder`         | `holder_id: HolderId`, `name: String`               | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                       |
-| `delete_holder`         | `holder_id: HolderId`                               | `()`               | `InUse` (ACC-140), `NotFound` (ACC-310), `StorageFailure`                                         |
-| `create_account`        | `account: NewAccount`                               | `AccountId`        | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), `StorageFailure`                       |
-| `change_account`        | `account_id: AccountId`, `account: AccountValues`   | `()`               | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), `NotFound` (ACC-310), `StorageFailure` |
-| `reorder_account`       | `account_id: AccountId`, `position: u32`            | `()`               | `PositionOutOfRange` (ACC-230), `NotFound` (ACC-310), `StorageFailure`                            |
-| `close_account`         | `account_id: AccountId`                             | `()`               | `AlreadyClosed` (ACC-280), `NotFound` (ACC-310), `StorageFailure`                                 |
-| `reopen_account`        | `account_id: AccountId`                             | `()`               | `AlreadyOpen` (ACC-290), `NotFound` (ACC-310), `StorageFailure`                                   |
+| Command                 | Args                                                | Return             | Errors                                                                                                                                                    |
+| ----------------------- | --------------------------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prepare_first_start`   | `language: Language`                                | `()`               | `StorageFailure`                                                                                                                                          |
+| `get_accounts`          | —                                                   | `AccountsOverview` | `StorageFailure`                                                                                                                                          |
+| `get_account_lists`     | —                                                   | `AccountLists`     | `StorageFailure`                                                                                                                                          |
+| `create_account_group`  | `name: String`                                      | `AccountGroupId`   | `Refused` (ACC-020), `StorageFailure`                                                                                                                     |
+| `rename_account_group`  | `account_group_id: AccountGroupId`, `name: String`  | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                               |
+| `reorder_account_group` | `account_group_id: AccountGroupId`, `position: u32` | `()`               | `PositionOutOfRange` (ACC-070), `NotFound` (ACC-310), `StorageFailure`                                                                                    |
+| `delete_account_group`  | `account_group_id: AccountGroupId`                  | `()`               | `InUse` (ACC-080), `NotFound` (ACC-310), `StorageFailure`                                                                                                 |
+| `create_bank`           | `name: String`                                      | `BankId`           | `Refused` (ACC-020), `StorageFailure`                                                                                                                     |
+| `rename_bank`           | `bank_id: BankId`, `name: String`                   | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                               |
+| `delete_bank`           | `bank_id: BankId`                                   | `()`               | `InUse` (ACC-110), `NotFound` (ACC-310), `StorageFailure`                                                                                                 |
+| `create_holder`         | `name: String`                                      | `HolderId`         | `Refused` (ACC-020), `StorageFailure`                                                                                                                     |
+| `rename_holder`         | `holder_id: HolderId`, `name: String`               | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                               |
+| `delete_holder`         | `holder_id: HolderId`                               | `()`               | `InUse` (ACC-140), `NotFound` (ACC-310), `StorageFailure`                                                                                                 |
+| `create_account`        | `account: NewAccount`                               | `AccountId`        | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), the boundary's argument error (a host string, ACC-010), `StorageFailure`                       |
+| `change_account`        | `account_id: AccountId`, `account: AccountValues`   | `()`               | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-010), `StorageFailure` |
+| `reorder_account`       | `account_id: AccountId`, `position: u32`            | `()`               | `PositionOutOfRange` (ACC-230), `NotFound` (ACC-310), `StorageFailure`                                                                                    |
+| `close_account`         | `account_id: AccountId`                             | `()`               | `AlreadyClosed` (ACC-280), `NotFound` (ACC-310), `StorageFailure`                                                                                         |
+| `reopen_account`        | `account_id: AccountId`                             | `()`               | `AlreadyOpen` (ACC-290), `NotFound` (ACC-310), `StorageFailure`                                                                                           |
 
 - `prepare_first_start` applies ACC-030. The frontend calls it when Budgeo starts, before
   `get_accounts` (ACV-010), with the interface's language. _It cannot be refused: ACC-030
@@ -58,8 +58,8 @@
 - **`Amount`**: `Amount(i64)`, euros as a signed whole number of cents (ACC-010); exported
   to TypeScript as a `number`. Read from the frontend, it admits whole cents from
   −(2^53 − 1) to 2^53 − 1, the exact range of a `number`; a decimal value or one beyond is
-  rejected by the boundary, not as a `Refusal` (UXC-320 on the frontend). No amount the
-  owner keeps comes near that bound, so beyond it the view shows UXC-280. A sum
+  rejected by the boundary, not as a `Refusal` (UXC-320 on the frontend); beyond the bound
+  the view shows UXC-280. A sum
   the core sends back is not bounded: one beyond 2^53 − 1 cents is not exact in TypeScript.
 - **`Date`**: `chrono::NaiveDate`, sent as `YYYY-MM-DD`; a `string` in TypeScript.
 - **`Language`**: `fr`, `en`; the frontend sends `en` for any other interface language
@@ -159,3 +159,6 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
 - 2026-11-29 — the notification `accounts-changed` (`AccountsChanged`) gives way to the
   change bus (`Change`, the README's `Changes` and event `changes`), from ADR-002 for the
   facts of `core/accounts.md` (ACC-030 to ACC-290) (#57).
+- 2026-11-29 — the boundary's argument error named in `create_account`'s and
+  `change_account`'s Errors; the claim on the owner's amounts dropped, from `core/accounts.md`
+  (ACC-010) (#57).

@@ -58,7 +58,8 @@ bindings.ts        generated from the backend; never edited by hand
 commands.ts        the backend's commands, written by hand until tauri-specta lists them (ticket #15)
 features/<view>/   one folder per view of the spec, holding as needed: gateway.ts, hooks,
                    components, presenter
-features/shared/   not yet: what several views use
+features/shared/   what several views use: the cache of readings, its keys, the core's
+                   change listener and its gateway (ADR-002)
 ui/                the design system: tokens, shared components, and the helpers for
                    shortcuts, clicks and drag
 i18n/              the translations: fr.json, en.json
@@ -72,8 +73,13 @@ a newer version, `newer_version/`'s service); the service reads and writes the d
 through its repository. A service that saved a write publishes its facts on the change bus
 ([ADR-002](docs/adr/002-the-core-publishes-changes-the-window-reads-what-changed.md)), whoever
 asked for the write. The forwarder started in `lib.rs` sends them to the window as the event
-`changes`. Each view that shows that domain listens through its gateway and reads again only
-the readings the facts make stale, or everything when some were lost.
+`changes`. The window's one listener (`features/shared/useChanges.ts`) marks stale the readings
+the facts touch, and the views read them again through the cache; everything, when some were
+lost.
+
+A contract records a core domain's commands (`docs/contracts/`). `newer_version/`'s commands
+belong to no domain and change no stored data: their module's documentation and the view
+`shell`'s spec are their record.
 
 The application is the database's only writer: the agent surface reaches the data through
 the running application, with the owner's consent.

@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { AccountsView } from "./features/accounts/AccountsView";
+import { useChanges } from "./features/shared/useChanges";
 import { KeyboardHelp } from "./features/shell/KeyboardHelp";
 import { NewerVersion } from "./features/shell/NewerVersion";
 import { useAppInfo } from "./features/shell/useAppInfo";
@@ -8,6 +9,8 @@ import { useAppInfo } from "./features/shell/useAppInfo";
 export function App() {
   const { t } = useTranslation();
   const { info, failed } = useAppInfo();
+  // ADR-002: one listener marks stale what the core's changes touch, for every view.
+  useChanges();
 
   return (
     <div className="grid h-screen grid-cols-[240px_1fr] bg-surface text-text">
