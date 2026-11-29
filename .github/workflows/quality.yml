@@ -12,8 +12,11 @@ env:
   CARGO_INCREMENTAL: 0
 
 concurrency:
-  group: quality-${{ github.ref }}
-  cancel-in-progress: true
+  # Each commit of main keeps its own run, never cancelled nor replaced: release.yml requires
+  # it to end green on the release commit (#55). A pull request's older run gives way to its
+  # newer push.
+  group: quality-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   rust:
@@ -52,21 +55,66 @@ jobs:
       - run: just install
       - run: just harness-frontend
 
-  # The one required check (required-checks.json): green only when both halves are.
+  # A pull request that changes a lockfile is audited before it merges, not a week later
+  # (#55: RUSTSEC-2026-0459 came in with PR #45 and was found at the batch end). It audits the
+  # whole lockfile on purpose: while a known vulnerability stands, only its fix changes one.
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Find whether a lockfile changed
+        id: lockfiles
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          changed=false
+          if [[ "$EVENT" == "pull_request" ]] &&
+            ! git diff --quiet "$BASE" HEAD -- package-lock.json src-tauri/Cargo.lock; then
+            changed=true
+          fi
+          echo "Lockfile changed: $changed"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+      - if: steps.lockfiles.outputs.changed == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Install the Rust toolchain of rust-toolchain.toml
+        if: steps.lockfiles.outputs.changed == 'true'
+        run: rustup show active-toolchain || rustup toolchain install
+      - if: steps.lockfiles.outputs.changed == 'true'
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-audit
+      - name: Audit the npm dependencies
+        if: steps.lockfiles.outputs.changed == 'true'
+        run: npm audit --audit-level=low --omit=dev
+      - name: Audit the Cargo dependencies
+        if: steps.lockfiles.outputs.changed == 'true'
+        run: cargo audit --file src-tauri/Cargo.lock
+
+  # The one required check (required-checks.json): green only when every part is.
   quality:
     name: Quality
-    needs: [rust, frontend]
+    needs: [rust, frontend, audit]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require both halves of the harness
+      - name: Require both halves of the harness and the audit
         env:
           RUST: ${{ needs.rust.result }}
           FRONTEND: ${{ needs.frontend.result }}
+          AUDIT: ${{ needs.audit.result }}
         run: |
-          echo "Rust: $RUST, Frontend: $FRONTEND"
-          [[ "$RUST" == "success" && "$FRONTEND" == "success" ]]
+          echo "Rust: $RUST, Frontend: $FRONTEND, Dependency audit: $AUDIT"
+          [[ "$RUST" == "success" && "$FRONTEND" == "success" && "$AUDIT" == "success" ]]
 
   # Builds only: the Rust tests join this job once platform-specific code exists (#39, item 7).
   windows-build:

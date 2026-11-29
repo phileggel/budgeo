@@ -1,4 +1,6 @@
-# Dependency updates, weekly and grouped (#39). A Dependabot pull request gets no secret, so
+# Dependency updates, weekly and grouped (#39); majors in a group of their own, so a breaking
+# release never holds the patches back (#55). Tauri 3 and Specta are pre-releases pinned
+# exactly and moved by hand (ADR-001): Dependabot leaves them alone. A Dependabot pull request gets no secret, so
 # its reviewer lanes fail closed in CI: it is added to the Project as an item and the agent
 # works it in a batch (daneel's loop.md, "Dependabot PRs"); the owner does not review it.
 version: 2
@@ -9,18 +11,31 @@ updates:
       prefix: chore
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: "@tauri-apps/*"
     groups:
       npm:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
+      npm-major:
+        patterns: ["*"]
+        update-types: ["major"]
   - package-ecosystem: cargo
     directory: /src-tauri
     commit-message:
       prefix: chore
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: "tauri*"
+      - dependency-name: "specta*"
     groups:
       cargo:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
+      cargo-major:
+        patterns: ["*"]
+        update-types: ["major"]
   - package-ecosystem: github-actions
     directory: /
     commit-message:
@@ -30,3 +45,7 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
+      actions-major:
+        patterns: ["*"]
+        update-types: ["major"]
