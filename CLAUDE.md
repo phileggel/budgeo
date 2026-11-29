@@ -7,6 +7,7 @@ This project runs daneel's flow (`flow@daneel`) and app (`app@daneel`); their `m
 - **Spec**: the expected behaviour, independent of any technology. It lives in the repository `phileggel/budgeo-spec`, cloned in `docs/spec/` and ignored by git. Run `git -C docs/spec pull` before reading it. It is never edited here: it changes only through `/app:spec-proposal`.
   - `core/` holds the business rules. `surfaces/` holds what each surface adds: the frontend, the agent and the CLI. A surface cites a core rule by its ID and never restates it.
   - A frontend spec names views, navigation, keyboard use, states and messages. It never describes a mock in text.
+- **Glossary**: `docs/spec/glossary.md`, the domain's terms only. Identifiers follow it; the words a person or an agent reads or types are chosen independently of it (its opening paragraph says which).
 - **Mocks**: the repository `phileggel/budgeo-design`, one folder per view. A view has the same ID in the mocks, the spec and the code.
 - **Contracts**: the technical exchanges (commands, types, errors, the agent's MCP tools): `docs/contracts/`, one per core domain and one for the agent. Its README holds the format.
 - **ADRs**: the technical choices that are costly to reverse, in `docs/adr/`. Its README holds the gate and who authorizes one.
