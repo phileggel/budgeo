@@ -13,6 +13,9 @@ pub use app_info::AppInfo;
 use context::accounts::{
     api as accounts, repository::SqliteAccountsRepository, service::AccountsService,
 };
+use context::categories::{
+    api as categories, repository::SqliteCategoriesRepository, service::CategoriesService,
+};
 use newer_version::{NewerVersions, PluginReleases, api as newer};
 
 /// The database's file, in the application's data folder.
@@ -95,7 +98,11 @@ pub fn run() -> Result<(), tauri::Error> {
                 move |batch| window.emit(changes::CHANGES, batch),
             ));
             app.manage(AccountsService::new(
-                SqliteAccountsRepository::new(pool),
+                SqliteAccountsRepository::new(pool.clone()),
+                bus.clone(),
+            ));
+            app.manage(CategoriesService::new(
+                SqliteCategoriesRepository::new(pool),
                 bus,
             ));
             app.manage(NewerVersions::new(PluginReleases::new(
@@ -126,6 +133,12 @@ pub fn run() -> Result<(), tauri::Error> {
             accounts::reorder_account,
             accounts::close_account,
             accounts::reopen_account,
+            categories::get_categories,
+            categories::create_category,
+            categories::rename_category,
+            categories::reorder_category,
+            categories::move_category,
+            categories::delete_category,
         ])
         .run(tauri::generate_context!())
 }
@@ -167,6 +180,9 @@ mod bindings {
             .register::<domain::HolderId>()
             .register::<error::AccountsError>()
             .register::<crate::changes::Changes>()
+            .register::<crate::context::categories::domain::CategoryNode>()
+            .register::<crate::context::categories::domain::Place>()
+            .register::<crate::context::categories::error::CategoriesError>()
             .register::<newer_version::NewerVersion>()
             .register::<newer_version::DownloadProgress>()
             .register::<newer_version::NewerVersionError>();

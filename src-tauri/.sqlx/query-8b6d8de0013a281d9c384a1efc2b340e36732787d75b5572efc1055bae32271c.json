@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO category (category_id, name, kind, category_group_id, position)\n                   VALUES (?, ?, ?, ?, ?)\n                   ON CONFLICT (category_id) DO UPDATE SET\n                       name = excluded.name,\n                       kind = excluded.kind,\n                       category_group_id = excluded.category_group_id,\n                       position = excluded.position",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "8b6d8de0013a281d9c384a1efc2b340e36732787d75b5572efc1055bae32271c"
+}

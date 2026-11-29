@@ -32,7 +32,8 @@ logging.rs         the log: failures by operation and identifiers, one file a da
                    the application's log folder
 newer_version/     a newer version of Budgeo, checked, received and installed through
                    Tauri's updater, which checks its signature (the view `shell`)
-context/<domain>/  one bounded context per core domain of the spec (today: accounts):
+context/<domain>/  one bounded context per core domain of the spec (today: accounts,
+                   categories):
   domain/            its entities and their rules
   service.rs         what its commands do, using the domain and the repository
   repository.rs      how it reads and writes the database

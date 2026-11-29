@@ -115,8 +115,50 @@ export type BankSummary = {
 	account_count: number,
 };
 
+/**  Why a command of the categories domain failed. */
+export type CategoriesError = 
+/**  A refused name (CAT-010). */
+{ code: "refused"; refusals: CategoryRefusal[] } | 
+/**  A category, or a destination, that does not exist (CAT-120). */
+{ code: "not_found" } | 
+/**  A position past the ends (CAT-070). */
+{ code: "position_out_of_range" } | 
+/**  A category, or one it holds, below level 4 (CAT-030, CAT-040, CAT-080). */
+{ code: "too_deep" } | 
+/**  A destination of the other kind (CAT-020, CAT-080). */
+{ code: "other_kind" } | 
+/**  A destination that is the category itself or one it holds (CAT-080). */
+{ code: "inside_itself" } | 
+/**  A category that holds others (CAT-090). */
+{ code: "holds_categories"; category_count: number } | 
+/**  The database could not be read or written, or holds a value the core cannot read. */
+{ code: "storage_failure" };
+
+/**  A fact a rule records. It is not stored: it names the change (the contract's Events). */
+export type CategoryFact = "category_created" | "category_renamed" | "categories_reordered" | "category_moved" | "category_deleted";
+
+/**  A category's identity. */
+export type CategoryId = string;
+
+/**  Whether a category files income or expenses (CAT-020). */
+export type CategoryKind = "income" | "expense";
+
+/**  A category as the view reads it, with its level and its count (CAT-030, CAT-100). */
+export type CategoryNode = {
+	category_id: CategoryId,
+	name: string,
+	kind: CategoryKind,
+	category_group_id: CategoryId | null,
+	position: number,
+	level: number,
+	category_count: number,
+};
+
+/**  One refused name (CAT-010). */
+export type CategoryRefusal = "name_empty" | "name_too_long" | "name_taken";
+
 /**  The facts of one committed write, by the domain that made it. */
-export type Change = { domain: "accounts"; facts: Fact[] };
+export type Change = { domain: "accounts"; facts: Fact[] } | { domain: "categories"; facts: CategoryFact[] };
 
 /**
  *  What the window is told: the changes of a short span, and whether some were lost, so that
@@ -185,6 +227,9 @@ export type NewerVersionError =
 { code: "nothing_received" } | 
 /**  The installation could not start (SHV-050). */
 { code: "not_installed" };
+
+/**  Where a category goes: at the top of a kind, or under another category (CAT-040, CAT-080). */
+export type Place = { at: "top"; kind: CategoryKind } | { at: "under"; category_id: CategoryId };
 
 /**  One refused value (ACC-020, ACC-170 to ACC-200, ACC-310). */
 export type Refusal = "name_empty" | "name_too_long" | "name_taken" | "account_number_too_long" | "account_number_taken" | "note_too_long" | "negative_overdraft_limit" | "no_holder" | "holder_repeated" | "account_group_unknown" | "bank_unknown" | "holder_unknown";

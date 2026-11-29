@@ -25,3 +25,14 @@ describe("the one listener of the core's changes (ADR-002, #57)", () => {
     expect(canBeStale(queryKeys.accounts.overview)).toBe(true);
   });
 });
+
+describe("the categories' facts (#18)", () => {
+  it("a categories change makes the categories' readings stale", () => {
+    expect(
+      staleKeys({
+        changes: [{ domain: "categories", facts: ["category_created"] }],
+        everything: false,
+      }),
+    ).toEqual([queryKeys.categories.all]);
+  });
+});
