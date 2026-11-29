@@ -41,7 +41,8 @@
       "endpoints": ["https://github.com/phileggel/budgeo/releases/latest/download/latest.json"],
       "windows": {
         "installMode": "passive"
-      }
+      },
+      "requireSignedVersion": true
     }
   }
 }

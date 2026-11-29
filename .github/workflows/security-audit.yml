@@ -38,7 +38,11 @@ jobs:
           workspaces: src-tauri
           shared-key: security-audit
       - name: Install cargo-audit
-        run: cargo install cargo-audit --locked
+        # A prebuilt binary at its latest version: nothing compiles, and no version pin is
+        # left behind for nobody to raise (#55). The action itself is pinned by its SHA.
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-audit
       - name: Audit the npm dependencies
         id: npm
         continue-on-error: true
@@ -84,6 +88,10 @@ jobs:
             echo
             echo "- [x] This issue holds no real banking data: no account number, amount, payee or name from a real record; screenshots and mocks show invented data only."
           } > "$body_file"
+          # The labels the issue carries exist before it is filed (#55).
+          gh label create security --color B60205 --description "Always filed: a security risk" 2>/dev/null || true
+          gh label create task --color 0E8A16 --description "What a user will not see" 2>/dev/null || true
+          gh label create size:S --color C2E0C6 --description "One PR, one layer, nothing from the owner" 2>/dev/null || true
           open=$(gh issue list --state open --label security --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
           if [[ -n "$open" ]]; then
             gh issue comment "$open" --body-file "$body_file"

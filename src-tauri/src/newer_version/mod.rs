@@ -47,6 +47,13 @@ mod config_tests {
     }
 
     #[test]
+    fn test_updater_config_requires_the_signed_version_to_be_the_announced_one_shv_110() {
+        // release.yml signs with `--app-version`: an older signed package can never be
+        // served under a newer version number (#55).
+        assert_eq!(updater_config()["requireSignedVersion"], true);
+    }
+
+    #[test]
     fn test_updater_config_installs_without_a_question_shv_140() {
         assert_eq!(updater_config()["windows"]["installMode"], "passive");
     }
