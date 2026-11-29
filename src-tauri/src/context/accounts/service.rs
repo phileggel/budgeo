@@ -9,18 +9,31 @@ use super::domain::{
 };
 use super::error::AccountsError;
 use super::repository::AccountsRepository;
+use crate::changes::{Change, ChangeBus};
 
-/// The accounts domain's service: one change at a time.
+/// The accounts domain's service: one change at a time, its facts published once saved
+/// (ADR-002).
 pub struct AccountsService<R> {
     repository: R,
     writing: Mutex<()>,
+    bus: ChangeBus,
 }
 
 impl<R: AccountsRepository> AccountsService<R> {
-    pub fn new(repository: R) -> Self {
+    pub fn new(repository: R, bus: ChangeBus) -> Self {
         Self {
             repository,
             writing: Mutex::new(()),
+            bus,
+        }
+    }
+
+    /// Publishes the facts of a write that was saved; a write with none changed nothing. It runs
+    /// under the writing lock, so the facts reach the bus in the order of the saves; publishing
+    /// never waits.
+    fn publish(&self, facts: &[Fact]) {
+        if !facts.is_empty() {
+            self.bus.publish(Change::Accounts(facts.to_vec()));
         }
     }
 
@@ -34,6 +47,7 @@ impl<R: AccountsRepository> AccountsService<R> {
         let (value, facts) = rule(&mut after)?;
         if !facts.is_empty() {
             self.repository.save(&before, &after, false).await?;
+            self.publish(&facts);
         }
         Ok((value, facts))
     }
@@ -51,6 +65,7 @@ impl<R: AccountsRepository> AccountsService<R> {
         let mut after = before.clone();
         let facts = after.first_start(language);
         self.repository.save(&before, &after, true).await?;
+        self.publish(&facts);
         Ok(facts)
     }
 

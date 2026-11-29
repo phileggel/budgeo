@@ -1,4 +1,5 @@
 mod app_info;
+pub mod changes;
 pub mod context;
 pub mod logging;
 pub mod newer_version;
@@ -6,7 +7,7 @@ pub mod newer_version;
 use std::error::Error;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 pub use app_info::AppInfo;
 use context::accounts::{
@@ -85,7 +86,18 @@ pub fn run() -> Result<(), tauri::Error> {
             })?;
             let pool = tauri::async_runtime::block_on(open_database(folder))
                 .inspect_err(|error| logged_start_failure("database", error.as_ref()))?;
-            app.manage(AccountsService::new(SqliteAccountsRepository::new(pool)));
+            // ADR-002: the domains publish on the bus; one forwarder takes it to the window.
+            let bus = changes::ChangeBus::default();
+            let window = app.handle().clone();
+            tauri::async_runtime::spawn(changes::forward(
+                bus.subscribe(),
+                changes::SPAN,
+                move |batch| window.emit(changes::CHANGES, batch),
+            ));
+            app.manage(AccountsService::new(
+                SqliteAccountsRepository::new(pool),
+                bus,
+            ));
             app.manage(NewerVersions::new(PluginReleases::new(
                 app.handle().clone(),
             )));
@@ -135,7 +147,7 @@ mod start_tests {
 
 #[cfg(test)]
 mod bindings {
-    use crate::context::accounts::{api, domain, error};
+    use crate::context::accounts::{domain, error};
     use crate::newer_version;
 
     /// Writes the frontend's copy of the backend's types (`just generate-types`); the
@@ -154,7 +166,7 @@ mod bindings {
             .register::<domain::BankId>()
             .register::<domain::HolderId>()
             .register::<error::AccountsError>()
-            .register::<api::AccountsChanged>()
+            .register::<crate::changes::Changes>()
             .register::<newer_version::NewerVersion>()
             .register::<newer_version::DownloadProgress>()
             .register::<newer_version::NewerVersionError>();

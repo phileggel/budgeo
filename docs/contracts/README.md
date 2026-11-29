@@ -30,6 +30,15 @@ never states a business rule: it cites the spec's rule IDs.
 - **Changes**: a command is never removed silently. Each change updates `Last updated by`
   and adds a line to the contract's changelog.
 
+## Across domains
+
+- **The change bus** ([ADR-002](../adr/002-the-core-publishes-changes-the-window-reads-what-changed.md)):
+  a domain's service publishes the facts of each saved write as a **`Change`**, tagged by
+  `domain`, one variant per core domain, each with `facts: Vec<Fact>` listed in that domain's
+  contract's Events table. The window gets them as the window event **`changes`**, whose
+  payload **`Changes`** holds `changes: Vec<Change>` gathered over a short span and
+  `everything: bool`, true when some were lost, so the window reads everything again.
+
 ## Format
 
 ```markdown

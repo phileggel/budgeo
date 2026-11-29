@@ -57,5 +57,5 @@ export const commands = {
     invoke("reopen_account", { account_id: accountId }),
 };
 
-/** The notification the backend sends after a command that changed the accounts. */
-export const ACCOUNTS_CHANGED = "accounts-changed";
+/** The event the core's changes reach the window by (ADR-002): its payload is `Changes`. */
+export const CHANGES = "changes";
