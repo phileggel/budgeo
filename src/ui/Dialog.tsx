@@ -4,6 +4,7 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
 
@@ -59,6 +60,9 @@ export function Dialog({
 }) {
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
+  // Read while the dialog first renders, before a field of it takes the focus (UXC-010):
+  // an effect would run after, and find that field instead (UXC-030).
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
 
   // The window knows a dialog is open for as long as this one is shown.
   useEffect(() => {
@@ -68,19 +72,21 @@ export function Dialog({
 
   // The focus stays in the dialog, and goes back where it was when the dialog closes.
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
+    const shown = panel.current;
+    if (!shown?.contains(document.activeElement)) shown?.focus();
     // A focused element that goes away (a name typed in place, a choice) leaves the focus
     // nowhere: it comes back to the dialog, so its keys keep working.
     const lost = new MutationObserver(() => {
       if (document.activeElement === document.body) panel.current?.focus();
     });
-    if (panel.current) lost.observe(panel.current, { childList: true, subtree: true });
+    if (shown) lost.observe(shown, { childList: true, subtree: true });
     return () => {
       lost.disconnect();
-      opener?.focus?.();
+      // Only once the dialog has left the page: StrictMode's rehearsal of an unmount keeps it
+      // there, and must not take the focus from its field (UXC-010).
+      if (!shown?.isConnected) opener?.focus?.();
     };
-  }, []);
+  }, [opener]);
 
   function keep(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === "Tab" && panel.current) {

@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { StrictMode, useState } from "react";
 import { Amount } from "./Amount";
 import { Button } from "./Button";
+import { Dialog } from "./Dialog";
 import { Kbd } from "./Kbd";
 import { StatusBadge } from "./StatusBadge";
 import { TextField } from "./TextField";
@@ -88,5 +90,56 @@ describe("Graphite components (#16)", () => {
   it("a zero shows no sign, in the text colour", () => {
     render(<Amount cents={0} kind="flow" />);
     expect(amount("0,00 €")).toHaveAttribute("data-tone", "neutral");
+  });
+});
+
+/** A view with one button that opens a dialog whose field takes the focus (UXC-010). */
+function Opener() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Ouvrir
+      </button>
+      {open && (
+        <Dialog
+          title="Nom"
+          actions={
+            <button type="button" onClick={() => setOpen(false)}>
+              Annuler
+            </button>
+          }
+        >
+          {/* biome-ignore lint/a11y/noAutofocus: the field takes the focus on opening (UXC-010) */}
+          <input aria-label="Nom" autoFocus />
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+describe("Dialog (#66)", () => {
+  it("gives the focus back to what had it once it closes (UXC-030)", () => {
+    render(<Opener />);
+    const opener = screen.getByRole("button", { name: "Ouvrir" });
+    opener.focus();
+    fireEvent.click(opener);
+    expect(screen.getByRole("textbox", { name: "Nom" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(opener).toHaveFocus();
+  });
+
+  it("keeps the focus on the dialog's field under StrictMode's second mount (UXC-010)", () => {
+    render(
+      <StrictMode>
+        <Opener />
+      </StrictMode>,
+    );
+    const opener = screen.getByRole("button", { name: "Ouvrir" });
+    opener.focus();
+    fireEvent.click(opener);
+    expect(screen.getByRole("textbox", { name: "Nom" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(opener).toHaveFocus();
   });
 });
