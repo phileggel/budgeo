@@ -7,6 +7,7 @@ mod values;
 
 pub use book::{
     Account, AccountBook, AccountGroup, AccountValues, Bank, Holder, Language, NewAccount, Outcome,
+    Unrestorable,
 };
 pub use read::{
     AccountGroupOverview, AccountGroupSummary, AccountLists, AccountOverview, AccountsOverview,

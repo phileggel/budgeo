@@ -97,11 +97,16 @@ pub struct AccountValues {
     pub left_out_of_totals: bool,
 }
 
+/// A stored value the domain cannot hold, named by its table and column: the repository
+/// reports it as a storage failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unrestorable(pub &'static str);
+
 impl AccountGroup {
     /// An account group as stored; its position runs from 1 (ACC-060).
-    pub fn restore(id: AccountGroupId, name: String, position: u32) -> Result<Self, AccountsError> {
+    pub fn restore(id: AccountGroupId, name: String, position: u32) -> Result<Self, Unrestorable> {
         if position == 0 {
-            return Err(AccountsError::StorageFailure);
+            return Err(Unrestorable("account_group.position"));
         }
         Ok(Self { id, name, position })
     }
@@ -154,9 +159,9 @@ impl Account {
         position: u32,
         account_state: AccountState,
         values: AccountValues,
-    ) -> Result<Self, AccountsError> {
+    ) -> Result<Self, Unrestorable> {
         if position == 0 {
-            return Err(AccountsError::StorageFailure);
+            return Err(Unrestorable("account.position"));
         }
         Ok(Self::from_values(id, position, account_state, values))
     }

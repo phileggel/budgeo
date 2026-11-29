@@ -5,6 +5,7 @@ use tauri::{AppHandle, Runtime};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 
 use super::service::{ReleaseFailure, Releases};
+use crate::logging;
 
 /// The updater of the running application.
 pub struct PluginReleases<R: Runtime> {
@@ -31,6 +32,13 @@ fn is_signature(error: &Error) -> bool {
     )
 }
 
+/// Logs the updater's error behind `failure` (its message names an address or a version,
+/// never the owner's data), and returns `failure`.
+fn logged(operation: &'static str, failure: ReleaseFailure, error: &Error) -> ReleaseFailure {
+    tracing::warn!(target: logging::NEWER_VERSION, operation, %error, "the updater failed");
+    failure
+}
+
 impl<R: Runtime> Releases for PluginReleases<R> {
     type Release = Update;
 
@@ -38,10 +46,10 @@ impl<R: Runtime> Releases for PluginReleases<R> {
         let updater = self
             .app
             .updater()
-            .map_err(|_| ReleaseFailure::Unreachable)?;
+            .map_err(|error| logged("check", ReleaseFailure::Unreachable, &error))?;
         match updater.check().await {
             Ok(found) => Ok(found.map(|update| (update.version.clone(), update))),
-            Err(_) => Err(ReleaseFailure::Unreachable),
+            Err(error) => Err(logged("check", ReleaseFailure::Unreachable, &error)),
         }
     }
 
@@ -54,21 +62,45 @@ impl<R: Runtime> Releases for PluginReleases<R> {
             .download(|chunk, total| on_chunk(chunk as u64, total), || {})
             .await
             .map_err(|error| {
-                if is_signature(&error) {
+                let failure = if is_signature(&error) {
                     ReleaseFailure::NotProven
                 } else {
                     ReleaseFailure::NotReceived
-                }
+                };
+                logged("receive", failure, &error)
             })
     }
 
     fn install(&self, release: &Update, package: &[u8]) -> Result<(), ReleaseFailure> {
         release.install(package).map_err(|error| {
-            if is_signature(&error) {
+            let failure = if is_signature(&error) {
                 ReleaseFailure::NotProven
             } else {
                 ReleaseFailure::NotInstalled
-            }
+            };
+            logged("install", failure, &error)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::logging::captured;
+
+    #[test]
+    fn test_updater_failure_is_logged_with_its_cause() {
+        let mut failure = None;
+        let log = captured(|| {
+            failure = Some(logged(
+                "receive",
+                ReleaseFailure::NotReceived,
+                &Error::Network("status 404".to_owned()),
+            ))
+        });
+        assert_eq!(failure, Some(ReleaseFailure::NotReceived));
+        assert!(log.contains("newer_version"), "{log}");
+        assert!(log.contains("receive"), "{log}");
+        assert!(log.contains("status 404"), "{log}");
     }
 }
