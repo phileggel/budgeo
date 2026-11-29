@@ -12,4 +12,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Budgeo tells the owner a newer version is available and installs it on request
 - the owner creates, groups, changes and closes accounts and sees their balances
 - Budgeo has its own look, Graphite, in light and dark following Windows
-
