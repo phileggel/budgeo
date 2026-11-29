@@ -32,20 +32,29 @@ export function useDialogOpen(): boolean {
   );
 }
 
+/** How wide a dialog is: a question, a form, or a form of two panes. */
+export type DialogSize = "medium" | "large" | "wide";
+
+const widths: Record<DialogSize, string> = {
+  medium: "w-[440px]",
+  large: "w-[620px]",
+  wide: "w-[720px]",
+};
+
 /** A modal dialog over its view: a title, a body and a row of actions. */
 export function Dialog({
   title,
   children,
   actions,
   onKeyDown,
-  width = 440,
+  size = "medium",
   id,
 }: {
   title: string;
   children: ReactNode;
   actions: ReactNode;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
-  width?: number;
+  size?: DialogSize;
   id?: string;
 }) {
   const titleId = useId();
@@ -94,7 +103,7 @@ export function Dialog({
   }
 
   return (
-    <div className="fixed inset-0 z-10 grid place-items-center bg-black/35 dark:bg-black/60">
+    <div className="fixed inset-0 z-10 grid place-items-center bg-scrim">
       <div
         id={id}
         ref={panel}
@@ -103,8 +112,7 @@ export function Dialog({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={keep}
-        style={{ width }}
-        className="rounded-ui border border-line-strong bg-surface text-text shadow-xl"
+        className={`${widths[size]} rounded-ui border border-line-strong bg-surface text-text shadow-xl`}
       >
         <h2 id={titleId} className="border-b border-line px-4 py-3 text-[15px] font-semibold">
           {title}

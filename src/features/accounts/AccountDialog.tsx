@@ -8,9 +8,11 @@ import type {
   AccountValues,
 } from "../../bindings";
 import { Button } from "../../ui/Button";
+import { Checkbox } from "../../ui/Checkbox";
 import { Dialog } from "../../ui/Dialog";
 import { Kbd } from "../../ui/Kbd";
 import { TextField } from "../../ui/TextField";
+import { Choice } from "./Choice";
 import {
   ACCOUNT_TYPES,
   type AccountField,
@@ -185,7 +187,7 @@ export function AccountDialog({
     <Dialog
       id="accounts-dialog"
       title={title}
-      width={620}
+      size="large"
       onKeyDown={onKeyDown}
       actions={
         <>
@@ -216,7 +218,6 @@ export function AccountDialog({
           }}
           error={errors.name}
           // UXC-010: the dialog opens with the focus on its first field.
-          // biome-ignore lint/a11y/noAutofocus: the focus is the spec's (UXC-010)
           autoFocus
         />
         <Choice
@@ -413,15 +414,13 @@ export function AccountDialog({
           )}
         </div>
         <Choice label={t("accounts.fieldTotals")}>
-          <label className="flex h-row items-center gap-1.5">
-            <input
-              id="accounts-dialog-left-out"
-              type="checkbox"
-              checked={leftOut}
-              onChange={(e) => setLeftOut(e.target.checked)}
-            />
-            {t("accounts.leftOutOfTotals")}
-          </label>
+          <Checkbox
+            id="accounts-dialog-left-out"
+            className="h-row"
+            label={t("accounts.leftOutOfTotals")}
+            checked={leftOut}
+            onChange={(e) => setLeftOut(e.target.checked)}
+          />
         </Choice>
         <Choice
           label={t("accounts.fieldNote")}
@@ -447,30 +446,5 @@ export function AccountDialog({
         </p>
       )}
     </Dialog>
-  );
-}
-
-/** A labelled choice of the dialog, its error under it. */
-function Choice({
-  label,
-  htmlFor,
-  error,
-  wide,
-  children,
-}: {
-  label: string;
-  htmlFor?: string;
-  error?: string;
-  wide?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className={wide ? "col-span-2" : undefined}>
-      <label htmlFor={htmlFor} className="mb-1 block text-xs text-muted">
-        {label}
-      </label>
-      {children}
-      {error && <p className="mt-1 text-small text-negative">{error}</p>}
-    </div>
   );
 }

@@ -39,7 +39,6 @@ export function CloseDialog({
             {t("conventions.cancel")} <Kbd>{t("conventions.keyEscape")}</Kbd>
           </Button>
           {/* UXC-010: a dialog with no field opens on its main action. */}
-          {/* biome-ignore lint/a11y/noAutofocus: the focus is the spec's (UXC-010) */}
           <Button id="accounts-close-confirm" variant="danger" onClick={onClose} autoFocus>
             {t("accounts.close")} <Kbd>{t("conventions.keyEnter")}</Kbd>
           </Button>
