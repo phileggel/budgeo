@@ -32,14 +32,12 @@ never states a business rule: it cites the spec's rule IDs.
 
 ## Across domains
 
-What every domain shares is recorded here, once.
-
 - **The change bus** ([ADR-002](../adr/002-the-core-publishes-changes-the-window-reads-what-changed.md)):
   a domain's service publishes the facts of each saved write as a **`Change`**, tagged by
-  `domain`, one variant per core domain, each with `facts: Vec<Fact>` of that domain's
-  contract (its Events). The window gets them as the event **`changes`**, whose payload
-  **`Changes`** holds `changes: Vec<Change>` gathered over a short span and `everything: bool`,
-  true when some were lost, so the window reads everything again.
+  `domain`, one variant per core domain, each with `facts: Vec<Fact>` listed in that domain's
+  contract's Events table. The window gets them as the window event **`changes`**, whose
+  payload **`Changes`** holds `changes: Vec<Change>` gathered over a short span and
+  `everything: bool`, true when some were lost, so the window reads everything again.
 
 ## Format
 

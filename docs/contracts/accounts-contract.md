@@ -1,6 +1,6 @@
 # Accounts contract
 
-> Last updated by: ADR-002, for the facts of `core/accounts.md` (ACC-030 to ACC-290)
+> Last updated by: `core/accounts.md` (ACC-030 to ACC-290), by ADR-002
 
 ## Commands
 
