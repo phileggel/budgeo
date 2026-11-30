@@ -123,6 +123,7 @@
     "closeBalance": "Real balance:",
     "notGiven": "—",
     "addHolderHint": "＋",
+    "menuTransactions": "Transactions",
     "menuChange": "Change…",
     "menuMoveUp": "Move up",
     "menuMoveDown": "Move down",
@@ -245,5 +246,22 @@
     "chooseKept": "Choose the payee it is merged into.",
     "shortcutClearSearch": "Empty the search (in the search field)",
     "shortcutSelect": "Choose a payee"
+  },
+  "transactions": {
+    "title": "Transactions",
+    "back": "Accounts",
+    "bankBalance": "Bank balance",
+    "realBalance": "Real balance",
+    "columnDate": "Date",
+    "columnPayee": "Payee",
+    "columnCategory": "Category",
+    "columnPaymentMethod": "Payment method",
+    "columnAmount": "Amount",
+    "columnStatus": "Status",
+    "columnBalance": "Balance",
+    "cleared": "Cleared",
+    "reconciled": "Reconciled",
+    "empty": "This account has no transaction yet.",
+    "shortcutSelect": "Choose a transaction"
   }
 }

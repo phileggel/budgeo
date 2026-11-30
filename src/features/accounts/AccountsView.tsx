@@ -1,12 +1,23 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { AccountId } from "../../bindings";
 import { Button } from "../../ui/Button";
 import { AccountsList } from "./AccountsList";
 import { Centered } from "./Centered";
 import { useAccounts } from "./useAccounts";
 
-/** The view `accounts` (ACV): its states, its keys and its dialogs. */
-export function AccountsView() {
+/**
+ * The view `accounts` (ACV): its states, its keys and its dialogs. `onOpen` opens an account's
+ * transactions (ACV-500); `cameFrom` is the account whose transactions the owner comes back
+ * from (ACV-510).
+ */
+export function AccountsView({
+  onOpen,
+  cameFrom,
+}: {
+  onOpen: (accountId: AccountId) => void;
+  cameFrom?: AccountId;
+}) {
   const { t } = useTranslation();
   const { state, reload } = useAccounts();
   const [retrying, setRetrying] = useState(false);
@@ -46,7 +57,12 @@ export function AccountsView() {
           </Button>
         </p>
       )}
-      <AccountsList overview={state.overview} lists={state.lists} />
+      <AccountsList
+        overview={state.overview}
+        lists={state.lists}
+        onOpen={onOpen}
+        cameFrom={cameFrom}
+      />
     </>
   );
 }

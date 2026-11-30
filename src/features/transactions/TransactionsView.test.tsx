@@ -1,0 +1,414 @@
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import type {
+  AccountsOverview,
+  AccountTransaction,
+  AccountTransactions,
+  CategoryNode,
+  Changes,
+  PayeeSummary,
+  PaymentMethod,
+} from "../../bindings";
+import { renderWithCache } from "../../test-support";
+import { sharedGateway } from "../shared/gateway";
+import { useChanges } from "../shared/useChanges";
+import { KeyboardHelp } from "../shell/KeyboardHelp";
+import { transactionsGateway } from "./gateway";
+import { TransactionsView } from "./TransactionsView";
+
+vi.mock("../shared/gateway", () => ({
+  sharedGateway: { onChanges: vi.fn(async () => () => {}) },
+}));
+
+vi.mock("./gateway", () => ({
+  transactionsGateway: {
+    getAccountTransactions: vi.fn(),
+    getPaymentMethods: vi.fn(),
+    getPayees: vi.fn(),
+    getCategories: vi.fn(),
+    getAccounts: vi.fn(),
+  },
+}));
+
+const gateway = vi.mocked(transactionsGateway);
+const onBack = vi.fn();
+
+/** The view as the window holds it: the listener of the core's changes, the keyboard help. */
+function Window() {
+  useChanges();
+  return (
+    <>
+      <KeyboardHelp />
+      <TransactionsView accountId="a1" onBack={onBack} />
+    </>
+  );
+}
+
+// Invented data only.
+const overview: AccountsOverview = {
+  account_groups: [
+    {
+      account_group_id: "g1",
+      name: "Courant",
+      position: 1,
+      account_group_total: { real_balance: 0, bank_balance: 0 },
+      accounts: [
+        {
+          account_id: "a1",
+          name: "Compte courant",
+          account_group_id: "g1",
+          position: 1,
+          account_type: "current",
+          bank_id: null,
+          holder_ids: [],
+          account_number: null,
+          note: null,
+          opening_date: "2026-11-01",
+          opening_balance: 100_000,
+          overdraft_limit: null,
+          left_out_of_totals: false,
+          account_state: "open",
+          real_balance: 0,
+          bank_balance: 0,
+        },
+      ],
+    },
+  ],
+  overall_total: { real_balance: 0, bank_balance: 0 },
+};
+
+const payees: PayeeSummary[] = [
+  {
+    payee_id: "p1",
+    name: "Employeur Durand",
+    default_category_id: null,
+    note: null,
+    transaction_count: 1,
+  },
+  {
+    payee_id: "p2",
+    name: "Marché couvert",
+    default_category_id: null,
+    note: null,
+    transaction_count: 2,
+  },
+  {
+    payee_id: "p3",
+    name: "Pharmacie Centrale",
+    default_category_id: null,
+    note: null,
+    transaction_count: 1,
+  },
+];
+
+const nodes: CategoryNode[] = [
+  {
+    category_id: "c1",
+    name: "Salaires",
+    kind: "income",
+    category_group_id: null,
+    position: 1,
+    level: 1,
+    category_count: 0,
+  },
+  {
+    category_id: "c2",
+    name: "Alimentation",
+    kind: "expense",
+    category_group_id: null,
+    position: 1,
+    level: 1,
+    category_count: 1,
+  },
+  {
+    category_id: "c3",
+    name: "Courses",
+    kind: "expense",
+    category_group_id: "c2",
+    position: 1,
+    level: 2,
+    category_count: 0,
+  },
+  {
+    category_id: "c4",
+    name: "Santé",
+    kind: "expense",
+    category_group_id: null,
+    position: 2,
+    level: 1,
+    category_count: 0,
+  },
+];
+
+const methods: PaymentMethod[] = [
+  { payment_method_id: "m1", name: "Virement" },
+  { payment_method_id: "m2", name: "Carte" },
+];
+
+function transaction(
+  id: string,
+  date: string,
+  amount: number,
+  balance: number,
+  extra: Partial<AccountTransaction> = {},
+): AccountTransaction {
+  return {
+    transaction_id: id,
+    transaction_date: date,
+    value_date: null,
+    payee_id: null,
+    category_id: null,
+    payment_method_id: null,
+    amount,
+    transaction_status: "entered",
+    cheque_number: null,
+    note: null,
+    running_balance: balance,
+    ...extra,
+  };
+}
+
+const list: AccountTransactions = {
+  account_id: "a1",
+  real_balance: 343_000,
+  bank_balance: 354_000,
+  transactions: [
+    transaction("t1", "2026-11-02", 254_000, 354_000, {
+      payee_id: "p1",
+      category_id: "c1",
+      payment_method_id: "m1",
+      transaction_status: "reconciled",
+    }),
+    transaction("t2", "2026-11-05", -6_245, 347_755, {
+      payee_id: "p2",
+      category_id: "c3",
+      payment_method_id: "m2",
+      transaction_status: "cleared",
+    }),
+    transaction("t3", "2026-11-21", -4_755, 343_000, {
+      payee_id: "p3",
+      category_id: "c4",
+      payment_method_id: "m2",
+    }),
+  ],
+};
+
+const empty: AccountTransactions = {
+  account_id: "a1",
+  real_balance: 100_000,
+  bank_balance: 100_000,
+  transactions: [],
+};
+
+/** A text with its spaces made plain: the amounts' thin spaces read as spaces. */
+const plain = (text: string | null) => (text ?? "").replace(/\s/g, " ");
+
+function press(key: string, init: KeyboardEventInit = {}) {
+  fireEvent.keyDown(document.activeElement ?? document.body, { key, ...init });
+}
+
+const row = (id: string) => document.getElementById(`transactions-row-${id}`);
+
+async function shown(data: AccountTransactions = list) {
+  gateway.getAccountTransactions.mockResolvedValue(data);
+  renderWithCache(<Window />);
+  await waitFor(() => expect(screen.queryByText("Chargement…")).not.toBeInTheDocument());
+  // The view's keys are attached by an effect: let React run it before a key is pressed.
+  await act(async () => {});
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(sharedGateway.onChanges).mockImplementation(async () => () => {});
+  gateway.getAccounts.mockResolvedValue(overview);
+  gateway.getPayees.mockResolvedValue(payees);
+  gateway.getCategories.mockResolvedValue(nodes);
+  gateway.getPaymentMethods.mockResolvedValue(methods);
+});
+
+describe("view transactions (TRV)", () => {
+  it("TRV-010: the view is loading, its account named, until its transactions are read", async () => {
+    gateway.getAccountTransactions.mockReturnValue(new Promise(() => {}));
+    renderWithCache(<Window />);
+    expect(screen.getByText("Chargement…")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Compte courant" })).toBeInTheDocument();
+    expect(screen.getByText(/Courant$/)).toBeInTheDocument();
+    expect(gateway.getAccountTransactions).toHaveBeenCalledWith("a1");
+  });
+
+  it("TRV-010: the list shows each transaction's date, payee, category, payment method, amount, status and running balance", async () => {
+    await shown();
+    const first = within(row("t1") as HTMLElement);
+    expect(first.getByText("02/11/2026")).toBeInTheDocument();
+    expect(first.getByText("Employeur Durand")).toBeInTheDocument();
+    expect(first.getByText("Salaires")).toBeInTheDocument();
+    expect(first.getByText("Virement")).toBeInTheDocument();
+    expect(first.getByText("Rapprochée")).toBeInTheDocument();
+    expect(plain(row("t1")?.textContent ?? null)).toContain("+2 540,00 €");
+    expect(plain(row("t1")?.textContent ?? null)).toContain("3 540,00 €");
+    const second = within(row("t2") as HTMLElement);
+    expect(second.getByText("Alimentation › Courses")).toBeInTheDocument();
+    expect(second.getByText("Pointée")).toBeInTheDocument();
+    expect(plain(row("t2")?.textContent ?? null)).toContain("−62,45 €");
+    // An entered transaction shows no status.
+    expect(row("t3")).not.toHaveTextContent(/Pointée|Rapprochée/);
+    expect(plain(document.getElementById("transactions-bank-balance")?.textContent ?? null)).toBe(
+      "3 540,00 €",
+    );
+    expect(plain(document.getElementById("transactions-real-balance")?.textContent ?? null)).toBe(
+      "3 430,00 €",
+    );
+    for (const read of [gateway.getPayees, gateway.getCategories, gateway.getPaymentMethods]) {
+      expect(read).toHaveBeenCalled();
+    }
+  });
+
+  it("TRV-010, UXC-270: when the transactions cannot be read, Try again reads them again", async () => {
+    gateway.getAccountTransactions.mockRejectedValueOnce({ code: "storage_failure" });
+    gateway.getAccountTransactions.mockResolvedValueOnce(list);
+    renderWithCache(<Window />);
+    expect(await screen.findByText("Impossible de charger ces données.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(await screen.findByText("Employeur Durand")).toBeInTheDocument();
+  });
+
+  it("TRV-010, UXC-270: when the account cannot be read, the view says so instead of an unnamed list", async () => {
+    gateway.getAccounts.mockRejectedValue({ code: "storage_failure" });
+    gateway.getAccountTransactions.mockResolvedValue(list);
+    renderWithCache(<Window />);
+    expect(await screen.findByText("Impossible de charger ces données.")).toBeInTheDocument();
+    await waitFor(() => expect(gateway.getAccountTransactions).toHaveBeenCalled());
+    await new Promise((settle) => setTimeout(settle, 50));
+    expect(screen.getByText("Impossible de charger ces données.")).toBeInTheDocument();
+    expect(screen.queryByText("Employeur Durand")).not.toBeInTheDocument();
+  });
+
+  it("TRV-050: an account with no transaction says so", async () => {
+    await shown(empty);
+    expect(screen.getByText("Ce compte n'a encore aucune transaction.")).toBeInTheDocument();
+  });
+
+  it("TRV-040: the last transaction is selected when the view opens", async () => {
+    await shown();
+    expect(row("t3")).toHaveAttribute("aria-selected", "true");
+    expect(row("t1")).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("UXC-080: Up and Down move the selection, and stop at the first and the last", async () => {
+    await shown();
+    press("ArrowDown");
+    expect(row("t3")).toHaveAttribute("aria-selected", "true");
+    press("ArrowUp");
+    expect(row("t2")).toHaveAttribute("aria-selected", "true");
+    press("ArrowUp");
+    press("ArrowUp");
+    expect(row("t1")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("UXC-360: a click on a transaction selects it", async () => {
+    await shown();
+    fireEvent.click(row("t1") as HTMLElement);
+    expect(row("t1")).toHaveAttribute("aria-selected", "true");
+    expect(row("t3")).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("TRV-020: Escape, or '‹ Comptes', goes back to the view accounts", async () => {
+    await shown();
+    press("Escape");
+    expect(onBack).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Comptes" }));
+    expect(onBack).toHaveBeenCalledTimes(2);
+  });
+
+  it("TRV-020: Escape goes back from the states empty and load-error too", async () => {
+    await shown(empty);
+    press("Escape");
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("TRV-020, KSV-040: Escape in the keyboard help closes it, and stays in the view", async () => {
+    await shown();
+    press("F1");
+    const help = screen.getByRole("dialog", { name: "Raccourcis clavier" });
+    fireEvent.keyDown(help, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(onBack).not.toHaveBeenCalled();
+    expect(row("t3")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("KSV-030: the keyboard help lists the view's keys, then Up and Down", async () => {
+    await shown();
+    press("F1");
+    const help = screen.getByRole("dialog", { name: "Raccourcis clavier" });
+    const here = within(help).getByRole("heading", { name: "Transactions" }).closest("section");
+    expect(here).toHaveTextContent("ComptesÉchap");
+    expect(document.getElementById("shell-shortcuts-shared")).toHaveTextContent(
+      "Choisir une transaction↑↓",
+    );
+  });
+
+  it("TRV-080: a renamed payee, or a change to the account's transactions, shows without asking", async () => {
+    let changed: (changes: Changes) => void = () => {};
+    vi.mocked(sharedGateway.onChanges).mockImplementation(async (onChanges) => {
+      changed = onChanges;
+      return () => {};
+    });
+    await shown();
+    gateway.getPayees.mockResolvedValue([
+      { ...payees[0], name: "Employeur Dupont" },
+      ...payees.slice(1),
+    ]);
+    await act(async () =>
+      changed({
+        changes: [{ domain: "payees", facts: ["payee_renamed"] }],
+        everything: false,
+      }),
+    );
+    expect(await screen.findByText("Employeur Dupont")).toBeInTheDocument();
+    gateway.getAccountTransactions.mockResolvedValue({
+      ...list,
+      transactions: list.transactions.slice(0, 2),
+    });
+    await act(async () =>
+      changed({
+        changes: [{ domain: "transactions", account_id: "a1", facts: [] }],
+        everything: false,
+      }),
+    );
+    await waitFor(() => expect(row("t3")).not.toBeInTheDocument());
+    // UXC-100: the selected transaction gone, the one before it is selected.
+    expect(row("t2")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("TRV-060, TRV-070: with 10,000 transactions the list opens, and Up and Down move fast", async () => {
+    const many: AccountTransactions = {
+      ...list,
+      transactions: Array.from({ length: 10_000 }, (_, index) =>
+        transaction(`n${index}`, "2026-11-02", -100, -100 * (index + 1), {
+          payee_id: "p2",
+          category_id: "c3",
+          payment_method_id: "m2",
+        }),
+      ),
+    };
+    gateway.getAccountTransactions.mockResolvedValue(many);
+    const opening = performance.now();
+    renderWithCache(<Window />);
+    await waitFor(() => expect(row("n9999")).toBeInTheDocument());
+    const opened = performance.now() - opening;
+    await act(async () => {});
+    // TRV-040: the last is selected and shown; only the rows in view are drawn.
+    expect(row("n9999")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getAllByRole("row").length).toBeLessThan(100);
+    // A loose bound for a test environment slower than the window (TRV-060: one second).
+    expect(opened).toBeLessThan(2_000);
+
+    const moving = performance.now();
+    for (let step = 0; step < 50; step++) press("ArrowUp");
+    const moved = (performance.now() - moving) / 50;
+    expect(row("n9949")).toHaveAttribute("aria-selected", "true");
+    // TRV-070: 100 milliseconds a key in the window; loosely, here.
+    expect(moved).toBeLessThan(100);
+    for (let step = 0; step < 60; step++) press("ArrowDown");
+    expect(row("n9999")).toHaveAttribute("aria-selected", "true");
+  });
+});

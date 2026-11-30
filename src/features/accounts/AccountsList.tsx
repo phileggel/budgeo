@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { AccountLists, AccountOverview, AccountsOverview } from "../../bindings";
+import type { AccountId, AccountLists, AccountOverview, AccountsOverview } from "../../bindings";
 import { Amount } from "../../ui/Amount";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
@@ -14,8 +14,11 @@ import { AccountDialog } from "./AccountDialog";
 import { AccountRow } from "./AccountRow";
 import { CloseDialog } from "./CloseDialog";
 import { ListsDialog } from "./ListsDialog";
-import { shownAccounts, shownGroups } from "./presenter";
+import { isClosed, shownAccounts, shownGroups } from "./presenter";
 import { useAccountWrites } from "./useAccounts";
+
+/** The controls Enter acts on by itself. */
+const CONTROLS = "button, a, input, select, textarea";
 
 type Open =
   | { kind: "new" }
@@ -29,16 +32,23 @@ type Open =
 export function AccountsList({
   overview,
   lists,
+  onOpen,
+  cameFrom,
 }: {
   overview: AccountsOverview;
   lists: AccountLists;
+  onOpen: (accountId: AccountId) => void;
+  cameFrom?: AccountId;
 }) {
   const { t } = useTranslation();
   const writes = useAccountWrites();
   const dialogOpen = useDialogOpen();
-  // ACV-210: closed accounts are hidden each time the view is shown.
-  const [showClosed, setShowClosed] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  // ACV-210: closed accounts are hidden each time the view is shown; ACV-520: back from a
+  // closed account's transactions, they are shown, and the account is selected.
+  const [showClosed, setShowClosed] = useState(
+    () => cameFrom !== undefined && isClosed(overview, cameFrom),
+  );
+  const [selected, setSelected] = useState<string | null>(cameFrom ?? null);
   const [open, setOpen] = useState<Open>(null);
   const [message, setMessage] = useState<string | null>(null);
   const pending = useRef<string | null>(null);
@@ -70,6 +80,7 @@ export function AccountsList({
   const keyName = {
     ctrl: t("conventions.keyCtrl"),
     alt: t("conventions.keyAlt"),
+    enter: t("conventions.keyEnter"),
   };
 
   // The core's changes bring the view up to date (ADR-002); a change not made says so.
@@ -171,11 +182,23 @@ export function AccountsList({
       } else if (event.ctrlKey && key === "w") {
         handled();
         if (current) closeOrReopen(current);
+      } else if (
+        event.key === "Enter" &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.metaKey &&
+        !event.shiftKey &&
+        // A focused control does what Enter does on it.
+        !(event.target as HTMLElement).closest?.(CONTROLS)
+      ) {
+        // ACV-500: Enter opens the selected account's transactions.
+        handled();
+        if (current) onOpen(current.account_id);
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, dialogOpen, drag, current, ids, startNew, move, closeOrReopen]);
+  }, [open, dialogOpen, drag, current, ids, startNew, move, closeOrReopen, onOpen]);
 
   // KSV-030: the keys that act in the view's state, in the order of its spec.
   const some = allAccounts.length > 0;
@@ -192,12 +215,20 @@ export function AccountsList({
           ]
         : []),
       { keys: [keyName.ctrl, "L"], label: t("accounts.lists") },
+      ...(some ? [{ keys: [keyName.enter], label: t("accounts.menuTransactions") }] : []),
     ],
     shared: some ? [{ keys: ["↑", "↓"], label: t("accounts.shortcutSelect") }] : [],
   });
 
   function menuFor(account: AccountOverview): MenuEntry[] {
     return [
+      {
+        id: "transactions",
+        label: t("accounts.menuTransactions"),
+        keys: [keyName.enter],
+        choose: () => onOpen(account.account_id),
+      },
+      "separator",
       {
         id: "change",
         label: t("accounts.menuChange"),

@@ -28,6 +28,15 @@ export function shownGroups(
   }));
 }
 
+/** Whether the account is closed (ACV-520). */
+export function isClosed(overview: AccountsOverview, accountId: string): boolean {
+  return overview.account_groups.some((group) =>
+    group.accounts.some(
+      (account) => account.account_id === accountId && account.account_state === "closed",
+    ),
+  );
+}
+
 /** The accounts shown, in the order the list shows them. */
 export function shownAccounts(groups: AccountGroupOverview[]): AccountOverview[] {
   return groups.flatMap((group) => group.accounts);

@@ -11,7 +11,26 @@ vi.mock("./features/shell/gateway", () => ({
     installNewerVersion: vi.fn(),
   },
 }));
-vi.mock("./features/accounts/AccountsView", () => ({ AccountsView: () => <p>accounts view</p> }));
+vi.mock("./features/accounts/AccountsView", () => ({
+  AccountsView: ({ onOpen, cameFrom }: { onOpen: (id: string) => void; cameFrom?: string }) => (
+    <>
+      <p>accounts view{cameFrom && `, back from ${cameFrom}`}</p>
+      <button type="button" onClick={() => onOpen("a1")}>
+        open a1
+      </button>
+    </>
+  ),
+}));
+vi.mock("./features/transactions/TransactionsView", () => ({
+  TransactionsView: ({ accountId, onBack }: { accountId: string; onBack: () => void }) => (
+    <>
+      <p>transactions view of {accountId}</p>
+      <button type="button" onClick={onBack}>
+        back
+      </button>
+    </>
+  ),
+}));
 vi.mock("./features/categories/CategoriesView", () => ({
   CategoriesView: () => <p>categories view</p>,
 }));
@@ -89,6 +108,36 @@ describe("App (#37: the window reads through the shell's gateway)", () => {
     );
     const field = screen.getByRole("textbox", { name: "Nom" });
     fireEvent.keyDown(field, { key: "é", code: "Digit2", ctrlKey: true });
+    expect(screen.getByText("accounts view")).toBeInTheDocument();
+  });
+
+  it("ACV-500, SHV-200: an account opened shows its transactions, Accounts marked in the navigation", async () => {
+    vi.mocked(shellGateway.appInfo).mockResolvedValue({ name: "Budgeo", version: "0.1.0" });
+    renderWithCache(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "open a1" }));
+    expect(screen.getByText("transactions view of a1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Comptes" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("ACV-510: back from the transactions, the view accounts selects the account opened", async () => {
+    vi.mocked(shellGateway.appInfo).mockResolvedValue({ name: "Budgeo", version: "0.1.0" });
+    renderWithCache(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "open a1" }));
+    fireEvent.click(screen.getByRole("button", { name: "back" }));
+    expect(screen.getByText("accounts view, back from a1")).toBeInTheDocument();
+    // SHV-200: Ctrl+1 on the view accounts changes nothing.
+    fireEvent.keyDown(window, { key: "&", code: "Digit1", ctrlKey: true });
+    expect(screen.getByText("accounts view, back from a1")).toBeInTheDocument();
+  });
+
+  it("TRV-030: Ctrl+1, or a click on Accounts, shows the view accounts as it opens", async () => {
+    vi.mocked(shellGateway.appInfo).mockResolvedValue({ name: "Budgeo", version: "0.1.0" });
+    renderWithCache(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "open a1" }));
+    fireEvent.keyDown(window, { key: "&", code: "Digit1", ctrlKey: true });
+    expect(screen.getByText("accounts view")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "open a1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Comptes" }));
     expect(screen.getByText("accounts view")).toBeInTheDocument();
   });
 });
