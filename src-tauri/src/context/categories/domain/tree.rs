@@ -18,8 +18,9 @@ const NAME_MAX: usize = 100;
 const DEEPEST: u32 = 4;
 
 /// Where a category goes: at the top of a kind, or under another category (CAT-040, CAT-080).
+/// An unknown field is rejected before the command runs, as the boundary's argument error.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(tag = "at", rename_all = "snake_case")]
+#[serde(tag = "at", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Place {
     Top { kind: Kind },
     Under { category_id: CategoryId },

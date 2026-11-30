@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE \"transaction\" SET payee_id = ? WHERE payee_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "1115f8787ff035f68341a644284fa5b948cbad45e072699d4bace326eda77a7b"
+}

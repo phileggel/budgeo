@@ -1,0 +1,40 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT account_id,\n                      SUM(amount) AS \"all_amounts!: i64\",\n                      SUM(CASE WHEN transaction_status = 'reconciled' THEN amount ELSE 0 END)\n                          AS \"reconciled_amounts!: i64\"\n               FROM \"transaction\" GROUP BY account_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "account_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transaction",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "name": "all_amounts!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "reconciled_amounts!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e903140591fb863371a189e176f33efe533f006a0a84afb3dff25d99469cdb79"
+}

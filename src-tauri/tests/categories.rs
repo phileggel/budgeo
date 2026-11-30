@@ -35,7 +35,12 @@ async fn test_cat040_category_created_is_stored_and_published() {
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].category_id, id);
     let published = receiver.try_recv().expect("a change is published");
-    assert_eq!(published, Change::Categories(vec![Fact::CategoryCreated]));
+    assert_eq!(
+        published,
+        Change::Categories {
+            facts: vec![Fact::CategoryCreated]
+        }
+    );
 }
 
 #[tokio::test]
@@ -54,7 +59,7 @@ async fn test_cat090_refused_delete_publishes_nothing_and_keeps_the_tree() {
     };
     categories.create_category("Courses", &under).await.unwrap();
     let mut receiver = bus.subscribe();
-    let refused = categories.delete_category(&food).await;
+    let refused = categories.delete_category(&food, 0).await;
     assert_eq!(
         refused,
         Err(CategoriesError::HoldsCategories { category_count: 1 })
@@ -90,9 +95,15 @@ async fn test_cat050_cat070_cat080_rename_reorder_and_move_are_stored_and_publis
     assert_eq!(
         published,
         vec![
-            Change::Categories(vec![Fact::CategoryRenamed]),
-            Change::Categories(vec![Fact::CategoriesReordered]),
-            Change::Categories(vec![Fact::CategoryMoved]),
+            Change::Categories {
+                facts: vec![Fact::CategoryRenamed]
+            },
+            Change::Categories {
+                facts: vec![Fact::CategoriesReordered]
+            },
+            Change::Categories {
+                facts: vec![Fact::CategoryMoved]
+            },
         ]
     );
     let stored = categories.categories().await.unwrap();

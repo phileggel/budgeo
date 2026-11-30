@@ -8,6 +8,7 @@ The rules of the Rust backend (`src-tauri/`): the core and the agent and CLI sur
   its public surface: another context or a use case uses only what it exports.
 - A context never imports another context. What spans several contexts is a use case in
   `use_cases/<name>/`, which calls their public surfaces.
+- A use case never imports another; the command passes in what two use cases share.
 - A command (`api.rs`) only reads its input, calls its context's service or a use case, and
   returns. Business rules live in the domain and the service, never in a command or a
   repository.

@@ -31,7 +31,10 @@ describe("useChanges (ADR-002, #57)", () => {
     await act(async () => {});
     const stale = (key: readonly string[]) => client.getQueryState(key)?.isInvalidated;
     act(() =>
-      deliver({ changes: [{ domain: "accounts", facts: ["bank_created"] }], everything: false }),
+      deliver({
+        changes: [{ domain: "accounts", account_id: null, facts: ["bank_created"] }],
+        everything: false,
+      }),
     );
     expect(stale(queryKeys.accounts.overview)).toBe(true);
     expect(stale(queryKeys.firstStart)).toBe(false);

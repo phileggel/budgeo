@@ -1,13 +1,15 @@
 //! The account book: the aggregate that holds the account groups, banks, holders and
 //! accounts, and applies the rules of `core/accounts.md` (ACC) to them.
 
+use std::collections::HashMap;
+
 use chrono::NaiveDate;
 use serde::Deserialize;
 use specta::Type;
 
 use super::read::{
     AccountGroupOverview, AccountGroupSummary, AccountLists, AccountOverview, AccountsOverview,
-    BankSummary, HolderSummary, Totals,
+    BankSummary, HolderSummary, Totals, TransactionSums,
 };
 use super::rules::{account_number_key, clean_account_number, clean_name, clean_note, name_key};
 use super::values::{
@@ -183,14 +185,14 @@ impl Account {
         }
     }
 
-    /// ACC-330: the opening balance plus all its transactions (none exist yet).
-    pub fn real_balance(&self) -> Amount {
-        self.opening_balance
+    /// ACC-330: the opening balance plus all its transactions, whatever their dates.
+    pub fn real_balance(&self, sums: &TransactionSums) -> Amount {
+        Totals::of_account(self.opening_balance, sums).real_balance
     }
 
-    /// ACC-340: the opening balance plus its reconciled transactions (none exist yet).
-    pub fn bank_balance(&self) -> Amount {
-        self.opening_balance
+    /// ACC-340: the opening balance plus its reconciled transactions, whatever their dates.
+    pub fn bank_balance(&self, sums: &TransactionSums) -> Amount {
+        Totals::of_account(self.opening_balance, sums).bank_balance
     }
 
     /// ACC-350, ACC-360: an open account not left out of totals counts in them.
@@ -745,8 +747,10 @@ impl AccountBook {
         Ok(((), vec![Fact::AccountReopened]))
     }
 
-    /// ACC-060, ACC-330 to ACC-360.
-    pub fn overview(&self) -> AccountsOverview {
+    /// ACC-060, ACC-330 to ACC-360, given the sums of each account's transactions; an
+    /// account `sums` lacks has none.
+    pub fn overview(&self, sums: &HashMap<AccountId, TransactionSums>) -> AccountsOverview {
+        let sums_of = |account: &Account| sums.get(&account.id).copied().unwrap_or_default();
         let mut groups: Vec<&AccountGroup> = self.account_groups.iter().collect();
         groups.sort_by_key(|group| group.position);
         let mut overall = Totals::default();
@@ -761,8 +765,9 @@ impl AccountBook {
                 accounts.sort_by_key(|account| account.position);
                 let mut total = Totals::default();
                 for account in accounts.iter().filter(|a| a.counts_in_totals()) {
-                    total.real_balance = total.real_balance + account.real_balance();
-                    total.bank_balance = total.bank_balance + account.bank_balance();
+                    let sums = sums_of(account);
+                    total.real_balance = total.real_balance + account.real_balance(&sums);
+                    total.bank_balance = total.bank_balance + account.bank_balance(&sums);
                 }
                 overall.real_balance = overall.real_balance + total.real_balance;
                 overall.bank_balance = overall.bank_balance + total.bank_balance;
@@ -771,7 +776,10 @@ impl AccountBook {
                     name: group.name.clone(),
                     position: group.position,
                     account_group_total: total,
-                    accounts: accounts.into_iter().map(overview_of).collect(),
+                    accounts: accounts
+                        .into_iter()
+                        .map(|account| overview_of(account, &sums_of(account)))
+                        .collect(),
                 }
             })
             .collect();
@@ -779,6 +787,14 @@ impl AccountBook {
             account_groups,
             overall_total: overall,
         }
+    }
+
+    /// An account's opening balance, from which its running balances start (TRX-050); an
+    /// unknown account is refused (ACC-310).
+    pub fn opening_balance(&self, id: &AccountId) -> Result<Amount, AccountsError> {
+        self.account(id)
+            .map(|account| account.opening_balance)
+            .ok_or_else(|| AccountsError::not_found(EntityKind::Account))
     }
 
     /// ACC-060, ACC-370.
@@ -820,7 +836,7 @@ impl AccountBook {
     }
 }
 
-fn overview_of(account: &Account) -> AccountOverview {
+fn overview_of(account: &Account, sums: &TransactionSums) -> AccountOverview {
     AccountOverview {
         account_id: account.id.clone(),
         name: account.name.clone(),
@@ -836,8 +852,8 @@ fn overview_of(account: &Account) -> AccountOverview {
         overdraft_limit: account.overdraft_limit,
         left_out_of_totals: account.left_out_of_totals,
         account_state: account.account_state,
-        real_balance: account.real_balance(),
-        bank_balance: account.bank_balance(),
+        real_balance: account.real_balance(sums),
+        bank_balance: account.bank_balance(sums),
     }
 }
 

@@ -5,7 +5,7 @@ pub mod api;
 mod exports;
 pub mod folder;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
@@ -111,7 +111,8 @@ pub async fn import_former_software<R: AccountsRepository>(
         done += 1;
         progress(ImportProgress { done, count });
     };
-    let overview = accounts.accounts().await.map_err(|error| {
+    // The import reads names and account groups only: no balance, so no transaction sums.
+    let overview = accounts.accounts(&HashMap::new()).await.map_err(|error| {
         tracing::error!(target: logging::IMPORT, error = ?error, "the accounts cannot be read");
         ImportError::StorageFailure
     })?;

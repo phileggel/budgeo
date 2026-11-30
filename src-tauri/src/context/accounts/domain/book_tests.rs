@@ -1,5 +1,7 @@
 //! The rules of `core/accounts.md` (ACC) on the account book, one test per behaviour.
 
+use std::collections::HashMap;
+
 use chrono::NaiveDate;
 
 use super::*;
@@ -559,9 +561,41 @@ fn test_acc330_acc340_balances_equal_the_opening_balance_without_transactions() 
     let mut values = new_account(&book, "Courant");
     values.opening_balance = Some(Amount(150_000));
     book.create_account(values, today()).unwrap();
-    let account = &book.overview().account_groups[0].accounts[0];
+    let account = &book.overview(&HashMap::new()).account_groups[0].accounts[0];
     assert_eq!(account.real_balance, Amount(150_000));
     assert_eq!(account.bank_balance, Amount(150_000));
+}
+
+#[test]
+fn test_acc330_acc340_balances_add_all_transactions_and_the_reconciled_ones() {
+    let mut book = started();
+    let mut values = new_account(&book, "Courant");
+    values.opening_balance = Some(Amount(150_000));
+    let (id, _) = book.create_account(values, today()).unwrap();
+    let sums = TransactionSums {
+        all_transactions: Amount(-42_000),
+        reconciled_transactions: Amount(-30_000),
+    };
+    let overview = book.overview(&HashMap::from([(id.clone(), sums)]));
+    let account = &overview.account_groups[0].accounts[0];
+    assert_eq!(account.real_balance, Amount(108_000));
+    assert_eq!(account.bank_balance, Amount(120_000));
+    let alone = Totals::of_account(Amount(150_000), &sums);
+    assert_eq!(
+        (alone.real_balance, alone.bank_balance),
+        (Amount(108_000), Amount(120_000))
+    );
+}
+
+#[test]
+fn test_acc310_opening_balance_of_an_unknown_account_is_refused() {
+    let mut book = started();
+    let mut values = new_account(&book, "Courant");
+    values.opening_balance = Some(Amount(-2_500));
+    let (id, _) = book.create_account(values, today()).unwrap();
+    assert_eq!(book.opening_balance(&id), Ok(Amount(-2_500)));
+    let unknown = book.opening_balance(&AccountId::new());
+    assert_eq!(unknown, Err(AccountsError::not_found(EntityKind::Account)));
 }
 
 #[test]
@@ -573,29 +607,41 @@ fn test_acc350_acc360_totals_leave_out_closed_and_left_out_accounts() {
         values.left_out_of_totals = Some(left_out);
         book.create_account(values, today()).unwrap();
     }
-    let c = book
-        .accounts
-        .iter()
-        .find(|a| a.name == "C")
-        .unwrap()
-        .id
-        .clone();
+    let id_of = |book: &AccountBook, name: &str| {
+        book.accounts
+            .iter()
+            .find(|a| a.name == name)
+            .unwrap()
+            .id
+            .clone()
+    };
+    let (a, b, c) = (id_of(&book, "A"), id_of(&book, "B"), id_of(&book, "C"));
     book.close_account(&c).unwrap();
     let mut values = new_account(&book, "D");
     values.account_group_id = group(&book, 2);
     values.opening_balance = Some(Amount(8_000));
-    book.create_account(values, today()).unwrap();
-    let overview = book.overview();
+    let (d, _) = book.create_account(values, today()).unwrap();
+    let sums = |all, reconciled| TransactionSums {
+        all_transactions: Amount(all),
+        reconciled_transactions: Amount(reconciled),
+    };
+    let overview = book.overview(&HashMap::from([
+        (a.clone(), sums(500, 200)),
+        (b.clone(), sums(70_000, 70_000)),
+        (c.clone(), sums(-90_000, 0)),
+        (d.clone(), sums(-3_000, -1_000)),
+    ]));
     assert_eq!(
         overview.account_groups[0].account_group_total.real_balance,
-        Amount(1_000)
+        Amount(1_500)
     );
     assert_eq!(
         overview.account_groups[0].account_group_total.bank_balance,
-        Amount(1_000)
+        Amount(1_200)
     );
     assert_eq!(overview.account_groups[0].accounts.len(), 3);
-    assert_eq!(overview.overall_total.real_balance, Amount(9_000));
+    assert_eq!(overview.overall_total.real_balance, Amount(6_500));
+    assert_eq!(overview.overall_total.bank_balance, Amount(8_200));
 }
 
 #[test]

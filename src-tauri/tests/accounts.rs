@@ -23,7 +23,7 @@ async fn test_acc030_first_start_runs_once() {
     assert_eq!(facts.len(), 5);
     let again = accounts.prepare_first_start(Language::En).await.unwrap();
     assert!(again.is_empty());
-    let overview = accounts.accounts().await.unwrap();
+    let overview = accounts.accounts(&Default::default()).await.unwrap();
     assert_eq!(overview.account_groups.len(), 4);
     assert_eq!(overview.account_groups[0].name, "Courant");
 }
@@ -57,7 +57,7 @@ async fn test_acc150_account_created_is_stored_with_its_balances() {
     };
     let (_, facts) = accounts.create_account(account, today()).await.unwrap();
     assert_eq!(facts, [Fact::AccountCreated]);
-    let overview = accounts.accounts().await.unwrap();
+    let overview = accounts.accounts(&Default::default()).await.unwrap();
     assert_eq!(
         overview.account_groups[0].accounts[0].real_balance,
         Amount(248_650)
@@ -77,7 +77,7 @@ async fn test_acc380_refused_change_leaves_the_stored_account_as_it_was() {
         ..NewAccount::default()
     };
     let (id, _) = accounts.create_account(account, today()).await.unwrap();
-    let before = accounts.accounts().await.unwrap();
+    let before = accounts.accounts(&Default::default()).await.unwrap();
     let stored = &before.account_groups[0].accounts[0];
     let values = budgeo_lib::context::accounts::domain::AccountValues {
         name: "Quotidien".to_owned(),
@@ -99,7 +99,7 @@ async fn test_acc380_refused_change_leaves_the_stored_account_as_it_was() {
             refusals: vec![Refusal::HolderUnknown]
         })
     );
-    let after = accounts.accounts().await.unwrap();
+    let after = accounts.accounts(&Default::default()).await.unwrap();
     assert_eq!(after, before);
 }
 
@@ -120,7 +120,13 @@ async fn test_adr002_saved_change_publishes_its_facts_on_the_bus() {
     let accounts = service_on(&bus).await;
     accounts.create_account_group("Épargne").await.unwrap();
     let published = receiver.try_recv().expect("a change is published");
-    assert_eq!(published, Change::Accounts(vec![Fact::AccountGroupCreated]));
+    assert_eq!(
+        published,
+        Change::Accounts {
+            account_id: None,
+            facts: vec![Fact::AccountGroupCreated]
+        }
+    );
 }
 
 #[tokio::test]

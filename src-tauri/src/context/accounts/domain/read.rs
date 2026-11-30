@@ -9,11 +9,31 @@ use super::values::{
     AccountGroupId, AccountId, AccountState, AccountType, Amount, BankId, HolderId,
 };
 
+/// The sums of an account's transactions, which the transactions domain gives (through the use
+/// case `account_balances`): of all of them (ACC-330), and of its reconciled ones (ACC-340),
+/// whatever their transaction dates. An account with none has zero for both.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TransactionSums {
+    pub all_transactions: Amount,
+    pub reconciled_transactions: Amount,
+}
+
 /// The real balance and the bank balance of a set of accounts.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Type)]
 pub struct Totals {
     pub real_balance: Amount,
     pub bank_balance: Amount,
+}
+
+impl Totals {
+    /// An account's balances: its opening balance plus all its transactions (ACC-330), and
+    /// plus its reconciled ones (ACC-340), whatever their dates.
+    pub fn of_account(opening_balance: Amount, sums: &TransactionSums) -> Totals {
+        Totals {
+            real_balance: opening_balance + sums.all_transactions,
+            bank_balance: opening_balance + sums.reconciled_transactions,
+        }
+    }
 }
 
 /// An account as the overview shows it, with its balances (ACC-330, ACC-340).

@@ -1,6 +1,6 @@
 # Payees contract
 
-> Last updated by: `core/payees.md` (PAY-010 to PAY-110), `core/categories.md` (CAT-090)
+> Last updated by: `core/payees.md` (PAY-060, PAY-070, PAY-090), `core/transactions.md` (TRX-070), #86
 
 ## Commands
 
@@ -20,16 +20,24 @@
   it, recording `payee_default_category_changed`.
 - `get_payees`, `create_payee` and `change_payee` are the use case `payee_categories`'s (they
   read the categories: to read a default category that no category has as none, and to
-  refuse a default category that does not exist, PAY-020, PAY-100); the other commands are
-  the payees context's.
+  refuse a default category that does not exist, PAY-020, PAY-100); `get_payees` also counts
+  each payee's transactions (PAY-090, `transactions-contract.md`). `merge_payee` and
+  `delete_payee` are the use case `payee_transactions`'s (they read or move the
+  transactions).
 - `change_payee` takes every value of the payee and applies together (PAY-050) each one that
   differs, each recording its own fact; one refused value applies none. A change that leaves
   the payee as it was is admitted and records no fact (PAY-080).
-- `merge_payee` merges `payee_id` into `kept_payee_id`: the payee kept keeps its name,
-  default category and note, the payee merged is deleted (PAY-060).
-- No transaction exists yet (#86): the transaction count is 0 for every payee, so
-  `delete_payee` refuses no deletion with `has_transactions` and a merge moves no transaction
-  (TRX-070), until transactions are kept.
+- `merge_payee` merges `payee_id` into `kept_payee_id`: every transaction of the payee merged
+  has the payee kept, and nothing else of it changes (TRX-070); the payee kept keeps its name,
+  default category and note, the payee merged is deleted (PAY-060). Only `payees_merged` is
+  recorded. A refused merge moves no transaction. The transactions and the payees are two
+  writes, the transactions first (all or nothing with #94): when the payees cannot be written
+  after them, the command fails with `storage_failure`, the payee merged stays with no
+  transaction, and the same merge made again finishes it. The window is then still told to
+  read every account's transactions again: a transactions change with no `account_id` and no
+  fact (`transactions-contract.md`), as `payees_merged` is not published.
+- `delete_payee` counts the payee's transactions, in every account, open or closed (PAY-090),
+  and fails with `has_transactions` when there is one or more (PAY-070).
 - `delete_category` (`categories-contract.md`) also records `payee_default_category_changed`
   for each payee whose default category it was (CAT-090).
 - _A command fails with `not_found` before anything else is checked: `merge_payee` checks
@@ -58,7 +66,9 @@
   - `storage_failure`: the database could not be read or written, or holds a value the core
     cannot read.
 - **`Change`**, its variant for this domain: `{ domain: "payees", facts: Vec<PayeeFact> }`
-  (the README, § Across domains).
+  (the README, § Across domains). Its facts touch no account: the window reads the payees
+  again, and, for `payees_merged` only, every account's transactions, which hold a payee by
+  its identity.
 - **`PayeeFact`** (`Fact` in the core): one of the event names below.
 
 ## Events
@@ -78,3 +88,9 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
 
 - 2026-11-30 — created, from `core/payees.md` (PAY-010 to PAY-110) and `core/categories.md`
   (CAT-090) (#19).
+- 2026-11-30 — `merge_payee` and `delete_payee` become the use case `payee_transactions`'s,
+  same names and arguments: a merge moves the payee merged's transactions to the payee kept,
+  a payee that transactions have is not deleted, and `get_payees` counts each payee's
+  transactions; a merge whose payees cannot be written after its transactions moved still
+  has the window read them again, from `core/payees.md` (PAY-060, PAY-070, PAY-090) and
+  `core/transactions.md` (TRX-070) (#86).

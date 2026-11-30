@@ -1,7 +1,7 @@
 //! What the payees commands do: load the payees, apply a rule, save what changed, publish its
 //! facts (ADR-002).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use tokio::sync::Mutex;
 
@@ -9,12 +9,6 @@ use super::domain::{DefaultCategoryId, Outcome, PayeeBook, PayeeId, PayeeSummary
 use super::error::PayeesError;
 use super::repository::PayeesRepository;
 use crate::changes::{Change, ChangeBus};
-
-/// PAY-090: the transaction count of a payee. No transaction exists yet: it is 0 for every
-/// payee until transactions are kept (#86), so PAY-070 refuses no deletion until then.
-fn transaction_count(_payee: &PayeeId) -> u32 {
-    0
-}
 
 /// The payees domain's service: one change at a time, its facts published once saved.
 pub struct PayeesService<R> {
@@ -41,14 +35,21 @@ impl<R: PayeesRepository> PayeesService<R> {
         let (value, facts) = rule(&mut after)?;
         if !facts.is_empty() {
             self.repository.save(&before, &after).await?;
-            self.bus.publish(Change::Payees(facts.clone()));
+            self.bus.publish(Change::Payees {
+                facts: facts.clone(),
+            });
         }
         Ok((value, facts))
     }
 
-    /// PAY-110.
-    pub async fn payees(&self) -> Result<Vec<PayeeSummary>, PayeesError> {
-        Ok(self.repository.load().await?.summaries(transaction_count))
+    /// PAY-110, given each payee's transaction count (PAY-090, the use case
+    /// `payee_transactions`); a payee `transaction_counts` lacks has none.
+    pub async fn payees(
+        &self,
+        transaction_counts: &HashMap<PayeeId, u32>,
+    ) -> Result<Vec<PayeeSummary>, PayeesError> {
+        let count = |id: &PayeeId| transaction_counts.get(id).copied().unwrap_or(0);
+        Ok(self.repository.load().await?.summaries(count))
     }
 
     /// PAY-040, the categories that exist given by the use case `payee_categories` (PAY-020).
@@ -73,15 +74,23 @@ impl<R: PayeesRepository> PayeesService<R> {
             .await
     }
 
-    /// PAY-060.
+    /// PAY-060's refusals, without merging: the use case `payee_transactions` moves the
+    /// transactions (TRX-070) only for a merge the payees' rules admit.
+    pub async fn check_merge(&self, id: &PayeeId, kept: &PayeeId) -> Result<(), PayeesError> {
+        let mut book = self.repository.load().await?;
+        book.merge(id, kept).map(|_| ())
+    }
+
+    /// PAY-060, the payees alone: the command `merge_payee` is the use case
+    /// `payee_transactions`'s, which moves the transactions first (TRX-070).
     pub async fn merge_payee(&self, id: &PayeeId, kept: &PayeeId) -> Outcome<()> {
         self.change(|book| book.merge(id, kept)).await
     }
 
-    /// PAY-070.
-    pub async fn delete_payee(&self, id: &PayeeId) -> Outcome<()> {
-        self.change(|book| book.delete(id, transaction_count(id)))
-            .await
+    /// PAY-070, given the payee's transaction count (PAY-090, the use case
+    /// `payee_transactions`).
+    pub async fn delete_payee(&self, id: &PayeeId, transaction_count: u32) -> Outcome<()> {
+        self.change(|book| book.delete(id, transaction_count)).await
     }
 
     /// CAT-090, once the category is deleted (the use case `payee_categories`).

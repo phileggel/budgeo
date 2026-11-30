@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO payment_method (payment_method_id, name, sequence)\n                   VALUES (?, ?, (SELECT COALESCE(MAX(sequence), 0) + 1 FROM payment_method))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "954224b19d51e6afb9a2b6fb384f6050b9457e0253c66f80490eebf9c0475f19"
+}

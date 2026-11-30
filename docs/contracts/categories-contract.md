@@ -1,17 +1,17 @@
 # Categories contract
 
-> Last updated by: `core/categories.md` (CAT-090)
+> Last updated by: `core/categories.md` (CAT-040, CAT-070, CAT-080, CAT-090), ADR-002, #86
 
 ## Commands
 
-| Command            | Args                                       | Return              | Errors                                                                                                                |
-| ------------------ | ------------------------------------------ | ------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `get_categories`   | —                                          | `Vec<CategoryNode>` | `StorageFailure`                                                                                                      |
-| `create_category`  | `name: String`, `place: Place`             | `CategoryId`        | `Refused` (CAT-010), `TooDeep` (CAT-030, CAT-040), `NotFound` (CAT-120), `StorageFailure`                             |
-| `rename_category`  | `category_id: CategoryId`, `name: String`  | `()`                | `Refused` (CAT-010), `NotFound` (CAT-120), `StorageFailure`                                                           |
-| `reorder_category` | `category_id: CategoryId`, `position: u32` | `()`                | `PositionOutOfRange` (CAT-070), `NotFound` (CAT-120), `StorageFailure`                                                |
-| `move_category`    | `category_id: CategoryId`, `place: Place`  | `()`                | `OtherKind` (CAT-020, CAT-080), `InsideItself` (CAT-080), `TooDeep` (CAT-080), `NotFound` (CAT-120), `StorageFailure` |
-| `delete_category`  | `category_id: CategoryId`                  | `()`                | `HoldsCategories` (CAT-090), `HasTransactions` (CAT-090), `NotFound` (CAT-120), `StorageFailure`                      |
+| Command            | Args                                       | Return              | Errors                                                                                                                                                                                   |
+| ------------------ | ------------------------------------------ | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_categories`   | —                                          | `Vec<CategoryNode>` | `StorageFailure`                                                                                                                                                                         |
+| `create_category`  | `name: String`, `place: Place`             | `CategoryId`        | `Refused` (CAT-010), `TooDeep` (CAT-030, CAT-040), `NotFound` (CAT-120), the boundary's argument error (a `Place` it cannot read, CAT-040), `StorageFailure`                             |
+| `rename_category`  | `category_id: CategoryId`, `name: String`  | `()`                | `Refused` (CAT-010), `NotFound` (CAT-120), `StorageFailure`                                                                                                                              |
+| `reorder_category` | `category_id: CategoryId`, `position: u32` | `()`                | `PositionOutOfRange` (CAT-070), `NotFound` (CAT-120), the boundary's argument error (a `position` that is not a `u32`, CAT-070), `StorageFailure`                                        |
+| `move_category`    | `category_id: CategoryId`, `place: Place`  | `()`                | `OtherKind` (CAT-020, CAT-080), `InsideItself` (CAT-080), `TooDeep` (CAT-080), `NotFound` (CAT-120), the boundary's argument error (a `Place` it cannot read, CAT-080), `StorageFailure` |
+| `delete_category`  | `category_id: CategoryId`                  | `()`                | `HoldsCategories` (CAT-090), `HasTransactions` (CAT-090), `NotFound` (CAT-120), `StorageFailure`                                                                                         |
 
 - `rename_category` to the name it has, `reorder_category` to its own position, and
   `move_category` where it already is are admitted, change nothing and record no fact
@@ -20,9 +20,16 @@
   deleted, every payee whose default category it was has none, each recording
   `payee_default_category_changed` (`payees-contract.md`) in a payees change after the
   categories change. A refused deletion changes no payee.
-- Budgeo keeps no transactions yet (#86). Until it does, every category has 0 transactions
-  filed under it, so `delete_category` never fails with `has_transactions`.
-- The category and its payees are two writes, one per domain. When the payees cannot be
+- `delete_category` counts the transactions filed under the category
+  (`transactions-contract.md`) and fails with `has_transactions` (CAT-090); the category and
+  its payees then stay as they were.
+- _`create_category`, `reorder_category` and `move_category`: a `Place` the boundary cannot
+  read (an unknown `at`, a missing or unknown field), or a `position` that is not a `u32` (a
+  negative number, a fraction, one past 2^32 − 1), is rejected before the command runs, as the
+  boundary's argument error: the call rejects with the host's message (a string), not a
+  `CategoriesError`, and the command records nothing._
+- The category and its payees are two writes, one per domain, one after the other (all or
+  nothing with #94). When the payees cannot be
   written after the category is deleted, the category stays deleted and the command fails
   with `storage_failure`; the payees that still hold the category read it as none
   (`get_payees`, `payees-contract.md`).
@@ -40,7 +47,8 @@
 - **`CategoryId`**: a category's identity, a `String` (a UUID the core makes).
 - **`CategoryKind`** (`Kind` in the core): `income`, `expense` (CAT-020).
 - **`Place`**: where a category goes, tagged by `at`: `{ at: "top", kind: CategoryKind }`, or
-  `{ at: "under", category_id: CategoryId }` (CAT-040, CAT-080).
+  `{ at: "under", category_id: CategoryId }` (CAT-040, CAT-080). An unknown field is rejected
+  before the command runs, as the boundary's argument error.
 - **`CategoryNode`**: a category as the window reads it: `category_id: CategoryId`,
   `name: String`, `kind: CategoryKind`,
   `category_group_id: Option<CategoryId>` (none at the top), `position: u32` (CAT-060),
@@ -58,7 +66,8 @@
   - `storage_failure`: the database could not be read or written, or holds a value the core
     cannot read.
 - **`Change`**, its variant for this domain: `{ domain: "categories", facts: Vec<CategoryFact> }`
-  (the README, § Across domains).
+  (the README, § Across domains). Its facts touch no account: the window reads the categories
+  again, and no account's transactions, which hold a category by its identity.
 - **`CategoryFact`** (`Fact` in the core): one of the event names below.
 
 ## Events
@@ -79,3 +88,9 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
 - 2026-11-30 — `delete_category` becomes the use case `payee_categories`'s, same name and
   arguments, clears the deleted category from the payees' default category, and names
   `has_transactions`, from `core/categories.md` (CAT-090) (#19).
+- 2026-11-30 — `delete_category` refuses a category that transactions are filed under with
+  `has_transactions`, from `core/categories.md` (CAT-090) (#86).
+- 2026-11-30 — the boundary's argument error named for a `Place` or a `position` the boundary
+  refuses, and `Place` rejects an unknown field, from `core/categories.md` (CAT-040, CAT-070,
+  CAT-080) (#86).
+- 2026-11-30 — what the categories' facts make the window read again, from ADR-002 (#86).

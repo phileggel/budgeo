@@ -1,10 +1,13 @@
 //! What spans payees and categories (`core/payees.md`, `core/categories.md`), through the two
 //! contexts' public surfaces: a payee's default category must exist (PAY-020, PAY-100), and a
-//! category deleted leaves the payees whose default category it was with none (CAT-090).
+//! category deleted leaves the payees whose default category it was with none (CAT-090). The
+//! payees it reads take their transaction counts (PAY-090) from its caller; a category that
+//! transactions are filed under is not deleted (CAT-090), through the transactions context's
+//! public surface.
 
 pub mod api;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use tokio::sync::Mutex;
 
@@ -18,6 +21,11 @@ use crate::context::payees::domain::{
 use crate::context::payees::error::PayeesError;
 use crate::context::payees::repository::PayeesRepository;
 use crate::context::payees::service::PayeesService;
+use crate::context::transactions::domain::{
+    CategoryId as TransactionsCategoryId, PayeeId as TransactionsPayeeId,
+};
+use crate::context::transactions::repository::TransactionsRepository;
+use crate::context::transactions::service::TransactionsService;
 use crate::logging;
 
 /// The use case's state: one of its changes at a time, so that a category cannot be deleted
@@ -43,16 +51,22 @@ async fn existing_categories<C: CategoriesRepository>(
 }
 
 impl PayeeCategories {
-    /// PAY-110. A default category that no category has reads as none: a category deleted
+    /// PAY-110, each payee with its transaction count (PAY-090), as the transactions domain
+    /// counts them. A default category that no category has reads as none: a category deleted
     /// whose payees could not be written after it (`delete_category`) leaves none on them, and
     /// changing such a payee clears it.
     pub async fn payees<C: CategoriesRepository, P: PayeesRepository>(
         &self,
         categories: &CategoriesService<C>,
         payees: &PayeesService<P>,
+        transaction_counts: &HashMap<TransactionsPayeeId, u32>,
     ) -> Result<Vec<PayeeSummary>, PayeesError> {
         let existing = existing_categories(categories).await?;
-        let mut summaries = payees.payees().await?;
+        let counts: HashMap<PayeeId, u32> = transaction_counts
+            .iter()
+            .map(|(payee, count)| (PayeeId(payee.0.clone()), *count))
+            .collect();
+        let mut summaries = payees.payees(&counts).await?;
         for summary in &mut summaries {
             if summary
                 .default_category_id
@@ -90,23 +104,32 @@ impl PayeeCategories {
         payees.change_payee(id, values, &existing).await
     }
 
-    /// CAT-090: the category deleted by the categories domain's rules, then the payees whose
-    /// default category it was left with none, each recording *payee default category
-    /// changed*. A refused deletion changes no payee. A category that a transaction is filed
-    /// under is refused by CAT-090 once transactions are kept (#86); none exists yet.
+    /// CAT-090: the category deleted by the categories domain's rules, given the number of
+    /// transactions filed under it, then the payees whose default category it was left with
+    /// none, each recording *payee default category changed*. A refused deletion changes no
+    /// payee.
     ///
     /// The two writes are two transactions, one per domain (the owner's choice, #19): when the
     /// payees cannot be written after the category is deleted, the deletion stays, the command
     /// fails with a storage failure, and the payees that still hold the category read it as
     /// none (`payees`).
-    pub async fn delete_category<C: CategoriesRepository, P: PayeesRepository>(
+    pub async fn delete_category<
+        C: CategoriesRepository,
+        P: PayeesRepository,
+        T: TransactionsRepository,
+    >(
         &self,
         categories: &CategoriesService<C>,
         payees: &PayeesService<P>,
+        transactions: &TransactionsService<T>,
         id: &CategoryId,
     ) -> Result<(), CategoriesError> {
         let _writing = self.writing.lock().await;
-        categories.delete_category(id).await?;
+        let filed = transactions
+            .transaction_count_of_category(&TransactionsCategoryId(id.0.clone()))
+            .await
+            .map_err(|_| CategoriesError::StorageFailure)?;
+        categories.delete_category(id, filed).await?;
         payees
             .clear_default_category(&DefaultCategoryId(id.0.clone()))
             .await

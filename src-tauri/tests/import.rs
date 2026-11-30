@@ -125,7 +125,7 @@ async fn test_imp070_listed_accounts_are_created_open_in_their_group_with_no_hol
         ),
         (2, 0, 0)
     );
-    let overview = accounts.accounts().await.unwrap();
+    let overview = accounts.accounts(&Default::default()).await.unwrap();
     let group = |name: &str| {
         overview
             .account_groups
@@ -164,7 +164,7 @@ async fn test_imp080_unlisted_accounts_are_closed_in_to_sort_by_name() {
     );
     let result = run(&accounts, dir.path()).await.unwrap();
     assert_eq!((result.created_open, result.created_to_sort), (1, 2));
-    let overview = accounts.accounts().await.unwrap();
+    let overview = accounts.accounts(&Default::default()).await.unwrap();
     let to_sort = overview
         .account_groups
         .iter()
@@ -196,7 +196,7 @@ async fn test_imp110_running_again_creates_nothing() {
         &report(&[("Banques", &["Courant"])]),
     );
     run(&accounts, dir.path()).await.unwrap();
-    let before = accounts.accounts().await.unwrap();
+    let before = accounts.accounts(&Default::default()).await.unwrap();
     let again = run(&accounts, dir.path()).await.unwrap();
     assert_eq!(
         (
@@ -207,7 +207,10 @@ async fn test_imp110_running_again_creates_nothing() {
         (0, 0, 2)
     );
     assert_eq!(again.account_groups_created, 0);
-    assert_eq!(accounts.accounts().await.unwrap(), before);
+    assert_eq!(
+        accounts.accounts(&Default::default()).await.unwrap(),
+        before
+    );
 }
 
 #[tokio::test]
@@ -222,7 +225,7 @@ async fn test_imp040_an_export_with_no_transaction_is_named_by_its_file_and_open
     );
     let result = run(&accounts, dir.path()).await.unwrap();
     assert_eq!(result.created_open, 1);
-    let overview = accounts.accounts().await.unwrap();
+    let overview = accounts.accounts(&Default::default()).await.unwrap();
     let account = &overview.account_groups[0].accounts[0];
     assert_eq!(
         (account.name.as_str(), account.opening_date),
@@ -268,7 +271,7 @@ async fn test_imp030_an_unreadable_export_is_refused_and_the_others_imported() {
             ("Autre.xml", ImportRefusalReason::NotAnAccountExport),
         ]
     );
-    let overview = accounts.accounts().await.unwrap();
+    let overview = accounts.accounts(&Default::default()).await.unwrap();
     let names: Vec<_> = overview
         .account_groups
         .iter()
@@ -310,7 +313,7 @@ async fn test_imp090_a_name_too_long_is_refused() {
 #[tokio::test]
 async fn test_imp020_a_folder_it_cannot_use_is_refused_and_nothing_changes() {
     let accounts = started().await;
-    let before = accounts.accounts().await.unwrap();
+    let before = accounts.accounts(&Default::default()).await.unwrap();
     let missing = folder().path().join("absent");
     assert_eq!(
         run(&accounts, &missing).await,
@@ -352,7 +355,10 @@ async fn test_imp020_a_folder_it_cannot_use_is_refused_and_nothing_changes() {
         run(&accounts, two.path()).await,
         Err(ImportError::SeveralAccountGroupReports)
     );
-    assert_eq!(accounts.accounts().await.unwrap(), before);
+    assert_eq!(
+        accounts.accounts(&Default::default()).await.unwrap(),
+        before
+    );
 }
 
 #[tokio::test]
@@ -375,7 +381,7 @@ async fn test_imp120_the_import_records_only_creations_and_closings() {
     );
     run(&accounts, dir.path()).await.unwrap();
     let mut facts = Vec::new();
-    while let Ok(Change::Accounts(more)) = changes.try_recv() {
+    while let Ok(Change::Accounts { facts: more, .. }) = changes.try_recv() {
         facts.extend(more);
     }
     let allowed = |f: &Fact| {
@@ -412,7 +418,7 @@ async fn test_imp140_the_import_says_how_far_it_has_gone() {
 #[tokio::test]
 async fn test_imp020_xml_files_none_of_which_is_an_account_export_are_refused() {
     let accounts = started().await;
-    let before = accounts.accounts().await.unwrap();
+    let before = accounts.accounts(&Default::default()).await.unwrap();
     let dir = folder();
     write(
         dir.path(),
@@ -428,7 +434,10 @@ async fn test_imp020_xml_files_none_of_which_is_an_account_export_are_refused() 
         run(&accounts, dir.path()).await,
         Err(ImportError::NoAccountExport)
     );
-    assert_eq!(accounts.accounts().await.unwrap(), before);
+    assert_eq!(
+        accounts.accounts(&Default::default()).await.unwrap(),
+        before
+    );
 }
 
 #[tokio::test]
@@ -444,7 +453,7 @@ async fn test_imp080_to_sort_follows_the_alphabet_an_accented_letter_beside_its_
     }
     write(dir.path(), "classeurs.txt", &report(&[("Courant", &[])]));
     run(&accounts, dir.path()).await.unwrap();
-    let overview = accounts.accounts().await.unwrap();
+    let overview = accounts.accounts(&Default::default()).await.unwrap();
     let to_sort = overview
         .account_groups
         .iter()
@@ -501,7 +510,7 @@ async fn test_imp040_a_listed_account_with_no_export_is_created_with_no_transact
     );
     let result = run(&accounts, dir.path()).await.unwrap();
     assert_eq!(result.created_open, 2);
-    let overview = accounts.accounts().await.unwrap();
+    let overview = accounts.accounts(&Default::default()).await.unwrap();
     let created: Vec<_> = overview.account_groups[0]
         .accounts
         .iter()
@@ -561,7 +570,7 @@ impl AccountsRepository for Failing {
         first_start: bool,
     ) -> Result<(), AccountsError> {
         let holds = after
-            .overview()
+            .overview(&Default::default())
             .account_groups
             .iter()
             .any(|g| g.accounts.iter().any(|a| a.name == self.name));

@@ -10,15 +10,21 @@ use crate::context::categories::error::CategoriesError;
 use crate::context::payees::api::{Payees, without_facts};
 use crate::context::payees::domain::{PayeeId, PayeeSummary, PayeeValues};
 use crate::context::payees::error::PayeesError;
+use crate::context::transactions::api::Transactions;
 
-/// PAY-110; a default category that no category has reads as none.
+/// PAY-110, PAY-090; a default category that no category has reads as none.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn get_payees(
     use_case: State<'_, PayeeCategories>,
     categories: State<'_, Categories>,
     payees: State<'_, Payees>,
+    transactions: State<'_, Transactions>,
 ) -> Result<Vec<PayeeSummary>, PayeesError> {
-    use_case.payees(&categories, &payees).await
+    let counts = transactions
+        .transaction_counts()
+        .await
+        .map_err(|_| PayeesError::StorageFailure)?;
+    use_case.payees(&categories, &payees, &counts).await
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -53,9 +59,10 @@ pub async fn delete_category(
     use_case: State<'_, PayeeCategories>,
     categories: State<'_, Categories>,
     payees: State<'_, Payees>,
+    transactions: State<'_, Transactions>,
     category_id: CategoryId,
 ) -> Result<(), CategoriesError> {
     use_case
-        .delete_category(&categories, &payees, &category_id)
+        .delete_category(&categories, &payees, &transactions, &category_id)
         .await
 }
