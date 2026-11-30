@@ -101,7 +101,6 @@ export function refusalField(refusal: Refusal): AccountField {
       return "note";
     case "negative_overdraft_limit":
       return "overdraft_limit";
-    case "no_holder":
     case "holder_repeated":
     case "holder_unknown":
       return "holder_ids";
@@ -148,9 +147,6 @@ export function refusalMessage(refusal: Refusal, kind: "account" | ListKind): st
       return "accounts.noteTooLong";
     case "negative_overdraft_limit":
       return "accounts.negativeOverdraftLimit";
-    case "no_holder":
-    case "holder_repeated":
-      return "accounts.noHolderChosen";
     default:
       return "conventions.changeFailed";
   }

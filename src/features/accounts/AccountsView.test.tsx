@@ -331,11 +331,20 @@ describe("view accounts (ACV, UXC)", () => {
     await waitFor(() => expect(gateway.getAccounts.mock.calls.length).toBeGreaterThan(reads));
   });
 
-  it("ACV-030, ACV-250: Ctrl+N with groups but no holder says to create one first", async () => {
+  it("#83, ACV-030, ACC-200: Ctrl+N with no holder opens the dialog; the account is created without one", async () => {
     gateway.getAccountLists.mockResolvedValue({ ...lists, holders: [] });
     await shown();
     press("n", { ctrlKey: true });
-    expect(await screen.findByText("Créez d'abord un titulaire.")).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte" });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Nom" }), {
+      target: { value: "Livret jeune" },
+    });
+    press("Enter", { ctrlKey: true });
+    await waitFor(() =>
+      expect(gateway.createAccount).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "Livret jeune", holder_ids: [] }),
+      ),
+    );
   });
 
   it("UXC-070: Escape answers no to closing; the account stays open", async () => {

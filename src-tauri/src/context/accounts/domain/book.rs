@@ -558,9 +558,8 @@ impl AccountBook {
         {
             refusals.push(Refusal::BankUnknown);
         }
-        if values.holder_ids.is_empty() {
-            refusals.push(Refusal::NoHolder);
-        } else if values
+        // ACC-200: an account may have no holder.
+        if values
             .holder_ids
             .iter()
             .enumerate()

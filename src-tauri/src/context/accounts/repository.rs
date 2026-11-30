@@ -411,6 +411,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_acc200_account_with_no_holder_loads_back_with_none() {
+        let repository = repository().await;
+        let empty = AccountBook::default();
+        let mut book = empty.clone();
+        book.first_start(Language::Fr);
+        let account = NewAccount {
+            name: "Livret".to_owned(),
+            account_group_id: book.account_groups[0].id.clone(),
+            holder_ids: vec![],
+            ..NewAccount::default()
+        };
+        let (id, _) = book.create_account(account, today()).unwrap();
+        repository.save(&empty, &book, true).await.unwrap();
+        let loaded = repository.load().await.unwrap();
+        let holders = loaded.account(&id).map(|a| a.holder_ids.clone());
+        assert_eq!(holders, Some(vec![]));
+    }
+
+    #[tokio::test]
     async fn test_repository_deleted_items_are_gone_after_save() {
         let repository = repository().await;
         let empty = AccountBook::default();

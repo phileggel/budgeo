@@ -232,7 +232,7 @@ export type NewerVersionError =
 export type Place = { at: "top"; kind: CategoryKind } | { at: "under"; category_id: CategoryId };
 
 /**  One refused value (ACC-020, ACC-170 to ACC-200, ACC-310). */
-export type Refusal = "name_empty" | "name_too_long" | "name_taken" | "account_number_too_long" | "account_number_taken" | "note_too_long" | "negative_overdraft_limit" | "no_holder" | "holder_repeated" | "account_group_unknown" | "bank_unknown" | "holder_unknown";
+export type Refusal = "name_empty" | "name_too_long" | "name_taken" | "account_number_too_long" | "account_number_taken" | "note_too_long" | "negative_overdraft_limit" | "holder_repeated" | "account_group_unknown" | "bank_unknown" | "holder_unknown";
 
 /**  The real balance and the bank balance of a set of accounts. */
 export type Totals = {
