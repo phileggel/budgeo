@@ -52,6 +52,35 @@ export type AccountOverview = {
 /**  Whether the owner still uses an account. */
 export type AccountState = "open" | "closed";
 
+/**
+ *  A transaction as the window reads it in its account's list, with its running balance
+ *  (TRX-050).
+ */
+export type AccountTransaction = {
+	transaction_id: TransactionId,
+	transaction_date: string,
+	value_date: string | null,
+	payee_id: PayeeId | null,
+	category_id: CategoryId | null,
+	payment_method_id: PaymentMethodId | null,
+	amount: Amount,
+	transaction_status: TransactionStatus,
+	cheque_number: string | null,
+	note: string | null,
+	running_balance: Amount,
+};
+
+/**
+ *  An account's transactions in transaction order (TRX-040, TRX-080), and the account's
+ *  balances (ACC-330, ACC-340), read together so that they agree.
+ */
+export type AccountTransactions = {
+	account_id: AccountId,
+	real_balance: Amount,
+	bank_balance: Amount,
+	transactions: AccountTransaction[],
+};
+
 /**  What kind of account it is (ACC-160). */
 export type AccountType = "current" | "savings" | "deferred_debit_card" | "loan" | "investment" | "cash";
 
@@ -159,8 +188,23 @@ export type CategoryNode = {
 /**  One refused name (CAT-010). */
 export type CategoryRefusal = "name_empty" | "name_too_long" | "name_taken";
 
-/**  The facts of one committed write, by the domain that made it. */
-export type Change = { domain: "accounts"; facts: Fact[] } | { domain: "categories"; facts: CategoryFact[] } | { domain: "payees"; facts: PayeeFact[] };
+/**
+ *  The facts of one committed write, by the domain that made it, with the identity of the
+ *  account they touch when they touch one, so that the window reads again only that account's
+ *  readings (ADR-002).
+ */
+export type Change = 
+/**
+ *  `account_id`: the account the write created or changed; none when it touched no
+ *  account (an account group, a bank, a holder, the first start).
+ */
+{ domain: "accounts"; account_id: AccountId | null; facts: Fact[] } | { domain: "categories"; facts: CategoryFact[] } | { domain: "payees"; facts: PayeeFact[] } | 
+/**
+ *  `account_id`: the account whose transactions the write changed; none when it touched
+ *  no account's transactions (a payment method). The window reads it as an `AccountId`:
+ *  the transactions domain holds the accounts domain's identity as its own.
+ */
+{ domain: "transactions"; account_id: AccountId | null; facts: TransactionFact[] };
 
 /**
  *  What the window is told: the changes of a short span, and whether some were lost, so that
@@ -327,7 +371,19 @@ export type PayeesError =
 /**  The database could not be read or written, or holds a value the core cannot read. */
 { code: "storage_failure" };
 
-/**  Where a category goes: at the top of a kind, or under another category (CAT-040, CAT-080). */
+/**  A payment method as stored and as the window reads it, in the order Budgeo created them. */
+export type PaymentMethod = {
+	payment_method_id: PaymentMethodId,
+	name: string,
+};
+
+/**  A payment method's identity. */
+export type PaymentMethodId = string;
+
+/**
+ *  Where a category goes: at the top of a kind, or under another category (CAT-040, CAT-080).
+ *  An unknown field is rejected before the command runs, as the boundary's argument error.
+ */
 export type Place = { at: "top"; kind: CategoryKind } | { at: "under"; category_id: CategoryId };
 
 /**  One refused value (ACC-020, ACC-170 to ACC-200, ACC-310). */
@@ -338,3 +394,24 @@ export type Totals = {
 	real_balance: Amount,
 	bank_balance: Amount,
 };
+
+/**  A fact a rule records. It is not stored: it names the change (the contract's Events). */
+export type TransactionFact = "payment_method_created";
+
+/**  A transaction's identity. */
+export type TransactionId = string;
+
+/**  One refused value: a payment method's name (TRX-090). */
+export type TransactionRefusal = "name_empty" | "name_too_long" | "name_taken";
+
+/**  Where a transaction stands against the bank (TRX-110). */
+export type TransactionStatus = "entered" | "cleared" | "reconciled";
+
+/**  Why a command of the transactions domain failed. */
+export type TransactionsError = 
+/**  A refused value (TRX-090). */
+{ code: "refused"; refusals: TransactionRefusal[] } | 
+/**  The account asked for does not exist (TRX-080, ACC-310). */
+{ code: "account_not_found" } | 
+/**  The database could not be read or written, or holds a value the core cannot read. */
+{ code: "storage_failure" };

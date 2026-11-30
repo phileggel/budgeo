@@ -1,0 +1,117 @@
+//! An account's transactions (`core/transactions.md`, TRX-080), through the accounts and
+//! transactions contexts' public surfaces: the accounts domain checks that the account exists
+//! (ACC-310) and gives its opening balance and its balances (ACC-330, ACC-340); the
+//! transactions domain gives its transactions in transaction order with their running balances
+//! (TRX-040, TRX-050). What the window reads carries the identities and the amounts of the
+//! domains that own them.
+
+pub mod api;
+
+use chrono::NaiveDate;
+use serde::Serialize;
+use specta::Type;
+
+use crate::context::accounts::domain::{AccountId, Amount, Totals, TransactionSums};
+use crate::context::accounts::error::AccountsError;
+use crate::context::accounts::repository::AccountsRepository;
+use crate::context::accounts::service::AccountsService;
+use crate::context::categories::domain::CategoryId;
+use crate::context::payees::domain::PayeeId;
+use crate::context::transactions::domain::{
+    AccountId as TransactionsAccountId, Amount as TransactionsAmount, PaymentMethodId,
+    TransactionId, TransactionLine, TransactionStatus,
+};
+use crate::context::transactions::error::TransactionsError;
+use crate::context::transactions::repository::TransactionsRepository;
+use crate::context::transactions::service::TransactionsService;
+
+/// A transaction as the window reads it in its account's list, with its running balance
+/// (TRX-050).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct AccountTransaction {
+    pub transaction_id: TransactionId,
+    pub transaction_date: NaiveDate,
+    pub value_date: Option<NaiveDate>,
+    pub payee_id: Option<PayeeId>,
+    pub category_id: Option<CategoryId>,
+    pub payment_method_id: Option<PaymentMethodId>,
+    pub amount: Amount,
+    pub transaction_status: TransactionStatus,
+    pub cheque_number: Option<String>,
+    pub note: Option<String>,
+    pub running_balance: Amount,
+}
+
+/// An account's transactions in transaction order (TRX-040, TRX-080), and the account's
+/// balances (ACC-330, ACC-340), read together so that they agree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct AccountTransactions {
+    pub account_id: AccountId,
+    pub real_balance: Amount,
+    pub bank_balance: Amount,
+    pub transactions: Vec<AccountTransaction>,
+}
+
+fn amount(amount: TransactionsAmount) -> Amount {
+    Amount(amount.0)
+}
+
+fn line(line: TransactionLine) -> AccountTransaction {
+    let t = line.transaction;
+    AccountTransaction {
+        transaction_id: t.id,
+        transaction_date: t.transaction_date,
+        value_date: t.value_date,
+        payee_id: t.payee_id.map(|p| PayeeId(p.0)),
+        category_id: t.category_id.map(|c| CategoryId(c.0)),
+        payment_method_id: t.payment_method_id,
+        amount: amount(t.amount),
+        transaction_status: t.transaction_status,
+        cheque_number: t.cheque_number,
+        note: t.note,
+        running_balance: amount(line.running_balance),
+    }
+}
+
+/// TRX-080: the transactions of an account, open or closed, in transaction order, each with
+/// its running balance; an account that does not exist is refused (ACC-310). The lines and the
+/// sums the balances take come from one read of the transactions, from one opening balance, so
+/// that the last running balance is the real balance.
+pub async fn account_transactions<A: AccountsRepository, T: TransactionsRepository>(
+    accounts: &AccountsService<A>,
+    transactions: &TransactionsService<T>,
+    id: &AccountId,
+) -> Result<AccountTransactions, TransactionsError> {
+    let opening_balance = accounts
+        .opening_balance(id)
+        .await
+        .map_err(|error| match error {
+            AccountsError::NotFound { .. } => TransactionsError::AccountNotFound,
+            AccountsError::StorageFailure => TransactionsError::StorageFailure,
+            // A reading refuses nothing else: none of these can come back.
+            AccountsError::Refused { .. }
+            | AccountsError::InUse { .. }
+            | AccountsError::PositionOutOfRange
+            | AccountsError::AlreadyClosed
+            | AccountsError::AlreadyOpen => TransactionsError::StorageFailure,
+        })?;
+    let (lines, sums) = transactions
+        .account_transactions(
+            &TransactionsAccountId(id.0.clone()),
+            TransactionsAmount(opening_balance.0),
+        )
+        .await?;
+    let balances = Totals::of_account(
+        opening_balance,
+        &TransactionSums {
+            all_transactions: amount(sums.all),
+            reconciled_transactions: amount(sums.reconciled),
+        },
+    );
+    Ok(AccountTransactions {
+        account_id: id.clone(),
+        real_balance: balances.real_balance,
+        bank_balance: balances.bank_balance,
+        transactions: lines.into_iter().map(line).collect(),
+    })
+}

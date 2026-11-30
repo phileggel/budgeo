@@ -11,7 +11,7 @@ pub use book::{
 };
 pub use read::{
     AccountGroupOverview, AccountGroupSummary, AccountLists, AccountOverview, AccountsOverview,
-    BankSummary, HolderSummary, Totals,
+    BankSummary, HolderSummary, Totals, TransactionSums,
 };
 pub use rules::name_key_of;
 pub use values::{

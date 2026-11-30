@@ -17,9 +17,17 @@ use context::accounts::{
 use context::categories::{
     api as categories, repository::SqliteCategoriesRepository, service::CategoriesService,
 };
-use context::payees::{api as payees, repository::SqlitePayeesRepository, service::PayeesService};
+use context::payees::{repository::SqlitePayeesRepository, service::PayeesService};
+use context::transactions::{
+    api as transactions, repository::SqliteTransactionsRepository, service::TransactionsService,
+};
 use newer_version::{NewerVersions, PluginReleases, api as newer};
 use use_cases::payee_categories::{PayeeCategories, api as payee_categories};
+use use_cases::payee_transactions::{PayeeTransactions, api as payee_transactions};
+use use_cases::{
+    account_balances::api as account_balances, account_transactions::api as account_transactions,
+    first_start::api as first_start,
+};
 
 /// The database's file, in the application's data folder.
 const DATABASE_FILE: &str = "budgeo.sqlite";
@@ -109,8 +117,16 @@ pub fn run() -> Result<(), tauri::Error> {
                 SqliteCategoriesRepository::new(pool.clone()),
                 bus.clone(),
             ));
-            app.manage(PayeesService::new(SqlitePayeesRepository::new(pool), bus));
+            app.manage(PayeesService::new(
+                SqlitePayeesRepository::new(pool.clone()),
+                bus.clone(),
+            ));
+            app.manage(TransactionsService::new(
+                SqliteTransactionsRepository::new(pool),
+                bus,
+            ));
             app.manage(PayeeCategories::default());
+            app.manage(PayeeTransactions::default());
             app.manage(use_cases::import::folder::ImportFolder::default());
             app.manage(NewerVersions::new(PluginReleases::new(
                 app.handle().clone(),
@@ -125,8 +141,8 @@ pub fn run() -> Result<(), tauri::Error> {
             use_cases::import::api::get_import_folder,
             use_cases::import::api::choose_import_folder,
             use_cases::import::api::import_former_software,
-            accounts::prepare_first_start,
-            accounts::get_accounts,
+            first_start::prepare_first_start,
+            account_balances::get_accounts,
             accounts::get_account_lists,
             accounts::create_account_group,
             accounts::rename_account_group,
@@ -152,8 +168,10 @@ pub fn run() -> Result<(), tauri::Error> {
             payee_categories::get_payees,
             payee_categories::create_payee,
             payee_categories::change_payee,
-            payees::merge_payee,
-            payees::delete_payee,
+            payee_transactions::merge_payee,
+            payee_transactions::delete_payee,
+            transactions::get_payment_methods,
+            account_transactions::get_account_transactions,
         ])
         .run(tauri::generate_context!())
 }
@@ -203,6 +221,9 @@ mod bindings {
             .register::<crate::context::payees::domain::PayeeId>()
             .register::<crate::context::payees::domain::DefaultCategoryId>()
             .register::<crate::context::payees::error::PayeesError>()
+            .register::<crate::context::transactions::domain::PaymentMethod>()
+            .register::<crate::context::transactions::error::TransactionsError>()
+            .register::<crate::use_cases::account_transactions::AccountTransactions>()
             .register::<newer_version::NewerVersion>()
             .register::<newer_version::DownloadProgress>()
             .register::<newer_version::NewerVersionError>()

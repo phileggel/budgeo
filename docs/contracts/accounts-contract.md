@@ -1,6 +1,6 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-150, ACC-200), `core/import.md` (IMP-010 to IMP-140), `surfaces/frontend/import.md` (IMV-020, IMV-040, IMV-070, IMV-120), #83
+> Last updated by: `core/accounts.md` (ACC-330 to ACC-360), `core/transactions.md` (TRX-010), ADR-002, #86
 
 ## Commands
 
@@ -28,10 +28,13 @@
 | `choose_import_folder`   | —                                                            | `Option<String>`   | _Cannot fail: none when the owner chooses no folder (IMV-020)._                                                                                               |
 | `import_former_software` | `language: Language`, `on_progress: Channel<ImportProgress>` | `ImportResult`     | `NoFolderChosen` (IMV-120), `FolderUnreadable`, `NoAccountExport`, `NoAccountGroupReport`, `SeveralAccountGroupReports` (IMP-020), `StorageFailure` (IMP-100) |
 
-- `prepare_first_start` applies ACC-030. The frontend calls it when Budgeo starts, before
-  `get_accounts` (ACV-010), with the interface's language. _It cannot be refused: ACC-030
-  names no failure; once it has run it does nothing and records no fact, so nothing is
-  published._
+- `prepare_first_start` applies ACC-030, then TRX-010 (`transactions-contract.md`): it is the
+  use case `first_start`'s. The frontend calls it when Budgeo starts, before `get_accounts`
+  (ACV-010), with the interface's language. _It cannot be refused (no `refused`): ACC-030 and
+  TRX-010 name no failure; each, once it has run, does nothing and records no fact, so
+  nothing is published._ The two are two writes, one after the other (all or nothing with
+  #94): when the payment methods cannot be written after the account groups, it fails with
+  `storage_failure`, and the next start creates them.
 - _`create_account` and `change_account`: a fraction of a cent (ACC-010), an amount beyond
   2^53 − 1 cents either way, or an unknown field is rejected before the command runs, as the
   boundary's argument error: the call rejects with the host's message (a string), not an
@@ -43,7 +46,8 @@
 - A rename to the current name, or a reorder to the current position, is accepted and
   records nothing (ACC-320).
 - `get_accounts` reads ACC-060 and ACC-330 to ACC-360; `get_account_lists` reads ACC-060
-  and ACC-370.
+  and ACC-370. `get_accounts` is the use case `account_balances`'s: its balances come from
+  each account's transactions (ACC-330, ACC-340; `transactions-contract.md`).
 - `create_account` applies ACC-150 to ACC-200; a value sent as `null` takes its ACC-150
   default, applied by the core.
 - `change_account` takes every value of the account dialog and applies together (ACC-380)
@@ -88,8 +92,9 @@
   `no_account_export`, `no_account_group_report`, `several_account_group_reports` (IMP-020),
   `storage_failure`: the accounts could not be read before the import began, and nothing was
   created (IMP-100).
-- **`AccountGroupId`, `BankId`, `HolderId`, `AccountId`**: `struct Id(String)`, an identity
-  the core makes (a UUID), never reused; a `string` in TypeScript.
+- **`AccountGroupId`, `BankId`, `HolderId`, `AccountId`**: `struct AccountGroupId(String)`,
+  `struct BankId(String)`, `struct HolderId(String)`, `struct AccountId(String)`, each an
+  identity the core makes (a UUID), never reused; a `string` in TypeScript.
 - **`Amount`**: `Amount(i64)`, euros as a signed whole number of cents (ACC-010); exported
   to TypeScript as a `number`. Read from the frontend, it admits whole cents from
   −(2^53 − 1) to 2^53 − 1, the exact range of a `number`; a decimal value or one beyond is
@@ -149,10 +154,13 @@
     (ACC-290);
   - `storage_failure`: the database could not be read or written, or holds a value the core
     cannot read.
-- **`Change`**, its variant for this domain: `{ domain: "accounts", facts: Vec<Fact> }`, the
-  facts of one saved write, in the order recorded (the README, § Across domains). A fact
-  carries no identity yet, so a view of the accounts reads them again whole; facts gain one
-  with the first view that reads part of a domain (#20).
+- **`Change`**, its variant for this domain: `{ domain: "accounts", account_id:
+  Option<AccountId>, facts: Vec<Fact> }`, the facts of one saved write, in the order recorded
+  (the README, § Across domains). `account_id` is the account the write created or changed
+  (`create_account`, `change_account`, `reorder_account`, `close_account`, `reopen_account`,
+  and the import's creations and closings); none when it touched no account (an account
+  group, a bank, a holder, the first start). The window reads the accounts again whole, and
+  the transactions (`get_account_transactions`) of that account only.
 - **`Fact`**: one of the event names below.
 
 ## The former software's exports
@@ -231,3 +239,10 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
 - 2026-11-30 — the import's commands `get_import_folder`, `choose_import_folder` and
   `import_former_software`, with their types, from `core/import.md` (IMP-010 to IMP-140) and
   `surfaces/frontend/import.md` (IMV-020, IMV-040, IMV-070, IMV-120) (#83).
+- 2026-11-30 — `get_accounts` becomes the use case `account_balances`'s, same name and return,
+  its balances and totals from the transactions, from `core/accounts.md` (ACC-330 to
+  ACC-360) (#86).
+- 2026-11-30 — `prepare_first_start` becomes the use case `first_start`'s, same name and
+  arguments, and also creates the first payment methods, from `core/transactions.md`
+  (TRX-010) (#86).
+- 2026-11-30 — `Change` carries `account_id`, the account its facts touch, from ADR-002 (#86).

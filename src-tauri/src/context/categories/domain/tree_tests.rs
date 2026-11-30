@@ -207,3 +207,11 @@ fn test_categories_stored_in_a_loop_cannot_be_restored() {
     ];
     assert!(CategoryTree::restore(looped).is_err());
 }
+
+#[test]
+fn test_place_with_an_unknown_field_is_rejected_by_the_boundary() {
+    let read = serde_json::from_str::<Place>(r#"{"at":"top","kind":"income","colour":"vert"}"#);
+    assert!(read.is_err());
+    let read = serde_json::from_str::<Place>(r#"{"at":"top","kind":"income"}"#);
+    assert_eq!(read.ok(), Some(top(Kind::Income)));
+}

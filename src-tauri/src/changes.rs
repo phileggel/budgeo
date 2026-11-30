@@ -8,18 +8,40 @@ use serde::Serialize;
 use specta::Type;
 use tokio::sync::broadcast::{self, error::RecvError};
 
-use crate::context::accounts::domain::Fact as AccountsFact;
+use crate::context::accounts::domain::{AccountId, Fact as AccountsFact};
 use crate::context::categories::domain::Fact as CategoriesFact;
 use crate::context::payees::domain::Fact as PayeesFact;
+use crate::context::transactions::domain::{
+    AccountId as TransactionsAccountId, Fact as TransactionsFact,
+};
 use crate::logging;
 
-/// The facts of one committed write, by the domain that made it.
+/// The facts of one committed write, by the domain that made it, with the identity of the
+/// account they touch when they touch one, so that the window reads again only that account's
+/// readings (ADR-002).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
-#[serde(tag = "domain", content = "facts", rename_all = "snake_case")]
+#[serde(tag = "domain", rename_all = "snake_case")]
 pub enum Change {
-    Accounts(Vec<AccountsFact>),
-    Categories(Vec<CategoriesFact>),
-    Payees(Vec<PayeesFact>),
+    /// `account_id`: the account the write created or changed; none when it touched no
+    /// account (an account group, a bank, a holder, the first start).
+    Accounts {
+        account_id: Option<AccountId>,
+        facts: Vec<AccountsFact>,
+    },
+    Categories {
+        facts: Vec<CategoriesFact>,
+    },
+    Payees {
+        facts: Vec<PayeesFact>,
+    },
+    /// `account_id`: the account whose transactions the write changed; none when it touched
+    /// no account's transactions (a payment method). The window reads it as an `AccountId`:
+    /// the transactions domain holds the accounts domain's identity as its own.
+    Transactions {
+        #[specta(type = Option<AccountId>)]
+        account_id: Option<TransactionsAccountId>,
+        facts: Vec<TransactionsFact>,
+    },
 }
 
 /// How many changes wait for the forwarder before the oldest are lost (then the window reads
@@ -121,6 +143,13 @@ mod tests {
     use crate::context::accounts::domain::Fact;
     use crate::logging::captured;
 
+    fn accounts(facts: Vec<Fact>) -> Change {
+        Change::Accounts {
+            account_id: None,
+            facts,
+        }
+    }
+
     #[test]
     fn test_notification_that_cannot_be_sent_is_logged() {
         let log = captured(|| logged_if_not_sent(Err::<(), _>("no window")));
@@ -137,15 +166,15 @@ mod tests {
     async fn test_changes_published_within_a_span_travel_as_one_batch() {
         let bus = ChangeBus::default();
         let mut receiver = bus.subscribe();
-        bus.publish(Change::Accounts(vec![Fact::AccountCreated]));
-        bus.publish(Change::Accounts(vec![Fact::AccountRenamed]));
+        bus.publish(accounts(vec![Fact::AccountCreated]));
+        bus.publish(accounts(vec![Fact::AccountRenamed]));
         let batch = next_batch(&mut receiver, SPAN).await.unwrap();
         assert_eq!(
             batch,
             Changes {
                 changes: vec![
-                    Change::Accounts(vec![Fact::AccountCreated]),
-                    Change::Accounts(vec![Fact::AccountRenamed]),
+                    accounts(vec![Fact::AccountCreated]),
+                    accounts(vec![Fact::AccountRenamed]),
                 ],
                 everything: false,
             }
@@ -157,7 +186,7 @@ mod tests {
         let bus = ChangeBus::default();
         let mut receiver = bus.subscribe();
         for _ in 0..CAPACITY + 10 {
-            bus.publish(Change::Accounts(vec![Fact::AccountRenamed]));
+            bus.publish(accounts(vec![Fact::AccountRenamed]));
         }
         let batch = next_batch(&mut receiver, SPAN).await.unwrap();
         assert!(batch.everything);
@@ -168,7 +197,7 @@ mod tests {
         let bus = ChangeBus::default();
         let receiver = bus.subscribe();
         let sent = std::sync::Mutex::new(vec![]);
-        bus.publish(Change::Accounts(vec![Fact::BankCreated]));
+        bus.publish(accounts(vec![Fact::BankCreated]));
         drop(bus);
         forward(receiver, SPAN, |batch| {
             sent.lock()
@@ -178,10 +207,7 @@ mod tests {
         .await;
         let sent = sent.into_inner().expect("not poisoned");
         assert_eq!(sent.len(), 1);
-        assert_eq!(
-            sent[0].changes,
-            vec![Change::Accounts(vec![Fact::BankCreated])]
-        );
+        assert_eq!(sent[0].changes, vec![accounts(vec![Fact::BankCreated])]);
     }
 
     #[tokio::test]
@@ -194,8 +220,38 @@ mod tests {
 
     #[test]
     fn test_changes_serialise_with_their_domain() {
-        let change = Change::Accounts(vec![Fact::AccountClosed]);
+        let change = accounts(vec![Fact::BankCreated]);
         let json = serde_json::to_string(&change).expect("serialisable");
-        assert_eq!(json, r#"{"domain":"accounts","facts":["account_closed"]}"#);
+        assert_eq!(
+            json,
+            r#"{"domain":"accounts","account_id":null,"facts":["bank_created"]}"#
+        );
+        let change = Change::Payees {
+            facts: vec![crate::context::payees::domain::Fact::PayeesMerged],
+        };
+        let json = serde_json::to_string(&change).expect("serialisable");
+        assert_eq!(json, r#"{"domain":"payees","facts":["payees_merged"]}"#);
+    }
+
+    #[test]
+    fn test_changes_carry_the_identity_of_the_account_they_touch() {
+        let change = Change::Accounts {
+            account_id: Some(AccountId("compte-tilleul".to_owned())),
+            facts: vec![Fact::AccountClosed],
+        };
+        let json = serde_json::to_string(&change).expect("serialisable");
+        assert_eq!(
+            json,
+            r#"{"domain":"accounts","account_id":"compte-tilleul","facts":["account_closed"]}"#
+        );
+        let change = Change::Transactions {
+            account_id: None,
+            facts: vec![TransactionsFact::PaymentMethodCreated],
+        };
+        let json = serde_json::to_string(&change).expect("serialisable");
+        assert_eq!(
+            json,
+            r#"{"domain":"transactions","account_id":null,"facts":["payment_method_created"]}"#
+        );
     }
 }

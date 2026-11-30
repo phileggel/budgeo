@@ -1,0 +1,141 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT transaction_id, transaction_date, value_date, payee_id, category_id,\n                      payment_method_id, amount, transaction_status, cheque_number, note,\n                      ? + SUM(amount) OVER (\n                          ORDER BY transaction_date, sequence\n                          ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n                      ) AS \"running_balance!: i64\"\n               FROM \"transaction\"\n               WHERE account_id = ?\n               ORDER BY transaction_date, sequence",
+  "describe": {
+    "columns": [
+      {
+        "name": "transaction_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transaction",
+            "name": "transaction_id"
+          }
+        }
+      },
+      {
+        "name": "transaction_date",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transaction",
+            "name": "transaction_date"
+          }
+        }
+      },
+      {
+        "name": "value_date",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transaction",
+            "name": "value_date"
+          }
+        }
+      },
+      {
+        "name": "payee_id",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transaction",
+            "name": "payee_id"
+          }
+        }
+      },
+      {
+        "name": "category_id",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transaction",
+            "name": "category_id"
+          }
+        }
+      },
+      {
+        "name": "payment_method_id",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transaction",
+            "name": "payment_method_id"
+          }
+        }
+      },
+      {
+        "name": "amount",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "transaction",
+            "name": "amount"
+          }
+        }
+      },
+      {
+        "name": "transaction_status",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transaction",
+            "name": "transaction_status"
+          }
+        }
+      },
+      {
+        "name": "cheque_number",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transaction",
+            "name": "cheque_number"
+          }
+        }
+      },
+      {
+        "name": "note",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transaction",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "name": "running_balance!: i64",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "1d93959b2a8a808ae976b2d203516709f417d0473ef7f38901be91d584ad87dc"
+}

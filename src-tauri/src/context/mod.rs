@@ -3,3 +3,4 @@
 pub mod accounts;
 pub mod categories;
 pub mod payees;
+pub mod transactions;

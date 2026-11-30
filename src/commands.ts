@@ -6,13 +6,16 @@
 // The categories commands are those of docs/contracts/categories-contract.md; a failed one
 // rejects with its CategoriesError. The payees commands are those of
 // docs/contracts/payees-contract.md; a failed one rejects with its PayeesError. The import's
-// commands are in the accounts contract; one that fails rejects with its ImportError.
+// commands are in the accounts contract; one that fails rejects with its ImportError. The
+// transactions commands are those of docs/contracts/transactions-contract.md; a failed one
+// rejects with its TransactionsError.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   AccountGroupId,
   AccountId,
   AccountLists,
   AccountsOverview,
+  AccountTransactions,
   AccountValues,
   AppInfo,
   BankId,
@@ -28,6 +31,7 @@ import type {
   PayeeId,
   PayeeSummary,
   PayeeValues,
+  PaymentMethod,
   Place,
 } from "./bindings";
 
@@ -92,6 +96,9 @@ export const commands = {
   mergePayee: (payeeId: PayeeId, keptPayeeId: PayeeId): Promise<null> =>
     invoke("merge_payee", { payee_id: payeeId, kept_payee_id: keptPayeeId }),
   deletePayee: (payeeId: PayeeId): Promise<null> => invoke("delete_payee", { payee_id: payeeId }),
+  getAccountTransactions: (accountId: AccountId): Promise<AccountTransactions> =>
+    invoke("get_account_transactions", { account_id: accountId }),
+  getPaymentMethods: (): Promise<PaymentMethod[]> => invoke("get_payment_methods"),
 };
 
 /** The event the core's changes reach the window by (ADR-002): its payload is `Changes`. */

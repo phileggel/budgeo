@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO \"transaction\" (transaction_id, account_id, transaction_date,\n                       value_date, payee_id, category_id, payment_method_id, amount,\n                       transaction_status, cheque_number, note, sequence)\n                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,\n                       (SELECT COALESCE(MAX(sequence), 0) + 1 FROM \"transaction\"))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 11
+    },
+    "nullable": []
+  },
+  "hash": "cff4a328c313ea60f0dcbcaf757ebf8d55869c2f10a8446ed2cd9eedd263553b"
+}

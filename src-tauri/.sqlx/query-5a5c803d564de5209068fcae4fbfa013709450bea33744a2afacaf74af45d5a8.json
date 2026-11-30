@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) AS \"transaction_count!: i64\"\n               FROM \"transaction\" WHERE category_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "transaction_count!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5a5c803d564de5209068fcae4fbfa013709450bea33744a2afacaf74af45d5a8"
+}

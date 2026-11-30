@@ -175,8 +175,8 @@ impl PayeeBook {
         Ok(((), facts))
     }
 
-    /// PAY-060: the payee merged is deleted; the payee kept keeps its values. No transaction
-    /// exists yet to follow the payee kept (TRX-070, #86).
+    /// PAY-060: the payee merged is deleted; the payee kept keeps its values. Its transactions
+    /// follow the payee kept through the use case `payee_transactions` (TRX-070).
     pub fn merge(&mut self, id: &PayeeId, kept: &PayeeId) -> Outcome<()> {
         self.find(id)?;
         self.find(kept)?;

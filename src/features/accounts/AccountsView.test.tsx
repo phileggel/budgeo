@@ -326,7 +326,10 @@ describe("view accounts (ACV, UXC)", () => {
     await shown();
     const reads = gateway.getAccounts.mock.calls.length;
     await act(async () =>
-      changed({ changes: [{ domain: "accounts", facts: ["account_created"] }], everything: false }),
+      changed({
+        changes: [{ domain: "accounts", account_id: "compte-nouveau", facts: ["account_created"] }],
+        everything: false,
+      }),
     );
     await waitFor(() => expect(gateway.getAccounts.mock.calls.length).toBeGreaterThan(reads));
   });

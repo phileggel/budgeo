@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT payment_method_id, name FROM payment_method ORDER BY sequence",
+  "describe": {
+    "columns": [
+      {
+        "name": "payment_method_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "payment_method",
+            "name": "payment_method_id"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "payment_method",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "c3ded9151ed619d1d80777fc037d8458a4c0ece831a8b24695d97237dc1541d0"
+}

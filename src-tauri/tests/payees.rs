@@ -1,7 +1,7 @@
 //! Flow tests: the payees service and the use case `payee_categories`, from input to stored
 //! result, on SQLite in memory.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -16,14 +16,17 @@ use budgeo_lib::context::payees::domain::{
 use budgeo_lib::context::payees::error::{PayeesError, Refusal};
 use budgeo_lib::context::payees::repository::{PayeesRepository, SqlitePayeesRepository};
 use budgeo_lib::context::payees::service::PayeesService;
+use budgeo_lib::context::transactions::repository::SqliteTransactionsRepository;
+use budgeo_lib::context::transactions::service::TransactionsService;
 use budgeo_lib::use_cases::payee_categories::PayeeCategories;
 use sqlx::sqlite::SqlitePoolOptions;
 
 type Categories = CategoriesService<SqliteCategoriesRepository>;
 type Payees = PayeesService<SqlitePayeesRepository>;
+type Transactions = TransactionsService<SqliteTransactionsRepository>;
 
-/// The two services on one database, as the application starts them.
-async fn services_on(bus: &ChangeBus) -> (Categories, Payees) {
+/// The three services on one database, as the application starts them.
+async fn services_on(bus: &ChangeBus) -> (Categories, Payees, Transactions) {
     let pool = SqlitePoolOptions::new()
         .max_connections(1)
         .connect("sqlite::memory:")
@@ -35,7 +38,8 @@ async fn services_on(bus: &ChangeBus) -> (Categories, Payees) {
         .expect("the migrations apply");
     (
         CategoriesService::new(SqliteCategoriesRepository::new(pool.clone()), bus.clone()),
-        PayeesService::new(SqlitePayeesRepository::new(pool), bus.clone()),
+        PayeesService::new(SqlitePayeesRepository::new(pool.clone()), bus.clone()),
+        TransactionsService::new(SqliteTransactionsRepository::new(pool), bus.clone()),
     )
 }
 
@@ -66,26 +70,28 @@ async fn category(categories: &Categories, name: &str, place: Place) -> Category
 #[tokio::test]
 async fn test_pay040_payee_created_is_stored_and_published() {
     let bus = ChangeBus::default();
-    let (_, payees) = services_on(&bus).await;
+    let (_, payees, _) = services_on(&bus).await;
     let mut receiver = bus.subscribe();
     let created = payees
         .create_payee(values("Boulangerie Brindille"), &HashSet::new())
         .await;
     let id = created.map(|(id, _)| id).expect("created");
-    let stored = payees.payees().await.expect("read");
+    let stored = payees.payees(&HashMap::new()).await.expect("read");
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].payee_id, id);
     assert_eq!(stored[0].transaction_count, 0);
     assert_eq!(
         published(&mut receiver),
-        vec![Change::Payees(vec![Fact::PayeeCreated])]
+        vec![Change::Payees {
+            facts: vec![Fact::PayeeCreated]
+        }]
     );
 }
 
 #[tokio::test]
 async fn test_pay050_pay080_change_is_stored_and_a_change_of_nothing_publishes_nothing() {
     let bus = ChangeBus::default();
-    let (_, payees) = services_on(&bus).await;
+    let (_, payees, _) = services_on(&bus).await;
     let none = HashSet::new();
     let (baker, _) = payees
         .create_payee(values("Boulangerie Brindille"), &none)
@@ -102,16 +108,18 @@ async fn test_pay050_pay080_change_is_stored_and_a_change_of_nothing_publishes_n
     assert_eq!(again, Ok(((), vec![])));
     assert_eq!(
         published(&mut receiver),
-        vec![Change::Payees(vec![Fact::PayeeNoteChanged])]
+        vec![Change::Payees {
+            facts: vec![Fact::PayeeNoteChanged]
+        }]
     );
-    let stored = payees.payees().await.expect("read");
+    let stored = payees.payees(&HashMap::new()).await.expect("read");
     assert_eq!(stored[0].note.as_deref(), Some("pain du dimanche"));
 }
 
 #[tokio::test]
 async fn test_pay060_merge_deletes_the_payee_merged_and_publishes_only_payees_merged() {
     let bus = ChangeBus::default();
-    let (_, payees) = services_on(&bus).await;
+    let (_, payees, _) = services_on(&bus).await;
     let none = HashSet::new();
     let (baker, _) = payees
         .create_payee(values("Boulangerie Brindille"), &none)
@@ -127,10 +135,12 @@ async fn test_pay060_merge_deletes_the_payee_merged_and_publishes_only_payees_me
     payees.merge_payee(&baker, &insurer).await.expect("merged");
     assert_eq!(
         published(&mut receiver),
-        vec![Change::Payees(vec![Fact::PayeesMerged])]
+        vec![Change::Payees {
+            facts: vec![Fact::PayeesMerged]
+        }]
     );
     let stored: Vec<PayeeId> = payees
-        .payees()
+        .payees(&HashMap::new())
         .await
         .expect("read")
         .into_iter()
@@ -142,26 +152,28 @@ async fn test_pay060_merge_deletes_the_payee_merged_and_publishes_only_payees_me
 #[tokio::test]
 async fn test_pay070_pay100_payee_deleted_is_gone_and_an_unknown_one_is_refused() {
     let bus = ChangeBus::default();
-    let (_, payees) = services_on(&bus).await;
+    let (_, payees, _) = services_on(&bus).await;
     let (baker, _) = payees
         .create_payee(values("Boulangerie Brindille"), &HashSet::new())
         .await
         .expect("created");
     let mut receiver = bus.subscribe();
-    payees.delete_payee(&baker).await.expect("deleted");
-    let again = payees.delete_payee(&baker).await;
+    payees.delete_payee(&baker, 0).await.expect("deleted");
+    let again = payees.delete_payee(&baker, 0).await;
     assert_eq!(again, Err(PayeesError::NotFound));
     assert_eq!(
         published(&mut receiver),
-        vec![Change::Payees(vec![Fact::PayeeDeleted])]
+        vec![Change::Payees {
+            facts: vec![Fact::PayeeDeleted]
+        }]
     );
-    assert_eq!(payees.payees().await, Ok(vec![]));
+    assert_eq!(payees.payees(&HashMap::new()).await, Ok(vec![]));
 }
 
 #[tokio::test]
 async fn test_pay020_default_category_of_either_kind_at_any_level_is_admitted() {
     let bus = ChangeBus::default();
-    let (categories, payees) = services_on(&bus).await;
+    let (categories, payees, _) = services_on(&bus).await;
     let use_case = PayeeCategories::default();
     let wages = category(&categories, "Salaires", Place::Top { kind: Kind::Income }).await;
     let food = category(
@@ -210,7 +222,7 @@ async fn test_pay020_default_category_of_either_kind_at_any_level_is_admitted() 
 #[tokio::test]
 async fn test_pay100_unknown_default_category_is_refused_and_nothing_changes() {
     let bus = ChangeBus::default();
-    let (categories, payees) = services_on(&bus).await;
+    let (categories, payees, _) = services_on(&bus).await;
     let use_case = PayeeCategories::default();
     let (baker, _) = use_case
         .create_payee(&categories, &payees, values("Boulangerie Brindille"))
@@ -248,7 +260,7 @@ async fn test_pay100_unknown_default_category_is_refused_and_nothing_changes() {
         })
     );
     assert!(published(&mut receiver).is_empty());
-    let stored = payees.payees().await.expect("read");
+    let stored = payees.payees(&HashMap::new()).await.expect("read");
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].default_category_id, None);
 }
@@ -256,7 +268,7 @@ async fn test_pay100_unknown_default_category_is_refused_and_nothing_changes() {
 #[tokio::test]
 async fn test_cat090_category_deleted_is_cleared_from_its_payees_and_their_facts_published() {
     let bus = ChangeBus::default();
-    let (categories, payees) = services_on(&bus).await;
+    let (categories, payees, transactions) = services_on(&bus).await;
     let use_case = PayeeCategories::default();
     let top = Place::Top {
         kind: Kind::Expense,
@@ -278,19 +290,25 @@ async fn test_cat090_category_deleted_is_cleared_from_its_payees_and_their_facts
             .expect("created");
     }
     let mut receiver = bus.subscribe();
-    let deleted = use_case.delete_category(&categories, &payees, &food).await;
+    let deleted = use_case
+        .delete_category(&categories, &payees, &transactions, &food)
+        .await;
     assert_eq!(deleted, Ok(()));
     assert_eq!(
         published(&mut receiver),
         vec![
-            Change::Categories(vec![CategoryFact::CategoryDeleted]),
-            Change::Payees(vec![
-                Fact::PayeeDefaultCategoryChanged,
-                Fact::PayeeDefaultCategoryChanged,
-            ]),
+            Change::Categories {
+                facts: vec![CategoryFact::CategoryDeleted]
+            },
+            Change::Payees {
+                facts: vec![
+                    Fact::PayeeDefaultCategoryChanged,
+                    Fact::PayeeDefaultCategoryChanged,
+                ]
+            },
         ]
     );
-    let stored = payees.payees().await.expect("read");
+    let stored = payees.payees(&HashMap::new()).await.expect("read");
     let kept: Vec<(&str, Option<DefaultCategoryId>)> = stored
         .iter()
         .map(|p| (p.name.as_str(), p.default_category_id.clone()))
@@ -316,7 +334,7 @@ async fn test_cat090_category_deleted_is_cleared_from_its_payees_and_their_facts
 #[tokio::test]
 async fn test_cat090_category_no_payee_has_publishes_only_its_deletion() {
     let bus = ChangeBus::default();
-    let (categories, payees) = services_on(&bus).await;
+    let (categories, payees, transactions) = services_on(&bus).await;
     let use_case = PayeeCategories::default();
     let food = category(
         &categories,
@@ -327,18 +345,22 @@ async fn test_cat090_category_no_payee_has_publishes_only_its_deletion() {
     )
     .await;
     let mut receiver = bus.subscribe();
-    let deleted = use_case.delete_category(&categories, &payees, &food).await;
+    let deleted = use_case
+        .delete_category(&categories, &payees, &transactions, &food)
+        .await;
     assert_eq!(deleted, Ok(()));
     assert_eq!(
         published(&mut receiver),
-        vec![Change::Categories(vec![CategoryFact::CategoryDeleted])]
+        vec![Change::Categories {
+            facts: vec![CategoryFact::CategoryDeleted]
+        }]
     );
 }
 
 #[tokio::test]
 async fn test_cat090_refused_category_deletion_changes_no_payee() {
     let bus = ChangeBus::default();
-    let (categories, payees) = services_on(&bus).await;
+    let (categories, payees, transactions) = services_on(&bus).await;
     let use_case = PayeeCategories::default();
     let food = category(
         &categories,
@@ -365,18 +387,20 @@ async fn test_cat090_refused_category_deletion_changes_no_payee() {
         .await
         .expect("created");
     let mut receiver = bus.subscribe();
-    let refused = use_case.delete_category(&categories, &payees, &food).await;
+    let refused = use_case
+        .delete_category(&categories, &payees, &transactions, &food)
+        .await;
     assert_eq!(
         refused,
         Err(CategoriesError::HoldsCategories { category_count: 1 })
     );
     let unknown = CategoryId("category-inconnue".to_owned());
     let missing = use_case
-        .delete_category(&categories, &payees, &unknown)
+        .delete_category(&categories, &payees, &transactions, &unknown)
         .await;
     assert_eq!(missing, Err(CategoriesError::NotFound));
     assert!(published(&mut receiver).is_empty());
-    let stored = payees.payees().await.expect("read");
+    let stored = payees.payees(&HashMap::new()).await.expect("read");
     assert_eq!(stored[0].default_category_id, default_category(&food));
 }
 
@@ -416,11 +440,13 @@ async fn test_cat090_payees_not_written_after_a_deletion_read_its_category_as_no
     let failing = Arc::new(AtomicBool::new(false));
     let payees = PayeesService::new(
         FailingPayees {
-            stored: SqlitePayeesRepository::new(pool),
+            stored: SqlitePayeesRepository::new(pool.clone()),
             failing: failing.clone(),
         },
         bus.clone(),
     );
+    let transactions =
+        TransactionsService::new(SqliteTransactionsRepository::new(pool), bus.clone());
     let use_case = PayeeCategories::default();
     let food = category(
         &categories,
@@ -439,11 +465,16 @@ async fn test_cat090_payees_not_written_after_a_deletion_read_its_category_as_no
         .await
         .expect("created");
     failing.store(true, Ordering::SeqCst);
-    let deleted = use_case.delete_category(&categories, &payees, &food).await;
+    let deleted = use_case
+        .delete_category(&categories, &payees, &transactions, &food)
+        .await;
     assert_eq!(deleted, Err(CategoriesError::StorageFailure));
     failing.store(false, Ordering::SeqCst);
     assert_eq!(categories.categories().await, Ok(vec![]));
-    let read = use_case.payees(&categories, &payees).await.expect("read");
+    let read = use_case
+        .payees(&categories, &payees, &transactions)
+        .await
+        .expect("read");
     assert_eq!(read.len(), 1);
     assert_eq!(read[0].default_category_id, None);
     // Changed with the none it reads, the payee no longer has the category deleted.
@@ -456,6 +487,6 @@ async fn test_cat090_payees_not_written_after_a_deletion_read_its_category_as_no
         )
         .await;
     assert_eq!(changed, Ok(((), vec![Fact::PayeeDefaultCategoryChanged])));
-    let stored = payees.payees().await.expect("read");
+    let stored = payees.payees(&HashMap::new()).await.expect("read");
     assert_eq!(stored[0].default_category_id, None);
 }

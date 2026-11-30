@@ -1,10 +1,10 @@
-//! The accounts domain's commands (`docs/contracts/accounts-contract.md`).
+//! The accounts domain's commands (`docs/contracts/accounts-contract.md`); `get_accounts` is
+//! the use case `account_balances`'s, `prepare_first_start` the use case `first_start`'s.
 
 use tauri::State;
 
 use super::domain::{
-    AccountGroupId, AccountId, AccountLists, AccountValues, AccountsOverview, BankId, HolderId,
-    Language, NewAccount, Outcome,
+    AccountGroupId, AccountId, AccountLists, AccountValues, BankId, HolderId, NewAccount, Outcome,
 };
 use super::error::AccountsError;
 use super::repository::SqliteAccountsRepository;
@@ -20,26 +20,6 @@ fn without_facts<T>(outcome: Outcome<T>) -> Result<T, AccountsError> {
 
 fn today() -> chrono::NaiveDate {
     chrono::Local::now().date_naive()
-}
-
-#[tauri::command(rename_all = "snake_case")]
-pub async fn prepare_first_start(
-    accounts: State<'_, Accounts>,
-    language: Language,
-) -> Result<(), AccountsError> {
-    without_facts(
-        accounts
-            .prepare_first_start(language)
-            .await
-            .map(|facts| ((), facts)),
-    )
-}
-
-#[tauri::command(rename_all = "snake_case")]
-pub async fn get_accounts(
-    accounts: State<'_, Accounts>,
-) -> Result<AccountsOverview, AccountsError> {
-    accounts.accounts().await
 }
 
 #[tauri::command(rename_all = "snake_case")]

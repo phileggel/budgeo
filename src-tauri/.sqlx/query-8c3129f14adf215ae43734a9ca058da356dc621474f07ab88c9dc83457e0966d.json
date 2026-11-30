@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT payee_id AS \"payee_id!\", COUNT(*) AS \"transaction_count!: i64\"\n               FROM \"transaction\" WHERE payee_id IS NOT NULL GROUP BY payee_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "payee_id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transaction",
+            "name": "payee_id"
+          }
+        }
+      },
+      {
+        "name": "transaction_count!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "8c3129f14adf215ae43734a9ca058da356dc621474f07ab88c9dc83457e0966d"
+}
