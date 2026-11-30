@@ -29,11 +29,14 @@ unicode-normalization = "0.1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
 tracing-appender = "0.2"
+quick-xml = "0.42"
+encoding_rs = "0.8"
 
 [dev-dependencies]
 base64 = "0.23"
 specta-serde = "=0.0.15"
 specta-typescript = "=0.0.15"
+tempfile = "3"
 
 [profile.release]
 lto = true

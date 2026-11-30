@@ -32,6 +32,12 @@ pub(crate) fn name_key(name: &str) -> String {
     name.to_lowercase()
 }
 
+/// ACC-020's key of a name as given: kept as ACC-020 keeps it, then compared ignoring case.
+/// Two names with the same key are the same name.
+pub fn name_key_of(raw: &str) -> String {
+    name_key(composed(raw).trim_matches(char::is_whitespace))
+}
+
 /// ACC-170: an account number without its leading and trailing blanks, at most 50
 /// characters; empty means none.
 pub(crate) fn clean_account_number(raw: Option<&str>) -> Result<Option<String>, Refusal> {

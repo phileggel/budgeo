@@ -13,6 +13,7 @@ pub use read::{
     AccountGroupOverview, AccountGroupSummary, AccountLists, AccountOverview, AccountsOverview,
     BankSummary, HolderSummary, Totals,
 };
+pub use rules::name_key_of;
 pub use values::{
     AccountGroupId, AccountId, AccountState, AccountType, Amount, BankId, Fact, HolderId,
 };
