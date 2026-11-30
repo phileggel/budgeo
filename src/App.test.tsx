@@ -15,6 +15,7 @@ vi.mock("./features/accounts/AccountsView", () => ({ AccountsView: () => <p>acco
 vi.mock("./features/categories/CategoriesView", () => ({
   CategoriesView: () => <p>categories view</p>,
 }));
+vi.mock("./features/payees/PayeesView", () => ({ PayeesView: () => <p>payees view</p> }));
 
 describe("App (#37: the window reads through the shell's gateway)", () => {
   it("shows the application's name and version in French", async () => {
@@ -28,7 +29,7 @@ describe("App (#37: the window reads through the shell's gateway)", () => {
   it("opens on the view accounts, named in the navigation (ACV-010)", async () => {
     vi.mocked(shellGateway.appInfo).mockResolvedValue({ name: "Budgeo", version: "0.1.0" });
     renderWithCache(<App />);
-    expect(screen.getByRole("navigation")).toHaveTextContent("Comptes");
+    expect(screen.getByRole("navigation")).toHaveTextContent("ComptesCatégoriesTiers");
     expect(screen.getByText("accounts view")).toBeInTheDocument();
   });
 
@@ -64,6 +65,18 @@ describe("App (#37: the window reads through the shell's gateway)", () => {
     expect(screen.getByText("accounts view")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Catégories" }));
     expect(screen.getByText("categories view")).toBeInTheDocument();
+  });
+
+  it("SHV-200: Ctrl+3, or a click on Payees, shows the view payees, third in the navigation", async () => {
+    vi.mocked(shellGateway.appInfo).mockResolvedValue({ name: "Budgeo", version: "0.1.0" });
+    renderWithCache(<App />);
+    fireEvent.keyDown(window, { key: '"', code: "Digit3", ctrlKey: true });
+    expect(screen.getByText("payees view")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tiers" })).toHaveAttribute("aria-current", "page");
+    fireEvent.click(screen.getByRole("button", { name: "Comptes" }));
+    expect(screen.getByText("accounts view")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tiers" }));
+    expect(screen.getByText("payees view")).toBeInTheDocument();
   });
 
   it("SHV-200: while a name is typed in place, Ctrl+2 does nothing", async () => {

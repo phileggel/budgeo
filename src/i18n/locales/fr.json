@@ -49,7 +49,8 @@
     "shortcuts": "Raccourcis clavier",
     "shortcutsEverywhere": "Partout",
     "shortcutsShared": "Communes à toutes les vues",
-    "categories": "Catégories"
+    "categories": "Catégories",
+    "payees": "Tiers"
   },
   "accounts": {
     "title": "Comptes",
@@ -206,5 +207,43 @@
     "noAccountExport": "Ce dossier ne contient aucun export de compte.",
     "noAccountGroupReport": "Ce dossier ne contient pas l'état des soldes par classeur.",
     "severalAccountGroupReports": "Ce dossier contient plusieurs états des soldes par classeur."
+  },
+  "payees": {
+    "title": "Tiers",
+    "count_one": "{{count}} tiers",
+    "count_other": "{{count}} tiers",
+    "newPayee": "Nouveau tiers",
+    "search": "Rechercher un tiers",
+    "columnPayee": "Tiers",
+    "columnCategory": "Catégorie par défaut",
+    "columnNote": "Note",
+    "noCategory": "—",
+    "empty": "Aucun tiers pour l'instant. Créez votre premier tiers.",
+    "noMatch": "Aucun tiers ne correspond à « {{text}} ».",
+    "newTitle": "Nouveau tiers",
+    "changeTitle": "Modifier le tiers",
+    "create": "Créer",
+    "save": "Enregistrer",
+    "fieldName": "Nom",
+    "fieldCategory": "Catégorie par défaut",
+    "fieldNote": "Note",
+    "none": "Aucune",
+    "kindIncome": "Revenus",
+    "kindExpense": "Dépenses",
+    "nameTaken": "Un tiers porte déjà ce nom.",
+    "noteTooLong": "Une note compte au plus 2 000 caractères.",
+    "hasTransactions_one": "Impossible de supprimer « {{name}} » : 1 transaction l'utilise. Fusionnez-le plutôt dans un autre tiers.",
+    "hasTransactions_other": "Impossible de supprimer « {{name}} » : {{count}} transactions l'utilisent. Fusionnez-le plutôt dans un autre tiers.",
+    "menuChange": "Modifier",
+    "menuMerge": "Fusionner dans…",
+    "menuDelete": "Supprimer",
+    "mergeTitle": "Fusionner « {{name}} »",
+    "mergeInto": "Dans le tiers",
+    "merge": "Fusionner",
+    "mergeNote": "Ses transactions passent à « {{kept}} », qui garde son nom, sa catégorie par défaut et sa note. « {{name}} » disparaît.",
+    "mergeNoteNone": "Ses transactions passent au tiers choisi, qui garde son nom, sa catégorie par défaut et sa note. « {{name}} » disparaît.",
+    "chooseKept": "Choisissez le tiers dans lequel le fusionner.",
+    "shortcutClearSearch": "Vider la recherche (dans la recherche)",
+    "shortcutSelect": "Choisir un tiers"
   }
 }

@@ -2,17 +2,19 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useDialogOpen } from "../../ui/Dialog";
 import { KeyTip } from "../../ui/KeyTip";
+import { KEEPS_SHELL_KEYS } from "../../ui/shortcuts";
 
 /** The views the navigation lists, in order, each with its key (SHV-200). */
 export const VIEWS = [
   { id: "accounts", label: "shell.accounts", key: "1", codes: ["Digit1", "Numpad1"] },
   { id: "categories", label: "shell.categories", key: "2", codes: ["Digit2", "Numpad2"] },
+  { id: "payees", label: "shell.payees", key: "3", codes: ["Digit3", "Numpad3"] },
 ] as const;
 
 export type ViewId = (typeof VIEWS)[number]["id"];
 
 /**
- * The shell's navigation (SHV-200): Ctrl+1, Ctrl+2, or a click on an entry, shows its view;
+ * The shell's navigation (SHV-200): Ctrl+1 to Ctrl+3, or a click on an entry, shows its view;
  * while a dialog is open the keys do nothing, and on the view shown nothing changes.
  */
 export function Navigation({ shown, onShow }: { shown: ViewId; onShow: (view: ViewId) => void }) {
@@ -24,8 +26,9 @@ export function Navigation({ shown, onShow }: { shown: ViewId; onShow: (view: Vi
     if (dialogOpen) return;
     function onKey(event: KeyboardEvent) {
       if (!event.ctrlKey) return;
-      // UXC-160, UXC-410: a name typed in place, or an open menu, keeps its keys.
-      if ((event.target as HTMLElement).closest?.("input, textarea, [role='menu']")) return;
+      // UXC-160, UXC-410: a name typed in place, or an open menu, keeps its keys; a search
+      // field does not (PYV-290).
+      if ((event.target as HTMLElement).closest?.(KEEPS_SHELL_KEYS)) return;
       // The key's place, not its character: on an AZERTY keyboard, Ctrl+1 types "&".
       const view = VIEWS.find((v) => (v.codes as readonly string[]).includes(event.code));
       if (!view) return;

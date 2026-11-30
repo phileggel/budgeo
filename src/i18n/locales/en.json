@@ -49,7 +49,8 @@
     "shortcuts": "Keyboard shortcuts",
     "shortcutsEverywhere": "Everywhere",
     "shortcutsShared": "Shared by every view",
-    "categories": "Categories"
+    "categories": "Categories",
+    "payees": "Payees"
   },
   "accounts": {
     "title": "Accounts",
@@ -206,5 +207,43 @@
     "noAccountExport": "This folder holds no account export.",
     "noAccountGroupReport": "This folder holds no account group report.",
     "severalAccountGroupReports": "This folder holds more than one account group report."
+  },
+  "payees": {
+    "title": "Payees",
+    "count_one": "{{count}} payee",
+    "count_other": "{{count}} payees",
+    "newPayee": "New payee",
+    "search": "Search payees",
+    "columnPayee": "Payee",
+    "columnCategory": "Default category",
+    "columnNote": "Note",
+    "noCategory": "—",
+    "empty": "No payee yet. Create your first payee.",
+    "noMatch": "No payee matches “{{text}}”.",
+    "newTitle": "New payee",
+    "changeTitle": "Change payee",
+    "create": "Create",
+    "save": "Save",
+    "fieldName": "Name",
+    "fieldCategory": "Default category",
+    "fieldNote": "Note",
+    "none": "None",
+    "kindIncome": "Income",
+    "kindExpense": "Expenses",
+    "nameTaken": "Another payee already has this name.",
+    "noteTooLong": "A note has at most 2,000 characters.",
+    "hasTransactions_one": "“{{name}}” cannot be deleted: 1 transaction has it. Merge it into another payee instead.",
+    "hasTransactions_other": "“{{name}}” cannot be deleted: {{count}} transactions have it. Merge it into another payee instead.",
+    "menuChange": "Change",
+    "menuMerge": "Merge into…",
+    "menuDelete": "Delete",
+    "mergeTitle": "Merge “{{name}}”",
+    "mergeInto": "Into the payee",
+    "merge": "Merge",
+    "mergeNote": "Its transactions go to “{{kept}}”, which keeps its name, default category and note. “{{name}}” is deleted.",
+    "mergeNoteNone": "Its transactions go to the payee chosen, which keeps its name, default category and note. “{{name}}” is deleted.",
+    "chooseKept": "Choose the payee it is merged into.",
+    "shortcutClearSearch": "Empty the search (in the search field)",
+    "shortcutSelect": "Choose a payee"
   }
 }

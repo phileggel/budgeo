@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDialogOpen } from "../../ui/Dialog";
 import { KeyTip } from "../../ui/KeyTip";
+import { KEEPS_SHELL_KEYS } from "../../ui/shortcuts";
 import { ImportDialog } from "./ImportDialog";
 
 /**
@@ -18,8 +19,9 @@ export function ImportEntry() {
     if (dialogOpen || open) return;
     function onKey(event: KeyboardEvent) {
       if (!event.ctrlKey || event.key.toLowerCase() !== "i") return;
-      // UXC-160, UXC-410: a name typed in place, or an open menu, keeps its keys.
-      if ((event.target as HTMLElement).closest?.("input, textarea, [role='menu']")) return;
+      // UXC-160, UXC-410: a name typed in place, or an open menu, keeps its keys; a search
+      // field does not (PYV-290).
+      if ((event.target as HTMLElement).closest?.(KEEPS_SHELL_KEYS)) return;
       event.preventDefault();
       setOpen(true);
     }
