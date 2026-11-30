@@ -4,6 +4,7 @@ import i18n from "../../i18n/config";
 import { renderWithCache } from "../../test-support";
 import { sharedGateway } from "../shared/gateway";
 import { useChanges } from "../shared/useChanges";
+import { KeyboardHelp } from "../shell/KeyboardHelp";
 import { AccountsView } from "./AccountsView";
 import { accountsGateway } from "./gateway";
 
@@ -12,10 +13,12 @@ vi.mock("../shared/gateway", () => ({
 }));
 
 /** The view as the window holds it: with the one listener of the core's changes. */
-function Window() {
+function Window({ cameFrom }: { cameFrom?: string }) {
   useChanges();
-  return <AccountsView />;
+  return <AccountsView onOpen={open} cameFrom={cameFrom} />;
 }
+
+const open = vi.fn();
 
 vi.mock("./gateway", () => ({
   accountsGateway: {
@@ -457,5 +460,60 @@ describe("view accounts (ACV, UXC)", () => {
     await screen.findByRole("dialog", { name: "Groupes, banques, titulaires" });
     press("Escape");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("ACV-500: Enter on an account opens its transactions", async () => {
+    await shown();
+    press("ArrowDown");
+    press("Enter");
+    expect(open).toHaveBeenCalledWith("a2");
+  });
+
+  it("ACV-500: Enter on a button does what the button does, and opens no account", async () => {
+    await shown();
+    const lists = screen.getByRole("button", { name: "Groupes, banques, titulaires" });
+    lists.focus();
+    fireEvent.keyDown(lists, { key: "Enter" });
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("ACV-510, ACV-520: back from an open account's transactions, that account is selected", async () => {
+    gateway.getAccounts.mockResolvedValue(overview);
+    renderWithCache(<Window cameFrom="a2" />);
+    expect(await screen.findByRole("row", { name: /Compte joint/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.queryByText("Ancien compte")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", { name: "Afficher les comptes clôturés" }),
+    ).not.toBeChecked();
+  });
+
+  it("ACV-510, ACV-520: back from a closed account's transactions, closed accounts are shown", async () => {
+    gateway.getAccounts.mockResolvedValue(overview);
+    renderWithCache(<Window cameFrom="a3" />);
+    expect(await screen.findByRole("row", { name: /Ancien compte/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("checkbox", { name: "Afficher les comptes clôturés" })).toBeChecked();
+  });
+
+  it("KSV-030: the keyboard help lists Enter, 'Transactions', among the view's keys", async () => {
+    gateway.getAccounts.mockResolvedValue(overview);
+    renderWithCache(
+      <>
+        <Window />
+        <KeyboardHelp />
+      </>,
+    );
+    await screen.findByText("Compte courant");
+    fireEvent.keyDown(window, { key: "F1" });
+    const here = document.getElementById("shell-shortcuts-here");
+    expect(here).toHaveTextContent("TransactionsEntrée");
+    expect(here?.textContent?.indexOf("Transactions")).toBeGreaterThan(
+      here?.textContent?.indexOf("Groupes, banques, titulaires") ?? -1,
+    );
   });
 });

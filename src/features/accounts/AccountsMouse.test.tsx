@@ -29,6 +29,7 @@ vi.mock("./gateway", () => ({
 }));
 
 const gateway = vi.mocked(accountsGateway);
+const open = vi.fn();
 
 // Invented data only.
 function account(id: string, name: string, position: number): AccountOverview {
@@ -83,7 +84,7 @@ const lists: AccountLists = {
 
 async function shown() {
   gateway.getAccounts.mockResolvedValue(overview);
-  renderWithCache(<AccountsView />);
+  renderWithCache(<AccountsView onOpen={open} />);
   await waitFor(() => expect(screen.queryByText("Chargement…")).not.toBeInTheDocument());
   await act(async () => {});
 }
@@ -152,8 +153,24 @@ describe("view accounts with the mouse (#70)", () => {
     fireEvent.keyDown(menu, { key: "n", ctrlKey: true });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     fireEvent.keyDown(menu, { key: "ArrowDown" });
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
     fireEvent.keyDown(menu, { key: "Enter" });
     await waitFor(() => expect(gateway.reorderAccount).toHaveBeenCalledWith("a2", 1));
+  });
+
+  it("ACV-410, ACV-500: the menu's first entry, 'Transactions' with Enter, opens the account", async () => {
+    await shown();
+    fireEvent.contextMenu(row("a2"));
+    const entries = within(screen.getByRole("menu")).getAllByRole("menuitem");
+    expect(entries[0]).toHaveTextContent("TransactionsEntrée");
+    // UXC-410: the menu opens with it highlighted; Enter chooses it.
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Enter" });
+    expect(open).toHaveBeenCalledWith("a2");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    open.mockClear();
+    fireEvent.contextMenu(row("a1"));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Transactions/ }));
+    expect(open).toHaveBeenCalledWith("a1");
   });
 
   it("ACV-420, UXC-420: Escape, or a click outside, closes the menu and does nothing else", async () => {
@@ -324,7 +341,7 @@ describe("view accounts with the mouse (#70)", () => {
         },
       ],
     });
-    renderWithCache(<AccountsView />);
+    renderWithCache(<AccountsView onOpen={open} />);
     await waitFor(() => expect(row("a3")).toBeInTheDocument());
     layout("[data-drag-group]");
     const handle = within(row("a3")).getByTitle("Glisser pour déplacer");
@@ -388,7 +405,7 @@ describe("view accounts with the mouse (#70)", () => {
     gateway.getAccounts.mockResolvedValue(overview);
     renderWithCache(
       <>
-        <AccountsView />
+        <AccountsView onOpen={open} />
         <KeyboardHelp />
       </>,
     );
@@ -417,7 +434,7 @@ describe("view accounts with the mouse (#70)", () => {
     gateway.getAccounts.mockResolvedValue(overview);
     renderWithCache(
       <>
-        <AccountsView />
+        <AccountsView onOpen={open} />
         <KeyboardHelp />
       </>,
     );

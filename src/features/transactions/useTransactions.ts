@@ -1,0 +1,77 @@
+import { useQuery } from "@tanstack/react-query";
+import { useCallback, useMemo } from "react";
+import type { AccountId } from "../../bindings";
+import { queryKeys } from "../shared/queries";
+import { transactionsGateway } from "./gateway";
+import { accountHeading, type TransactionRow, transactionRows } from "./presenter";
+
+export type TransactionsState =
+  | { status: "loading" }
+  | { status: "failed" }
+  | { status: "ready"; rows: TransactionRow[]; realBalance: number; bankBalance: number };
+
+/**
+ * An account's transactions in the view `transactions` (TRV-010), named from the payees, the
+ * categories and the payment methods, from the window's cache (ADR-002): the core's changes
+ * mark those readings stale, and the view shows them again without the owner asking (TRV-080).
+ */
+export function useTransactions(accountId: AccountId): {
+  heading: { name: string; group: string } | null;
+  state: TransactionsState;
+  reload: () => Promise<void>;
+} {
+  const transactions = useQuery({
+    queryKey: queryKeys.transactions.account(accountId),
+    queryFn: () => transactionsGateway.getAccountTransactions(accountId),
+  });
+  const payees = useQuery({
+    queryKey: queryKeys.payees.all,
+    queryFn: transactionsGateway.getPayees,
+  });
+  const nodes = useQuery({
+    queryKey: queryKeys.categories.all,
+    queryFn: transactionsGateway.getCategories,
+  });
+  const methods = useQuery({
+    queryKey: queryKeys.transactions.paymentMethods,
+    queryFn: transactionsGateway.getPaymentMethods,
+  });
+  const overview = useQuery({
+    queryKey: queryKeys.accounts.overview,
+    queryFn: transactionsGateway.getAccounts,
+  });
+  const readings = [transactions, payees, nodes, methods, overview];
+
+  const reload = useCallback(async () => {
+    await Promise.all([
+      transactions.refetch(),
+      payees.refetch(),
+      nodes.refetch(),
+      methods.refetch(),
+      overview.refetch(),
+    ]);
+  }, [transactions.refetch, payees.refetch, nodes.refetch, methods.refetch, overview.refetch]);
+
+  const rows = useMemo(
+    () =>
+      transactions.data && payees.data && nodes.data && methods.data
+        ? transactionRows(transactions.data.transactions, payees.data, nodes.data, methods.data)
+        : null,
+    [transactions.data, payees.data, nodes.data, methods.data],
+  );
+
+  let state: TransactionsState;
+  if (rows && transactions.data && overview.data) {
+    state = {
+      status: "ready",
+      rows,
+      realBalance: transactions.data.real_balance,
+      bankBalance: transactions.data.bank_balance,
+    };
+  } else if (readings.some((reading) => reading.isError)) {
+    state = { status: "failed" };
+  } else {
+    state = { status: "loading" };
+  }
+  return { heading: accountHeading(overview.data, accountId), state, reload };
+}

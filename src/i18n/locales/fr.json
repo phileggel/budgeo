@@ -123,6 +123,7 @@
     "closeBalance": "Solde réel :",
     "notGiven": "—",
     "addHolderHint": "＋",
+    "menuTransactions": "Transactions",
     "menuChange": "Modifier…",
     "menuMoveUp": "Monter",
     "menuMoveDown": "Descendre",
@@ -245,5 +246,22 @@
     "chooseKept": "Choisissez le tiers dans lequel le fusionner.",
     "shortcutClearSearch": "Vider la recherche (dans la recherche)",
     "shortcutSelect": "Choisir un tiers"
+  },
+  "transactions": {
+    "title": "Transactions",
+    "back": "Comptes",
+    "bankBalance": "Solde banque",
+    "realBalance": "Solde réel",
+    "columnDate": "Date",
+    "columnPayee": "Tiers",
+    "columnCategory": "Catégorie",
+    "columnPaymentMethod": "Mode",
+    "columnAmount": "Montant",
+    "columnStatus": "Statut",
+    "columnBalance": "Solde",
+    "cleared": "Pointée",
+    "reconciled": "Rapprochée",
+    "empty": "Ce compte n'a encore aucune transaction.",
+    "shortcutSelect": "Choisir une transaction"
   }
 }
