@@ -164,12 +164,25 @@ fn test_cat110_move_where_it_already_is_changes_nothing() {
 fn test_cat090_cat100_delete_is_refused_while_it_holds_categories() {
     let (mut tree, [food, groceries, restaurants, ..]) = tree();
     assert_eq!(
-        tree.delete(&food),
+        tree.delete(&food, 0),
         Err(CategoriesError::HoldsCategories { category_count: 2 })
     );
-    let (_, deleted) = tree.delete(&groceries).expect("admitted");
+    let (_, deleted) = tree.delete(&groceries, 0).expect("admitted");
     assert_eq!(deleted, vec![Fact::CategoryDeleted]);
     assert_eq!(get(&tree, &restaurants).position, 1);
+}
+
+#[test]
+fn test_cat090_delete_is_refused_while_transactions_are_filed_under_it() {
+    let (mut tree, [_, groceries, ..]) = tree();
+    let before = tree.clone();
+    assert_eq!(
+        tree.delete(&groceries, 2),
+        Err(CategoriesError::HasTransactions {
+            transaction_count: 2
+        })
+    );
+    assert_eq!(tree, before);
 }
 
 #[test]
@@ -181,7 +194,7 @@ fn test_cat120_unknown_category_is_refused() {
         tree.create("X", &under(&unknown)),
         Err(CategoriesError::NotFound)
     );
-    assert_eq!(tree.delete(&unknown), Err(CategoriesError::NotFound));
+    assert_eq!(tree.delete(&unknown, 0), Err(CategoriesError::NotFound));
 }
 
 #[test]

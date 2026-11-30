@@ -24,6 +24,7 @@ export const queryKeys = {
     lists: ["accounts", "lists"] as const,
   },
   categories: { all: ["categories"] as const },
+  payees: { all: ["payees"] as const },
 };
 
 /**
@@ -40,6 +41,9 @@ export function staleKeys(changes: Changes): QueryKey[] | null {
         break;
       case "categories":
         keys.push(queryKeys.categories.all);
+        break;
+      case "payees":
+        keys.push(queryKeys.payees.all);
         break;
       default: {
         // A new domain in the bindings fails here until its facts name their keys.

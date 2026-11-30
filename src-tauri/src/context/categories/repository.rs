@@ -196,7 +196,7 @@ mod tests {
             .unwrap();
         repository.save(&first, &second).await.unwrap();
         let mut third = second.clone();
-        third.delete(&food).unwrap();
+        third.delete(&food, 0).unwrap();
         repository.save(&second, &third).await.unwrap();
         let loaded = repository.load().await.unwrap();
         assert_eq!(loaded.nodes(), third.nodes());

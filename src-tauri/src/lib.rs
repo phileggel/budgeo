@@ -17,7 +17,9 @@ use context::accounts::{
 use context::categories::{
     api as categories, repository::SqliteCategoriesRepository, service::CategoriesService,
 };
+use context::payees::{api as payees, repository::SqlitePayeesRepository, service::PayeesService};
 use newer_version::{NewerVersions, PluginReleases, api as newer};
+use use_cases::payee_categories::{PayeeCategories, api as payee_categories};
 
 /// The database's file, in the application's data folder.
 const DATABASE_FILE: &str = "budgeo.sqlite";
@@ -104,9 +106,11 @@ pub fn run() -> Result<(), tauri::Error> {
                 bus.clone(),
             ));
             app.manage(CategoriesService::new(
-                SqliteCategoriesRepository::new(pool),
-                bus,
+                SqliteCategoriesRepository::new(pool.clone()),
+                bus.clone(),
             ));
+            app.manage(PayeesService::new(SqlitePayeesRepository::new(pool), bus));
+            app.manage(PayeeCategories::default());
             app.manage(use_cases::import::folder::ImportFolder::default());
             app.manage(NewerVersions::new(PluginReleases::new(
                 app.handle().clone(),
@@ -144,7 +148,12 @@ pub fn run() -> Result<(), tauri::Error> {
             categories::rename_category,
             categories::reorder_category,
             categories::move_category,
-            categories::delete_category,
+            payee_categories::delete_category,
+            payee_categories::get_payees,
+            payee_categories::create_payee,
+            payee_categories::change_payee,
+            payees::merge_payee,
+            payees::delete_payee,
         ])
         .run(tauri::generate_context!())
 }
@@ -189,6 +198,11 @@ mod bindings {
             .register::<crate::context::categories::domain::CategoryNode>()
             .register::<crate::context::categories::domain::Place>()
             .register::<crate::context::categories::error::CategoriesError>()
+            .register::<crate::context::payees::domain::PayeeSummary>()
+            .register::<crate::context::payees::domain::PayeeValues>()
+            .register::<crate::context::payees::domain::PayeeId>()
+            .register::<crate::context::payees::domain::DefaultCategoryId>()
+            .register::<crate::context::payees::error::PayeesError>()
             .register::<newer_version::NewerVersion>()
             .register::<newer_version::DownloadProgress>()
             .register::<newer_version::NewerVersionError>()

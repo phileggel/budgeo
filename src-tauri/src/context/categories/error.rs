@@ -38,6 +38,9 @@ pub enum CategoriesError {
     /// A category that holds others (CAT-090).
     #[error("holds {category_count} categories")]
     HoldsCategories { category_count: u32 },
+    /// A category that transactions are filed under (CAT-090).
+    #[error("{transaction_count} transaction(s) filed under it")]
+    HasTransactions { transaction_count: u32 },
     /// The database could not be read or written, or holds a value the core cannot read.
     #[error("storage failure")]
     StorageFailure,

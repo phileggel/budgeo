@@ -8,6 +8,13 @@ use super::error::CategoriesError;
 use super::repository::CategoriesRepository;
 use crate::changes::{Change, ChangeBus};
 
+/// CAT-090: the number of transactions filed under a category. No transaction exists yet: it
+/// is 0 for every category until transactions are kept (#86), so CAT-090 refuses no deletion
+/// for its transactions until then.
+fn transaction_count(_category: &CategoryId) -> u32 {
+    0
+}
+
 /// The categories domain's service: one change at a time, its facts published once saved.
 pub struct CategoriesService<R> {
     repository: R,
@@ -58,7 +65,10 @@ impl<R: CategoriesRepository> CategoriesService<R> {
         self.change(|tree| tree.move_to(id, place)).await
     }
 
+    /// CAT-090, the category alone: the command `delete_category` is the use case
+    /// `payee_categories`'s, which then clears the payees' default category.
     pub async fn delete_category(&self, id: &CategoryId) -> Outcome<()> {
-        self.change(|tree| tree.delete(id)).await
+        self.change(|tree| tree.delete(id, transaction_count(id)))
+            .await
     }
 }
