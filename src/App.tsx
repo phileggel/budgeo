@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccountsView } from "./features/accounts/AccountsView";
 import { CategoriesView } from "./features/categories/CategoriesView";
+import { ImportEntry } from "./features/import/ImportEntry";
 import { useChanges } from "./features/shared/useChanges";
 import { KeyboardHelp } from "./features/shell/KeyboardHelp";
 import { Navigation, type ViewId } from "./features/shell/Navigation";
@@ -25,6 +26,7 @@ export function App() {
         <p className="px-2 pb-3 text-[15px] font-bold">{t("app.title")}</p>
         <Navigation shown={view} onShow={setView} />
         <div className="mt-auto flex flex-col gap-2 px-2 text-xs text-muted">
+          <ImportEntry />
           <KeyboardHelp />
           {info && <p className="font-mono">{t("app.version", { version: info.version })}</p>}
           {failed && (

@@ -40,8 +40,9 @@ context/<domain>/  one bounded context per core domain of the spec (today: accou
   api.rs             its commands
   error.rs           its errors
   mod.rs             its public surface
-use_cases/<name>/  what spans several contexts, calling their public surfaces (today:
-                   import, which reads the former software's exports)
+use_cases/<name>/  what spans several contexts, calling their public surfaces, with its
+                   commands in its own api.rs (today: import, which reads the former
+                   software's exports)
 agent_connection/  not yet: the agent surface (MCP), served by the running application
 command_line/      not yet: the CLI surface, calling the same contexts and use cases
 ```

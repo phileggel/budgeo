@@ -75,6 +75,7 @@ pub fn run() -> Result<(), tauri::Error> {
     tauri::Builder::default()
         .runtime(tauri_runtime_wry::Wry::default())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             // Without a log, Budgeo still starts: the log only records failures.
             match app.path().app_log_dir() {
@@ -106,6 +107,7 @@ pub fn run() -> Result<(), tauri::Error> {
                 SqliteCategoriesRepository::new(pool),
                 bus,
             ));
+            app.manage(use_cases::import::folder::ImportFolder::default());
             app.manage(NewerVersions::new(PluginReleases::new(
                 app.handle().clone(),
             )));
@@ -116,6 +118,9 @@ pub fn run() -> Result<(), tauri::Error> {
             newer::check_for_newer_version,
             newer::receive_newer_version,
             newer::install_newer_version,
+            use_cases::import::api::get_import_folder,
+            use_cases::import::api::choose_import_folder,
+            use_cases::import::api::import_former_software,
             accounts::prepare_first_start,
             accounts::get_accounts,
             accounts::get_account_lists,
@@ -186,7 +191,10 @@ mod bindings {
             .register::<crate::context::categories::error::CategoriesError>()
             .register::<newer_version::NewerVersion>()
             .register::<newer_version::DownloadProgress>()
-            .register::<newer_version::NewerVersionError>();
+            .register::<newer_version::NewerVersionError>()
+            .register::<crate::use_cases::import::ImportResult>()
+            .register::<crate::use_cases::import::ImportProgress>()
+            .register::<crate::use_cases::import::ImportError>();
         specta_typescript::Typescript::default()
             .export_to("../src/bindings.ts", &types, specta_serde::Format)
             .expect("the bindings are written");

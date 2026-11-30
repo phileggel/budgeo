@@ -31,6 +31,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["f
 tracing-appender = "0.2"
 quick-xml = "0.42"
 encoding_rs = "0.8"
+tauri-plugin-dialog = "=3.0.0-alpha.4"
 
 [dev-dependencies]
 base64 = "0.23"

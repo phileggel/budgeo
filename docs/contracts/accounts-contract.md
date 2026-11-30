@@ -1,29 +1,32 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-150, ACC-200), `core/import.md` (IMP-010, IMP-020, IMP-030, IMP-040, IMP-070), #83
+> Last updated by: `core/accounts.md` (ACC-150, ACC-200), `core/import.md` (IMP-010 to IMP-140), `surfaces/frontend/import.md` (IMV-020, IMV-040, IMV-070, IMV-120), #83
 
 ## Commands
 
-| Command                 | Args                                                | Return             | Errors                                                                                                                                                    |
-| ----------------------- | --------------------------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `prepare_first_start`   | `language: Language`                                | `()`               | `StorageFailure`                                                                                                                                          |
-| `get_accounts`          | —                                                   | `AccountsOverview` | `StorageFailure`                                                                                                                                          |
-| `get_account_lists`     | —                                                   | `AccountLists`     | `StorageFailure`                                                                                                                                          |
-| `create_account_group`  | `name: String`                                      | `AccountGroupId`   | `Refused` (ACC-020), `StorageFailure`                                                                                                                     |
-| `rename_account_group`  | `account_group_id: AccountGroupId`, `name: String`  | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                               |
-| `reorder_account_group` | `account_group_id: AccountGroupId`, `position: u32` | `()`               | `PositionOutOfRange` (ACC-070), `NotFound` (ACC-310), `StorageFailure`                                                                                    |
-| `delete_account_group`  | `account_group_id: AccountGroupId`                  | `()`               | `InUse` (ACC-080), `NotFound` (ACC-310), `StorageFailure`                                                                                                 |
-| `create_bank`           | `name: String`                                      | `BankId`           | `Refused` (ACC-020), `StorageFailure`                                                                                                                     |
-| `rename_bank`           | `bank_id: BankId`, `name: String`                   | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                               |
-| `delete_bank`           | `bank_id: BankId`                                   | `()`               | `InUse` (ACC-110), `NotFound` (ACC-310), `StorageFailure`                                                                                                 |
-| `create_holder`         | `name: String`                                      | `HolderId`         | `Refused` (ACC-020), `StorageFailure`                                                                                                                     |
-| `rename_holder`         | `holder_id: HolderId`, `name: String`               | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                               |
-| `delete_holder`         | `holder_id: HolderId`                               | `()`               | `InUse` (ACC-140), `NotFound` (ACC-310), `StorageFailure`                                                                                                 |
-| `create_account`        | `account: NewAccount`                               | `AccountId`        | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), the boundary's argument error (a host string, ACC-010), `StorageFailure`                       |
-| `change_account`        | `account_id: AccountId`, `account: AccountValues`   | `()`               | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-010), `StorageFailure` |
-| `reorder_account`       | `account_id: AccountId`, `position: u32`            | `()`               | `PositionOutOfRange` (ACC-230), `NotFound` (ACC-310), `StorageFailure`                                                                                    |
-| `close_account`         | `account_id: AccountId`                             | `()`               | `AlreadyClosed` (ACC-280), `NotFound` (ACC-310), `StorageFailure`                                                                                         |
-| `reopen_account`        | `account_id: AccountId`                             | `()`               | `AlreadyOpen` (ACC-290), `NotFound` (ACC-310), `StorageFailure`                                                                                           |
+| Command                  | Args                                                         | Return             | Errors                                                                                                                                                        |
+| ------------------------ | ------------------------------------------------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prepare_first_start`    | `language: Language`                                         | `()`               | `StorageFailure`                                                                                                                                              |
+| `get_accounts`           | —                                                            | `AccountsOverview` | `StorageFailure`                                                                                                                                              |
+| `get_account_lists`      | —                                                            | `AccountLists`     | `StorageFailure`                                                                                                                                              |
+| `create_account_group`   | `name: String`                                               | `AccountGroupId`   | `Refused` (ACC-020), `StorageFailure`                                                                                                                         |
+| `rename_account_group`   | `account_group_id: AccountGroupId`, `name: String`           | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                                   |
+| `reorder_account_group`  | `account_group_id: AccountGroupId`, `position: u32`          | `()`               | `PositionOutOfRange` (ACC-070), `NotFound` (ACC-310), `StorageFailure`                                                                                        |
+| `delete_account_group`   | `account_group_id: AccountGroupId`                           | `()`               | `InUse` (ACC-080), `NotFound` (ACC-310), `StorageFailure`                                                                                                     |
+| `create_bank`            | `name: String`                                               | `BankId`           | `Refused` (ACC-020), `StorageFailure`                                                                                                                         |
+| `rename_bank`            | `bank_id: BankId`, `name: String`                            | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                                   |
+| `delete_bank`            | `bank_id: BankId`                                            | `()`               | `InUse` (ACC-110), `NotFound` (ACC-310), `StorageFailure`                                                                                                     |
+| `create_holder`          | `name: String`                                               | `HolderId`         | `Refused` (ACC-020), `StorageFailure`                                                                                                                         |
+| `rename_holder`          | `holder_id: HolderId`, `name: String`                        | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                                   |
+| `delete_holder`          | `holder_id: HolderId`                                        | `()`               | `InUse` (ACC-140), `NotFound` (ACC-310), `StorageFailure`                                                                                                     |
+| `create_account`         | `account: NewAccount`                                        | `AccountId`        | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), the boundary's argument error (a host string, ACC-010), `StorageFailure`                           |
+| `change_account`         | `account_id: AccountId`, `account: AccountValues`            | `()`               | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-010), `StorageFailure`     |
+| `reorder_account`        | `account_id: AccountId`, `position: u32`                     | `()`               | `PositionOutOfRange` (ACC-230), `NotFound` (ACC-310), `StorageFailure`                                                                                        |
+| `close_account`          | `account_id: AccountId`                                      | `()`               | `AlreadyClosed` (ACC-280), `NotFound` (ACC-310), `StorageFailure`                                                                                             |
+| `reopen_account`         | `account_id: AccountId`                                      | `()`               | `AlreadyOpen` (ACC-290), `NotFound` (ACC-310), `StorageFailure`                                                                                               |
+| `get_import_folder`      | —                                                            | `Option<String>`   | _Cannot fail: it reads the folder Budgeo holds since it started (IMV-070)._                                                                                   |
+| `choose_import_folder`   | —                                                            | `Option<String>`   | _Cannot fail: none when the owner chooses no folder (IMV-020)._                                                                                               |
+| `import_former_software` | `language: Language`, `on_progress: Channel<ImportProgress>` | `ImportResult`     | `NoFolderChosen` (IMV-120), `FolderUnreadable`, `NoAccountExport`, `NoAccountGroupReport`, `SeveralAccountGroupReports` (IMP-020), `StorageFailure` (IMP-100) |
 
 - `prepare_first_start` applies ACC-030. The frontend calls it when Budgeo starts, before
   `get_accounts` (ACV-010), with the interface's language. _It cannot be refused: ACC-030
@@ -51,8 +54,40 @@
   change. Its facts come in the order renamed, moved, opening balance, opening date,
   details, totals; one `account_details_changed` however many details differ.
 
+- `choose_import_folder` opens the system's folder chooser; the folder chosen becomes the
+  import's, and `import_former_software` reads that folder and no other (backend rules:
+  a path from outside is read only where the owner chose it); none: the owner chose no folder,
+  and the folder held for the import stays as it was (IMV-020).
+  `get_import_folder`, called as the dialog opens, gives the folder of the last import since
+  Budgeo started (an import that returned an `ImportResult`; one refused with an
+  `ImportError` does not count), none when there was none, and makes it the import's folder again, so a
+  folder chosen and left without importing is dropped (IMV-040, IMV-070). Both folders are
+  held until Budgeo closes. The import applies IMP-010 to IMP-140 through `create_account_group`'s,
+  `create_account`'s and `close_account`'s rules, and records their facts and no other
+  (IMP-120); `language` names the account group To sort as ACC-030 names the first ones
+  (IMP-080). Each account export gone through sends an `ImportProgress` (IMP-140). The import
+  never stops between two creations: one that fails is refused as `creation_failed` and the
+  import goes on (IMP-100); `storage_failure` comes before any creation. Only Budgeo closing
+  stops it before its end, and what it created then stays (IMP-100, IMP-110).
+
 ## Shared types
 
+- **`Channel<T>`**: the host's channel from the core to the window, which the frontend makes
+  (`Channel` of `@tauri-apps/api/core`) and listens to; each message is one `T`.
+- **`ImportProgress`**: `done: u32`, `count: u32`, account exports gone through of how many the
+  folder holds (IMP-140).
+- **`ImportResult`**: `created_open: u32`, `created_to_sort: u32`, `already_there: u32`,
+  `account_groups_created: u32`, `refused: Vec<ImportRefusal>` (IMP-130).
+- **`ImportRefusal`**: `what: String`, an account export by its file's name, or an account or
+  an account group by its name; `reason: ImportRefusalReason`.
+- **`ImportRefusalReason`**, by its `code`: `unreadable` with `line: u32`, `file_unreadable`,
+  `not_an_account_export` (IMP-030), `name_repeated` (IMP-060), `name_empty`,
+  `name_too_long` (IMP-090), `creation_failed` (IMP-100). An account of a refused account
+  group is refused with its account group's reason (IMP-090).
+- **`ImportError`**, by its `code`: `no_folder_chosen` (IMV-120), `folder_unreadable`,
+  `no_account_export`, `no_account_group_report`, `several_account_group_reports` (IMP-020),
+  `storage_failure`: the accounts could not be read before the import began, and nothing was
+  created (IMP-100).
 - **`AccountGroupId`, `BankId`, `HolderId`, `AccountId`**: `struct Id(String)`, an identity
   the core makes (a UUID), never reused; a `string` in TypeScript.
 - **`Amount`**: `Amount(i64)`, euros as a signed whole number of cents (ACC-010); exported
@@ -193,3 +228,6 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
   `holder_ids` admitted, from `core/accounts.md` (ACC-150, ACC-200) (#83).
 - 2026-11-30 — the former software's exports, read by the import, from `core/import.md`
   (IMP-010, IMP-020, IMP-030, IMP-040, IMP-070) (#83).
+- 2026-11-30 — the import's commands `get_import_folder`, `choose_import_folder` and
+  `import_former_software`, with their types, from `core/import.md` (IMP-010 to IMP-140) and
+  `surfaces/frontend/import.md` (IMV-020, IMV-040, IMV-070, IMV-120) (#83).

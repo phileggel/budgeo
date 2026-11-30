@@ -1,7 +1,9 @@
 //! The import of the former software's account groups and accounts (`core/import.md`, IMP),
 //! through the accounts context's public surface. The exports' formats: `exports.rs`.
 
+pub mod api;
 mod exports;
+pub mod folder;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -37,6 +39,9 @@ pub enum ImportError {
     /// IMP-020.
     #[error("several account group reports")]
     SeveralAccountGroupReports,
+    /// No folder was chosen before the import (IMV-120).
+    #[error("no folder chosen")]
+    NoFolderChosen,
     /// The accounts could not be read; nothing was created (IMP-100).
     #[error("storage failure")]
     StorageFailure,
@@ -79,7 +84,7 @@ pub struct ImportResult {
 
 /// How far the import has gone: account exports gone through, of how many (IMP-140).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
-pub struct Progress {
+pub struct ImportProgress {
     pub done: u32,
     pub count: u32,
 }
@@ -97,14 +102,14 @@ pub async fn import_former_software<R: AccountsRepository>(
     folder: &Path,
     language: Language,
     today: NaiveDate,
-    mut progress: impl FnMut(Progress),
+    mut progress: impl FnMut(ImportProgress),
 ) -> Result<ImportResult, ImportError> {
     let (files, report) = read_folder(folder)?;
     let count = u32::try_from(files.len()).unwrap_or(u32::MAX);
     let mut done = 0;
-    let mut step = |progress: &mut dyn FnMut(Progress)| {
+    let mut step = |progress: &mut dyn FnMut(ImportProgress)| {
         done += 1;
-        progress(Progress { done, count });
+        progress(ImportProgress { done, count });
     };
     let overview = accounts.accounts().await.map_err(|error| {
         tracing::error!(target: logging::IMPORT, error = ?error, "the accounts cannot be read");

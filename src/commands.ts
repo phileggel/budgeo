@@ -4,7 +4,8 @@
 // included; a failed command rejects with its AccountsError. The newer-version commands are
 // the view `shell`'s (SHV-100 to SHV-140); one that fails rejects with its NewerVersionError.
 // The categories commands are those of docs/contracts/categories-contract.md; a failed one
-// rejects with its CategoriesError.
+// rejects with its CategoriesError. The import's commands are in the accounts contract; one
+// that fails rejects with its ImportError.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   AccountGroupId,
@@ -18,6 +19,8 @@ import type {
   CategoryNode,
   DownloadProgress,
   HolderId,
+  ImportProgress,
+  ImportResult,
   Language,
   NewAccount,
   NewerVersion,
@@ -30,6 +33,13 @@ export const commands = {
   receiveNewerVersion: (onProgress: (progress: DownloadProgress) => void): Promise<null> =>
     invoke("receive_newer_version", { on_progress: new Channel(onProgress) }),
   installNewerVersion: (): Promise<null> => invoke("install_newer_version"),
+  getImportFolder: (): Promise<string | null> => invoke("get_import_folder"),
+  chooseImportFolder: (): Promise<string | null> => invoke("choose_import_folder"),
+  importFormerSoftware: (
+    language: Language,
+    onProgress: (progress: ImportProgress) => void,
+  ): Promise<ImportResult> =>
+    invoke("import_former_software", { language, on_progress: new Channel(onProgress) }),
   prepareFirstStart: (language: Language): Promise<null> =>
     invoke("prepare_first_start", { language }),
   getAccounts: (): Promise<AccountsOverview> => invoke("get_accounts"),
