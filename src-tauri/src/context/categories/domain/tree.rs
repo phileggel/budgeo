@@ -314,14 +314,18 @@ impl CategoryTree {
         Ok(((), vec![Fact::CategoryMoved]))
     }
 
-    /// CAT-090.
-    pub fn delete(&mut self, id: &CategoryId) -> Outcome<()> {
+    /// CAT-090, given the number of transactions filed under the category. The payees whose
+    /// default category it was are the use case `payee_categories`'s.
+    pub fn delete(&mut self, id: &CategoryId, transaction_count: u32) -> Outcome<()> {
         let category = self.find(id)?.clone();
         let held = self.count(id);
         if held > 0 {
             return Err(CategoriesError::HoldsCategories {
                 category_count: held,
             });
+        }
+        if transaction_count > 0 {
+            return Err(CategoriesError::HasTransactions { transaction_count });
         }
         self.close_gap(&category);
         self.categories.retain(|c| &c.id != id);

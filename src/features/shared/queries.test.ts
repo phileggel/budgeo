@@ -36,3 +36,14 @@ describe("the categories' facts (#18)", () => {
     ).toEqual([queryKeys.categories.all]);
   });
 });
+
+describe("the payees' facts (#19)", () => {
+  it("a payees change makes the payees' readings stale", () => {
+    expect(
+      staleKeys({
+        changes: [{ domain: "payees", facts: ["payee_default_category_changed"] }],
+        everything: false,
+      }),
+    ).toEqual([queryKeys.payees.all]);
+  });
+});

@@ -4,8 +4,9 @@
 // included; a failed command rejects with its AccountsError. The newer-version commands are
 // the view `shell`'s (SHV-100 to SHV-140); one that fails rejects with its NewerVersionError.
 // The categories commands are those of docs/contracts/categories-contract.md; a failed one
-// rejects with its CategoriesError. The import's commands are in the accounts contract; one
-// that fails rejects with its ImportError.
+// rejects with its CategoriesError. The payees commands are those of
+// docs/contracts/payees-contract.md; a failed one rejects with its PayeesError. The import's
+// commands are in the accounts contract; one that fails rejects with its ImportError.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   AccountGroupId,
@@ -24,6 +25,9 @@ import type {
   Language,
   NewAccount,
   NewerVersion,
+  PayeeId,
+  PayeeSummary,
+  PayeeValues,
   Place,
 } from "./bindings";
 
@@ -81,6 +85,13 @@ export const commands = {
     invoke("move_category", { category_id: categoryId, place }),
   deleteCategory: (categoryId: CategoryId): Promise<null> =>
     invoke("delete_category", { category_id: categoryId }),
+  getPayees: (): Promise<PayeeSummary[]> => invoke("get_payees"),
+  createPayee: (payee: PayeeValues): Promise<PayeeId> => invoke("create_payee", { payee }),
+  changePayee: (payeeId: PayeeId, payee: PayeeValues): Promise<null> =>
+    invoke("change_payee", { payee_id: payeeId, payee }),
+  mergePayee: (payeeId: PayeeId, keptPayeeId: PayeeId): Promise<null> =>
+    invoke("merge_payee", { payee_id: payeeId, kept_payee_id: keptPayeeId }),
+  deletePayee: (payeeId: PayeeId): Promise<null> => invoke("delete_payee", { payee_id: payeeId }),
 };
 
 /** The event the core's changes reach the window by (ADR-002): its payload is `Changes`. */

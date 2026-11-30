@@ -10,6 +10,7 @@ use tokio::sync::broadcast::{self, error::RecvError};
 
 use crate::context::accounts::domain::Fact as AccountsFact;
 use crate::context::categories::domain::Fact as CategoriesFact;
+use crate::context::payees::domain::Fact as PayeesFact;
 use crate::logging;
 
 /// The facts of one committed write, by the domain that made it.
@@ -18,6 +19,7 @@ use crate::logging;
 pub enum Change {
     Accounts(Vec<AccountsFact>),
     Categories(Vec<CategoriesFact>),
+    Payees(Vec<PayeesFact>),
 }
 
 /// How many changes wait for the forwarder before the oldest are lost (then the window reads

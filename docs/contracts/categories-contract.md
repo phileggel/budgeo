@@ -1,6 +1,6 @@
 # Categories contract
 
-> Last updated by: `core/categories.md` (CAT-010 to CAT-120)
+> Last updated by: `core/categories.md` (CAT-090)
 
 ## Commands
 
@@ -11,18 +11,29 @@
 | `rename_category`  | `category_id: CategoryId`, `name: String`  | `()`                | `Refused` (CAT-010), `NotFound` (CAT-120), `StorageFailure`                                                           |
 | `reorder_category` | `category_id: CategoryId`, `position: u32` | `()`                | `PositionOutOfRange` (CAT-070), `NotFound` (CAT-120), `StorageFailure`                                                |
 | `move_category`    | `category_id: CategoryId`, `place: Place`  | `()`                | `OtherKind` (CAT-020, CAT-080), `InsideItself` (CAT-080), `TooDeep` (CAT-080), `NotFound` (CAT-120), `StorageFailure` |
-| `delete_category`  | `category_id: CategoryId`                  | `()`                | `HoldsCategories` (CAT-090), `NotFound` (CAT-120), `StorageFailure`                                                   |
+| `delete_category`  | `category_id: CategoryId`                  | `()`                | `HoldsCategories` (CAT-090), `HasTransactions` (CAT-090), `NotFound` (CAT-120), `StorageFailure`                      |
 
 - `rename_category` to the name it has, `reorder_category` to its own position, and
   `move_category` where it already is are admitted, change nothing and record no fact
   (CAT-110).
+- `delete_category` is the use case `payee_categories`'s (CAT-090): once the category is
+  deleted, every payee whose default category it was has none, each recording
+  `payee_default_category_changed` (`payees-contract.md`) in a payees change after the
+  categories change. A refused deletion changes no payee.
+- Budgeo keeps no transactions yet (#86). Until it does, every category has 0 transactions
+  filed under it, so `delete_category` never fails with `has_transactions`.
+- The category and its payees are two writes, one per domain. When the payees cannot be
+  written after the category is deleted, the category stays deleted and the command fails
+  with `storage_failure`; the payees that still hold the category read it as none
+  (`get_payees`, `payees-contract.md`).
 - `get_categories` reads CAT-030, CAT-060 and CAT-100: every category, from which the window
   builds the tree by each one's `category_group_id` and `position`.
 - _A command fails with `not_found` before anything else is checked. Then `create_category`
   checks the level (`too_deep`) before the name (`refused`); `move_category` checks the
   destination's kind (`other_kind`), then whether it is the category or one it holds
   (`inside_itself`), then whether it is already there (no fact), then the level
-  (`too_deep`)._
+  (`too_deep`); `delete_category` checks the categories it holds (`holds_categories`) before
+  its transactions (`has_transactions`)._
 
 ## Shared types
 
@@ -42,6 +53,8 @@
   - `position_out_of_range` (CAT-070), `too_deep` (CAT-030), `other_kind` (CAT-020),
     `inside_itself` (CAT-080);
   - `holds_categories`, with `category_count: u32` (CAT-090, CAT-100);
+  - `has_transactions`, with `transaction_count: u32`: transactions are filed under the
+    category (CAT-090);
   - `storage_failure`: the database could not be read or written, or holds a value the core
     cannot read.
 - **`Change`**, its variant for this domain: `{ domain: "categories", facts: Vec<CategoryFact> }`
@@ -63,3 +76,6 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
 ## Changelog
 
 - 2026-11-29 — created, from `core/categories.md` (CAT-010 to CAT-120) (#18).
+- 2026-11-30 — `delete_category` becomes the use case `payee_categories`'s, same name and
+  arguments, clears the deleted category from the payees' default category, and names
+  `has_transactions`, from `core/categories.md` (CAT-090) (#19).

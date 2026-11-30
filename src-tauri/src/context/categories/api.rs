@@ -1,4 +1,6 @@
-//! The categories domain's commands (`docs/contracts/categories-contract.md`).
+//! The categories domain's commands (`docs/contracts/categories-contract.md`);
+//! `delete_category` is the use case `payee_categories`'s, as it clears the payees' default
+//! category (CAT-090).
 
 use tauri::State;
 
@@ -56,12 +58,4 @@ pub async fn move_category(
     place: Place,
 ) -> Result<(), CategoriesError> {
     without_facts(categories.move_category(&category_id, &place).await)
-}
-
-#[tauri::command(rename_all = "snake_case")]
-pub async fn delete_category(
-    categories: State<'_, Categories>,
-    category_id: CategoryId,
-) -> Result<(), CategoriesError> {
-    without_facts(categories.delete_category(&category_id).await)
 }

@@ -131,6 +131,8 @@ export type CategoriesError =
 { code: "inside_itself" } | 
 /**  A category that holds others (CAT-090). */
 { code: "holds_categories"; category_count: number } | 
+/**  A category that transactions are filed under (CAT-090). */
+{ code: "has_transactions"; transaction_count: number } | 
 /**  The database could not be read or written, or holds a value the core cannot read. */
 { code: "storage_failure" };
 
@@ -158,7 +160,7 @@ export type CategoryNode = {
 export type CategoryRefusal = "name_empty" | "name_too_long" | "name_taken";
 
 /**  The facts of one committed write, by the domain that made it. */
-export type Change = { domain: "accounts"; facts: Fact[] } | { domain: "categories"; facts: CategoryFact[] };
+export type Change = { domain: "accounts"; facts: Fact[] } | { domain: "categories"; facts: CategoryFact[] } | { domain: "payees"; facts: PayeeFact[] };
 
 /**
  *  What the window is told: the changes of a short span, and whether some were lost, so that
@@ -168,6 +170,13 @@ export type Changes = {
 	changes: Change[],
 	everything: boolean,
 };
+
+/**
+ *  A payee's default category (PAY-020): the identity of a category, which another context
+ *  (categories) owns. The payees domain holds it as it is given and never reads the category;
+ *  whether it exists is checked by the use case `payee_categories`.
+ */
+export type DefaultCategoryId = string;
 
 /**  How much of the newer version has been received, from 0 to 100 (SHV-080). */
 export type DownloadProgress = {
@@ -274,6 +283,49 @@ export type NewerVersionError =
 { code: "nothing_received" } | 
 /**  The installation could not start (SHV-050). */
 { code: "not_installed" };
+
+/**  A fact a rule records. It is not stored: it names the change (the contract's Events). */
+export type PayeeFact = "payee_created" | "payee_renamed" | "payee_default_category_changed" | "payee_note_changed" | "payees_merged" | "payee_deleted";
+
+/**  A payee's identity. */
+export type PayeeId = string;
+
+/**
+ *  One refused value (PAY-010, PAY-030); `default_category_unknown`: a default category that
+ *  does not exist (PAY-020, PAY-100).
+ */
+export type PayeeRefusal = "name_empty" | "name_too_long" | "name_taken" | "default_category_unknown" | "note_too_long";
+
+/**  A payee as the view reads it, with its transaction count (PAY-090, PAY-110). */
+export type PayeeSummary = {
+	payee_id: PayeeId,
+	name: string,
+	default_category_id: DefaultCategoryId | null,
+	note: string | null,
+	transaction_count: number,
+};
+
+/**  Every value of a payee the owner sets (`create_payee`, `change_payee`). */
+export type PayeeValues = {
+	name: string,
+	/**  None: the payee has no default category. */
+	default_category_id: DefaultCategoryId | null,
+	/**  None: the payee has no note. */
+	note: string | null,
+};
+
+/**  Why a command of the payees domain failed. */
+export type PayeesError = 
+/**  Every refused value at once (PAY-040, PAY-050, as ACC-390 says). */
+{ code: "refused"; refusals: PayeeRefusal[] } | 
+/**  A payee, or the payee a merge keeps, that does not exist (PAY-100). */
+{ code: "not_found" } | 
+/**  A payee merged into itself (PAY-060). */
+{ code: "merged_into_itself" } | 
+/**  A payee that transactions have (PAY-070, PAY-090). */
+{ code: "has_transactions"; transaction_count: number } | 
+/**  The database could not be read or written, or holds a value the core cannot read. */
+{ code: "storage_failure" };
 
 /**  Where a category goes: at the top of a kind, or under another category (CAT-040, CAT-080). */
 export type Place = { at: "top"; kind: CategoryKind } | { at: "under"; category_id: CategoryId };
