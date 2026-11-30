@@ -20,11 +20,7 @@ pub async fn get_payees(
     payees: State<'_, Payees>,
     transactions: State<'_, Transactions>,
 ) -> Result<Vec<PayeeSummary>, PayeesError> {
-    let counts = transactions
-        .transaction_counts()
-        .await
-        .map_err(|_| PayeesError::StorageFailure)?;
-    use_case.payees(&categories, &payees, &counts).await
+    use_case.payees(&categories, &payees, &transactions).await
 }
 
 #[tauri::command(rename_all = "snake_case")]

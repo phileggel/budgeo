@@ -159,9 +159,8 @@ async fn payee(core: &Core, name: &str) -> PayeeId {
 
 /// The payees as `get_payees` reads them, with the transactions' counts (PAY-090).
 async fn payees_read(core: &Core) -> Vec<PayeeSummary> {
-    let counts = core.transactions.transaction_counts().await.expect("read");
     PayeeCategories::default()
-        .payees(&core.categories, &core.payees, &counts)
+        .payees(&core.categories, &core.payees, &core.transactions)
         .await
         .expect("read")
 }

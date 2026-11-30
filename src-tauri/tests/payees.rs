@@ -471,9 +471,8 @@ async fn test_cat090_payees_not_written_after_a_deletion_read_its_category_as_no
     assert_eq!(deleted, Err(CategoriesError::StorageFailure));
     failing.store(false, Ordering::SeqCst);
     assert_eq!(categories.categories().await, Ok(vec![]));
-    let counts = transactions.transaction_counts().await.expect("read");
     let read = use_case
-        .payees(&categories, &payees, &counts)
+        .payees(&categories, &payees, &transactions)
         .await
         .expect("read");
     assert_eq!(read.len(), 1);

@@ -42,8 +42,7 @@ never states a business rule: it cites the spec's rule IDs.
   account): the accounts' and the transactions' changes. Each contract's `Change` says which
   readings its facts touch. A `Change` may carry no fact: when an operation saved a write and
   then failed, its domain tells the window what the saved write changed, and the window reads
-  again what that domain and its `account_id` name (for a merge of payees whose payees could
-  not be written, every account's transactions). The window gets them as the window event **`changes`**, whose
+  again what that domain and its `account_id` name. The window gets them as the window event **`changes`**, whose
   payload **`Changes`** holds `changes: Vec<Change>` gathered over a short span and
   `everything: bool`, true when some were lost, so the window reads everything again.
 

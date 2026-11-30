@@ -21,9 +21,7 @@ use crate::context::payees::domain::{
 use crate::context::payees::error::PayeesError;
 use crate::context::payees::repository::PayeesRepository;
 use crate::context::payees::service::PayeesService;
-use crate::context::transactions::domain::{
-    CategoryId as TransactionsCategoryId, PayeeId as TransactionsPayeeId,
-};
+use crate::context::transactions::domain::CategoryId as TransactionsCategoryId;
 use crate::context::transactions::repository::TransactionsRepository;
 use crate::context::transactions::service::TransactionsService;
 use crate::logging;
@@ -55,12 +53,17 @@ impl PayeeCategories {
     /// counts them. A default category that no category has reads as none: a category deleted
     /// whose payees could not be written after it (`delete_category`) leaves none on them, and
     /// changing such a payee clears it.
-    pub async fn payees<C: CategoriesRepository, P: PayeesRepository>(
+    pub async fn payees<C: CategoriesRepository, P: PayeesRepository, T: TransactionsRepository>(
         &self,
         categories: &CategoriesService<C>,
         payees: &PayeesService<P>,
-        transaction_counts: &HashMap<TransactionsPayeeId, u32>,
+        transactions: &TransactionsService<T>,
     ) -> Result<Vec<PayeeSummary>, PayeesError> {
+        // PAY-090: the counts from the transactions; their failure was logged where it failed.
+        let transaction_counts = transactions
+            .transaction_counts()
+            .await
+            .map_err(|_| PayeesError::StorageFailure)?;
         let existing = existing_categories(categories).await?;
         let counts: HashMap<PayeeId, u32> = transaction_counts
             .iter()
