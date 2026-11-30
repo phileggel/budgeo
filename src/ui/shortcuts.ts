@@ -6,6 +6,15 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
  */
 export const KEEPS_TYPING = { "data-keeps-typing": "" };
 
+/**
+ * Marks a field where the shell's keys keep their meaning while it has the focus: a search field
+ * (PYV-290). Any other field keeps every key for what is typed (UXC-160).
+ */
+export const SHELL_KEYS_ACT = { "data-shell-keys": "" };
+
+/** What keeps the shell's keys for itself: a name typed in place, an open menu (UXC-410). */
+export const KEEPS_SHELL_KEYS = "input:not([data-shell-keys]), textarea, [role='menu']";
+
 /** A key and what it does where it acts (KSV-030). */
 export type Shortcut = { keys: string[]; label: string };
 

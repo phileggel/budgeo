@@ -7,15 +7,9 @@ import { Dialog } from "../../ui/Dialog";
 import { KeyTip } from "../../ui/KeyTip";
 import { useShortcuts } from "../../ui/shortcuts";
 import { TextField } from "../../ui/TextField";
+import { byName } from "../shared/lists";
 import { Choice } from "./Choice";
-import {
-  ACCOUNT_TYPES,
-  type AccountField,
-  amountForInput,
-  byName,
-  readAmount,
-  today,
-} from "./presenter";
+import { ACCOUNT_TYPES, type AccountField, amountForInput, readAmount, today } from "./presenter";
 import { useAccountSave } from "./useAccounts";
 
 type Errors = Partial<Record<AccountField, string>>;

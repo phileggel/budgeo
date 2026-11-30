@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { AccountsView } from "./features/accounts/AccountsView";
 import { CategoriesView } from "./features/categories/CategoriesView";
 import { ImportEntry } from "./features/import/ImportEntry";
+import { PayeesView } from "./features/payees/PayeesView";
 import { useChanges } from "./features/shared/useChanges";
 import { KeyboardHelp } from "./features/shell/KeyboardHelp";
 import { Navigation, type ViewId } from "./features/shell/Navigation";
@@ -38,7 +39,9 @@ export function App() {
         </div>
       </aside>
       <main className="flex min-h-0 flex-col">
-        {view === "accounts" ? <AccountsView /> : <CategoriesView />}
+        {view === "accounts" && <AccountsView />}
+        {view === "categories" && <CategoriesView />}
+        {view === "payees" && <PayeesView />}
       </main>
     </div>
   );

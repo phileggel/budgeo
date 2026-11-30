@@ -9,11 +9,12 @@ import { KeyTip } from "../../ui/KeyTip";
 import { Menu, type MenuEntry } from "../../ui/Menu";
 import { useShortcuts } from "../../ui/shortcuts";
 import { droppedPosition, useDragReorder } from "../../ui/useDragReorder";
+import { nextSelection } from "../shared/lists";
 import { AccountDialog } from "./AccountDialog";
 import { AccountRow } from "./AccountRow";
 import { CloseDialog } from "./CloseDialog";
 import { ListsDialog } from "./ListsDialog";
-import { nextSelection, shownAccounts, shownGroups } from "./presenter";
+import { shownAccounts, shownGroups } from "./presenter";
 import { useAccountWrites } from "./useAccounts";
 
 type Open =

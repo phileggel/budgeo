@@ -10,7 +10,8 @@ import { Menu, type MenuEntry } from "../../ui/Menu";
 import { MoreMark } from "../../ui/MoreMark";
 import { KEEPS_TYPING, useShortcuts } from "../../ui/shortcuts";
 import { droppedPosition, useDragReorder } from "../../ui/useDragReorder";
-import { byName, type ListKind } from "./presenter";
+import { byName } from "../shared/lists";
+import type { ListKind } from "./presenter";
 import { type ListFailure, useListWrites } from "./useAccounts";
 
 type Item = { id: string; name: string; account_count: number };
