@@ -6,7 +6,7 @@ import { Dialog } from "../../ui/Dialog";
 import { KeyTip } from "../../ui/KeyTip";
 import { useShortcuts } from "../../ui/shortcuts";
 import { TextField } from "../../ui/TextField";
-import { refusalMessage, summaryOf } from "./presenter";
+import { refusalMessage, summaryParts } from "./presenter";
 import { type ImportState, useImport } from "./useImport";
 
 /**
@@ -178,6 +178,12 @@ function Progress({ progress }: { progress: ImportProgress | null }) {
 /** IMV-100, IMV-110: what the import brought, and each refusal with its reason. */
 function Result({ result, stopped }: { result: ImportResult; stopped: boolean }) {
   const { t } = useTranslation();
+  const summary = t(
+    "import.summary",
+    Object.fromEntries(
+      Object.entries(summaryParts(result)).map(([part, [key, count]]) => [part, t(key, { count })]),
+    ),
+  );
   return (
     <div className="flex flex-col gap-3">
       {stopped && (
@@ -185,7 +191,7 @@ function Result({ result, stopped }: { result: ImportResult; stopped: boolean })
           {t("conventions.changeFailed")}
         </p>
       )}
-      <p>{summaryOf(result, t)}</p>
+      <p>{summary}</p>
       {result.refused.length > 0 && (
         <div>
           <p className="mb-1 font-semibold text-negative">

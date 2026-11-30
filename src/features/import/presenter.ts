@@ -1,4 +1,3 @@
-import type { TFunction } from "i18next";
 import type { ImportError, ImportRefusalReason, ImportResult } from "../../bindings";
 
 /** IMV-090, IMV-120: the message of a folder the import refused; null for any other failure. */
@@ -39,12 +38,12 @@ export function refusalMessage(reason: ImportRefusalReason): [string] | [string,
   }
 }
 
-/** IMV-100: what the import brought, each count with its singular. */
-export function summaryOf(result: ImportResult, t: TFunction): string {
-  return t("import.summary", {
-    imported: t("import.imported", { count: result.created_open }),
-    groups: t("import.groupsCreated", { count: result.account_groups_created }),
-    sorted: t("import.sorted", { count: result.created_to_sort }),
-    there: t("import.alreadyThere", { count: result.already_there }),
-  });
+/** IMV-100: what the import brought, each part's translation key with its count. */
+export function summaryParts(result: ImportResult): Record<string, [string, number]> {
+  return {
+    imported: ["import.imported", result.created_open],
+    groups: ["import.groupsCreated", result.account_groups_created],
+    sorted: ["import.sorted", result.created_to_sort],
+    there: ["import.alreadyThere", result.already_there],
+  };
 }

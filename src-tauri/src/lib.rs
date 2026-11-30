@@ -107,7 +107,7 @@ pub fn run() -> Result<(), tauri::Error> {
                 SqliteCategoriesRepository::new(pool),
                 bus,
             ));
-            app.manage(use_cases::import::api::ImportFolder::default());
+            app.manage(use_cases::import::folder::ImportFolder::default());
             app.manage(NewerVersions::new(PluginReleases::new(
                 app.handle().clone(),
             )));

@@ -3,6 +3,7 @@
 
 pub mod api;
 mod exports;
+pub mod folder;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
