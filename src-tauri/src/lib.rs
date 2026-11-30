@@ -3,6 +3,7 @@ pub mod changes;
 pub mod context;
 pub mod logging;
 pub mod newer_version;
+pub mod use_cases;
 
 use std::error::Error;
 

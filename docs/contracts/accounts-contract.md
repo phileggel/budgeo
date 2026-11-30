@@ -1,6 +1,6 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-150, ACC-200), #83
+> Last updated by: `core/accounts.md` (ACC-150, ACC-200), `core/import.md` (IMP-010, IMP-020, IMP-030, IMP-040, IMP-070), #83
 
 ## Commands
 
@@ -120,6 +120,33 @@
   with the first view that reads part of a domain (#20).
 - **`Fact`**: one of the event names below.
 
+## The former software's exports
+
+What the import (`core/import.md`, IMP; `use_cases/import/`) reads in the folder the owner
+chooses. Every file is in Windows-1252, whatever an XML declaration says.
+
+- **An account export**: a file whose name ends in `.xml` (any case). Its root is `EXTRAIT`;
+  another root is not an account export (IMP-030). Each transaction is an `OPERATIONS`
+  element; the account's name is the text of the first `OPERATIONS/COMPTE/LIBELLE`, and a
+  transaction date the text of `OPERATIONS/DATES/OPERATION`, as `DD/MM/YYYY`; a date in
+  another form is skipped (IMP-040, IMP-070). A `&` is never escaped: it is read as itself.
+  A file that holds only blanks is the account with no transaction; it, and an `EXTRAIT` with
+  no `OPERATIONS/COMPTE/LIBELLE` (whose transaction dates still count), take as the account's
+  name the file's name without its extension, the export's own name of IMP-040.
+- **Refused exports** (IMP-030): a file that cannot be opened is `file_unreadable`; one that
+  cannot be parsed is `unreadable` at the line where parsing stopped; one with another root
+  is `not_an_account_export`. When every `.xml` file has another root, the folder holds no
+  account export (IMP-020).
+- **The account group report**: a file whose name ends in `.txt` (any case) holding a line
+  that reads `Détail des soldes par classeur`; a `.txt` file that cannot be opened is not
+  one (IMP-020). Its pages are separated by a form feed. On a page, the last line above the
+  column headings (the line that starts with `Libellé`) names the account group, unless it is
+  the page's heading (`Dossier : …`, the title, `En Euros`): the page then goes on with the
+  account group before, and a first page with none is skipped. Each line below the
+  headings, up to the line starting with `Total`, is an account: its name, then its balance,
+  the last column, after the line's last run of two blanks or more when what follows holds a
+  digit and a comma (IMP-010).
+
 ## Events
 
 A fact is not stored: it names a change, in the tests and on the change bus. The service
@@ -164,3 +191,5 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
   (ACC-010) (#57).
 - 2026-11-30 — an account may have no holder: `no_holder` dropped from `Refusal`, an empty
   `holder_ids` admitted, from `core/accounts.md` (ACC-150, ACC-200) (#83).
+- 2026-11-30 — the former software's exports, read by the import, from `core/import.md`
+  (IMP-010, IMP-020, IMP-030, IMP-040, IMP-070) (#83).

@@ -17,6 +17,8 @@ never states a business rule: it cites the spec's rule IDs.
   CLI, whose verbs and options are in its spec.
 - A command belongs to one contract only. A command of a use case belongs to the contract of
   the domain it mainly changes or reads.
+- A file format a use case reads from outside (the former software's exports, for the
+  import) is a section of the contract of the domain whose data it brings.
 
 ## Rules
 

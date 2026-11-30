@@ -19,6 +19,8 @@ pub const NOTIFICATION: &str = "notification";
 pub const START: &str = "start";
 /// Checking, receiving or installing a newer version.
 pub const NEWER_VERSION: &str = "newer_version";
+/// The import of the former software's exports: a folder or a file it cannot read.
+pub const IMPORT: &str = "import";
 
 /// What kind of database failure `error` is, in words that hold no stored value.
 pub fn database_failure_kind(error: &sqlx::Error) -> String {
@@ -52,7 +54,8 @@ pub fn start(folder: &Path) -> Result<(), Box<dyn Error + Send + Sync>> {
         .with_target(STORAGE, Level::INFO)
         .with_target(NOTIFICATION, Level::INFO)
         .with_target(START, Level::INFO)
-        .with_target(NEWER_VERSION, Level::INFO);
+        .with_target(NEWER_VERSION, Level::INFO)
+        .with_target(IMPORT, Level::INFO);
     tracing_subscriber::fmt()
         .with_writer(writer)
         .with_ansi(false)
