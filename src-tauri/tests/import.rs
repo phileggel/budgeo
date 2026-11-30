@@ -10,7 +10,7 @@ use budgeo_lib::context::accounts::repository::AccountsRepository;
 use budgeo_lib::context::accounts::repository::SqliteAccountsRepository;
 use budgeo_lib::context::accounts::service::AccountsService;
 use budgeo_lib::use_cases::import::{
-    ImportError, ImportRefusalReason, Progress, import_former_software,
+    ImportError, ImportProgress, ImportRefusalReason, import_former_software,
 };
 use chrono::NaiveDate;
 use sqlx::sqlite::SqlitePoolOptions;
@@ -401,7 +401,7 @@ async fn test_imp140_the_import_says_how_far_it_has_gone() {
         dir.path(),
         Language::Fr,
         today(),
-        |p: Progress| seen.push((p.done, p.count)),
+        |p: ImportProgress| seen.push((p.done, p.count)),
     )
     .await
     .unwrap();

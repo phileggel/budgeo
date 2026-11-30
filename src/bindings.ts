@@ -190,6 +190,53 @@ export type HolderSummary = {
 	account_count: number,
 };
 
+/**  Why the import was refused before it changed anything (IMP-020), or stopped (IMP-100). */
+export type ImportError = 
+/**  The folder does not exist or cannot be read (IMP-020). */
+{ code: "folder_unreadable" } | 
+/**  IMP-020. */
+{ code: "no_account_export" } | 
+/**  IMP-020. */
+{ code: "no_account_group_report" } | 
+/**  IMP-020. */
+{ code: "several_account_group_reports" } | 
+/**  No folder was chosen before the import (IMV-120). */
+{ code: "no_folder_chosen" } | 
+/**  The accounts could not be read; nothing was created (IMP-100). */
+{ code: "storage_failure" };
+
+/**  How far the import has gone: account exports gone through, of how many (IMP-140). */
+export type ImportProgress = {
+	done: number,
+	count: number,
+};
+
+/**
+ *  One thing the import refused: an account export by its file's name, or an account or
+ *  account group by its name.
+ */
+export type ImportRefusal = {
+	what: string,
+	reason: ImportRefusalReason,
+};
+
+/**
+ *  Why an account export, an account or an account group was refused (IMP-030, IMP-060,
+ *  IMP-090), or not created (IMP-100).
+ */
+export type ImportRefusalReason = { code: "unreadable"; line: number } | 
+/**  The file could not be read at all. */
+{ code: "file_unreadable" } | { code: "not_an_account_export" } | { code: "name_repeated" } | { code: "name_empty" } | { code: "name_too_long" } | { code: "creation_failed" };
+
+/**  The import result (IMP-130). */
+export type ImportResult = {
+	created_open: number,
+	created_to_sort: number,
+	already_there: number,
+	account_groups_created: number,
+	refused: ImportRefusal[],
+};
+
 /**  The interface's language, which names the first account groups and holder (ACC-030). */
 export type Language = "fr" | "en";
 

@@ -57,6 +57,7 @@ function ShortcutsDialog({ onDone }: { onDone: () => void }) {
   const ctrl = t("conventions.keyCtrl");
   const everywhere: Shortcut[] = [
     ...VIEWS.map((view) => ({ keys: [ctrl, view.key], label: t(view.label) })),
+    { keys: [ctrl, "I"], label: t("import.entry") },
     { keys: ["F1"], label: t("shell.shortcuts") },
   ];
 
