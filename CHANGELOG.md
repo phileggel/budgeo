@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-11-30
+
+### Added
+
+- the owner opens an account and sees its transactions with a running balance
+- the owner keeps a list of payees, each with a default category, in a view of their own
+- the owner imports the accounts of MS Comptes Bancaires from the window
+- the owner creates an account without a holder
+
 ## [0.3.0] - 2026-11-29
 
 ### Added
