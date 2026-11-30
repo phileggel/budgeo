@@ -106,10 +106,10 @@ pub async fn import_former_software<R: AccountsRepository>(
         done += 1;
         progress(Progress { done, count });
     };
-    let overview = accounts
-        .accounts()
-        .await
-        .map_err(|_| ImportError::StorageFailure)?;
+    let overview = accounts.accounts().await.map_err(|error| {
+        tracing::error!(target: logging::IMPORT, error = ?error, "the accounts cannot be read");
+        ImportError::StorageFailure
+    })?;
     let mut groups: Vec<(AccountGroupId, String)> = overview
         .account_groups
         .iter()
@@ -246,10 +246,13 @@ pub async fn import_former_software<R: AccountsRepository>(
         {
             match accounts.close_account(&id).await {
                 Ok(_) => result.created_to_sort += 1,
-                Err(_) => result.refused.push(ImportRefusal {
-                    what: export.name,
-                    reason: ImportRefusalReason::CreationFailed,
-                }),
+                Err(error) => {
+                    tracing::error!(target: logging::IMPORT, error = ?error, "an imported account cannot be closed");
+                    result.refused.push(ImportRefusal {
+                        what: export.name,
+                        reason: ImportRefusalReason::CreationFailed,
+                    });
+                }
             }
         }
     }
@@ -358,7 +361,13 @@ fn reason_of(error: &AccountsError) -> ImportRefusalReason {
         AccountsError::Refused { refusals } if refusals.contains(&Refusal::NameTooLong) => {
             ImportRefusalReason::NameTooLong
         }
-        _ => ImportRefusalReason::CreationFailed,
+        // The repository logged it where it failed.
+        AccountsError::StorageFailure => ImportRefusalReason::CreationFailed,
+        _ => {
+            // The error's kind only: an `AccountsError` holds no name or amount.
+            tracing::warn!(target: logging::IMPORT, error = ?error, "an account or an account group is not created");
+            ImportRefusalReason::CreationFailed
+        }
     }
 }
 
