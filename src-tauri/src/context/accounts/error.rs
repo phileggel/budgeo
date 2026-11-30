@@ -14,7 +14,6 @@ pub enum Refusal {
     AccountNumberTaken,
     NoteTooLong,
     NegativeOverdraftLimit,
-    NoHolder,
     HolderRepeated,
     AccountGroupUnknown,
     BankUnknown,

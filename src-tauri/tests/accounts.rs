@@ -1,7 +1,7 @@
 //! Flow tests: the accounts service from input to stored result, on SQLite in memory.
 
 use budgeo_lib::changes::{Change, ChangeBus};
-use budgeo_lib::context::accounts::domain::{Amount, Fact, Language, NewAccount};
+use budgeo_lib::context::accounts::domain::{Amount, Fact, HolderId, Language, NewAccount};
 use budgeo_lib::context::accounts::error::{AccountsError, Refusal};
 use budgeo_lib::context::accounts::repository::SqliteAccountsRepository;
 use budgeo_lib::context::accounts::service::AccountsService;
@@ -84,7 +84,7 @@ async fn test_acc380_refused_change_leaves_the_stored_account_as_it_was() {
         account_group_id: stored.account_group_id.clone(),
         account_type: stored.account_type,
         bank_id: None,
-        holder_ids: vec![],
+        holder_ids: vec![HolderId::new()],
         account_number: None,
         note: None,
         opening_date: stored.opening_date,
@@ -96,7 +96,7 @@ async fn test_acc380_refused_change_leaves_the_stored_account_as_it_was() {
     assert_eq!(
         refused,
         Err(AccountsError::Refused {
-            refusals: vec![Refusal::NoHolder]
+            refusals: vec![Refusal::HolderUnknown]
         })
     );
     let after = accounts.accounts().await.unwrap();

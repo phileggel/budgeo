@@ -316,7 +316,6 @@ fn test_acc390_every_refused_value_is_reported_at_once() {
         [
             Refusal::NameTaken,
             Refusal::BankUnknown,
-            Refusal::NoHolder,
             Refusal::NoteTooLong,
             Refusal::NegativeOverdraftLimit
         ]
@@ -357,6 +356,25 @@ fn test_acc190_overdraft_limit_of_zero_is_kept_apart_from_none() {
     values.overdraft_limit = Some(Amount(0));
     let (id, _) = book.create_account(values, today()).unwrap();
     assert_eq!(stored(&book, &id).overdraft_limit, Some(Amount(0)));
+}
+
+#[test]
+fn test_acc200_account_with_no_holder_is_created() {
+    let mut book = started();
+    let mut values = new_account(&book, "Courant");
+    values.holder_ids = vec![];
+    let (id, _) = book.create_account(values, today()).unwrap();
+    assert!(stored(&book, &id).holder_ids.is_empty());
+}
+
+#[test]
+fn test_acc200_account_changed_to_no_holder_keeps_none() {
+    let mut book = started();
+    let id = create(&mut book, "Courant");
+    let mut values = values_of(&book, &id);
+    values.holder_ids = vec![];
+    book.change_account(&id, values).unwrap();
+    assert!(stored(&book, &id).holder_ids.is_empty());
 }
 
 #[test]
@@ -482,10 +500,10 @@ fn test_acc380_one_refused_change_applies_none() {
     let before = book.clone();
     let mut values = values_of(&book, &id);
     values.opening_balance = Amount(500);
-    values.holder_ids = vec![];
+    values.holder_ids = vec![me(&book), me(&book)];
     assert_eq!(
         refusals(book.change_account(&id, values)),
-        [Refusal::NoHolder]
+        [Refusal::HolderRepeated]
     );
     assert_eq!(book, before);
 }

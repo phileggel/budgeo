@@ -82,7 +82,6 @@ export function AccountsList({
 
   const startNew = useCallback(() => {
     if (lists.account_groups.length === 0) setMessage(t("accounts.noGroup"));
-    else if (lists.holders.length === 0) setMessage(t("accounts.noHolder"));
     else setOpen({ kind: "new" });
   }, [lists, t]);
 

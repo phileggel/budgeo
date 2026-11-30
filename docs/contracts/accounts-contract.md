@@ -1,6 +1,6 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-010, ACC-030 to ACC-290), by ADR-002
+> Last updated by: `core/accounts.md` (ACC-150, ACC-200), #83
 
 ## Commands
 
@@ -36,7 +36,7 @@
   (UXC-320)._
 - A command whose target does not exist fails with `not_found` before any value is checked;
   `refused` then lists at most one refusal per value. For `holder_ids`, the first that holds
-  of `no_holder`, `holder_repeated`, `holder_unknown`.
+  of `holder_repeated`, `holder_unknown`; an empty list is admitted (ACC-200).
 - A rename to the current name, or a reorder to the current position, is accepted and
   records nothing (ACC-320).
 - `get_accounts` reads ACC-060 and ACC-330 to ACC-360; `get_account_lists` reads ACC-060
@@ -103,7 +103,7 @@
   them, UXC-140).
 - **`Refusal`**: one refused value, by its code: `name_empty`, `name_too_long`,
   `name_taken` (ACC-020), `account_number_too_long`, `account_number_taken` (ACC-170),
-  `note_too_long` (ACC-180), `negative_overdraft_limit` (ACC-190), `no_holder`,
+  `note_too_long` (ACC-180), `negative_overdraft_limit` (ACC-190),
   `holder_repeated` (ACC-200), `account_group_unknown`, `bank_unknown`, `holder_unknown`
   (ACC-310).
 - **`AccountsError`**, by its `code`:
@@ -162,3 +162,5 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
 - 2026-11-29 — the boundary's argument error named in `create_account`'s and
   `change_account`'s Errors; the claim on the owner's amounts dropped, from `core/accounts.md`
   (ACC-010) (#57).
+- 2026-11-30 — an account may have no holder: `no_holder` dropped from `Refusal`, an empty
+  `holder_ids` admitted, from `core/accounts.md` (ACC-150, ACC-200) (#83).
