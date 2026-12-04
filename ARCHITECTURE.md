@@ -81,7 +81,8 @@ code that calls a command; the command calls its context's service or a use case
 a newer version, `newer_version/`'s service); the service reads and writes the database
 through its repository. A service that saved a write publishes its facts on the change bus
 ([ADR-002](docs/adr/002-the-core-publishes-changes-the-window-reads-what-changed.md)), whoever
-asked for the write. The forwarder started in `lib.rs` sends them to the window as the event
+asked for the write. A use case that writes in several contexts saves their changes on one
+unit of work (`unit_of_work.rs`); each change publishes its facts once it is committed. The forwarder started in `lib.rs` sends them to the window as the event
 `changes`. The window's one listener (`features/shared/useChanges.ts`) marks stale the readings
 the facts touch, and the views read them again through the cache; everything, when some were
 lost.
