@@ -7,11 +7,13 @@ use crate::context::payees::api::{Payees, without_facts};
 use crate::context::payees::domain::PayeeId;
 use crate::context::payees::error::PayeesError;
 use crate::context::transactions::api::Transactions;
+use crate::unit_of_work::Storage;
 
 /// PAY-060, TRX-070.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn merge_payee(
     use_case: State<'_, PayeeTransactions>,
+    storage: State<'_, Storage>,
     payees: State<'_, Payees>,
     transactions: State<'_, Transactions>,
     payee_id: PayeeId,
@@ -19,7 +21,7 @@ pub async fn merge_payee(
 ) -> Result<(), PayeesError> {
     without_facts(
         use_case
-            .merge_payee(&payees, &transactions, &payee_id, &kept_payee_id)
+            .merge_payee(&storage, &payees, &transactions, &payee_id, &kept_payee_id)
             .await,
     )
 }

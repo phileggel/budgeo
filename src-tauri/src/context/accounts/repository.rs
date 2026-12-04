@@ -12,6 +12,7 @@ use super::domain::{
 };
 use super::error::AccountsError;
 use crate::logging;
+use crate::unit_of_work::UnitOfWork;
 
 const FIRST_START_DONE: &str = "first_start_done";
 
@@ -24,6 +25,15 @@ pub trait AccountsRepository: Send + Sync {
     /// `first_start` also notes that ACC-030 has run.
     fn save(
         &self,
+        before: &AccountBook,
+        after: &AccountBook,
+        first_start: bool,
+    ) -> impl Future<Output = Result<(), AccountsError>> + Send;
+
+    /// As `save`, on `work`, which the caller commits.
+    fn save_in(
+        &self,
+        work: &mut UnitOfWork,
         before: &AccountBook,
         after: &AccountBook,
         first_start: bool,
@@ -163,7 +173,18 @@ impl AccountsRepository for SqliteAccountsRepository {
         after: &AccountBook,
         first_start: bool,
     ) -> Result<(), AccountsError> {
-        let mut tx = self.pool.begin().await?;
+        let mut work = UnitOfWork::begin(&self.pool).await?;
+        self.save_in(&mut work, before, after, first_start).await?;
+        Ok(work.commit().await?)
+    }
+
+    async fn save_in(
+        &self,
+        work: &mut UnitOfWork,
+        before: &AccountBook,
+        after: &AccountBook,
+        first_start: bool,
+    ) -> Result<(), AccountsError> {
         for group in &after.account_groups {
             if before.account_groups.contains(group) {
                 continue;
@@ -177,7 +198,7 @@ impl AccountsRepository for SqliteAccountsRepository {
                 group.name,
                 position
             )
-            .execute(&mut *tx)
+            .execute(work.connection())
             .await?;
         }
         for bank in &after.banks {
@@ -190,7 +211,7 @@ impl AccountsRepository for SqliteAccountsRepository {
                 bank.id.0,
                 bank.name
             )
-            .execute(&mut *tx)
+            .execute(work.connection())
             .await?;
         }
         for holder in &after.holders {
@@ -203,7 +224,7 @@ impl AccountsRepository for SqliteAccountsRepository {
                 holder.id.0,
                 holder.name
             )
-            .execute(&mut *tx)
+            .execute(work.connection())
             .await?;
         }
         for account in &after.accounts {
@@ -245,7 +266,7 @@ impl AccountsRepository for SqliteAccountsRepository {
                 left_out_of_totals,
                 account_state
             )
-            .execute(&mut *tx)
+            .execute(work.connection())
             .await?;
             // `account_holder`'s primary key is (account_id, holder_id): a holder appears once
             // per account (ACC-200); `ordinal` keeps the order the owner gave.
@@ -253,7 +274,7 @@ impl AccountsRepository for SqliteAccountsRepository {
                 r#"DELETE FROM account_holder WHERE account_id = ?"#,
                 account.id.0
             )
-            .execute(&mut *tx)
+            .execute(work.connection())
             .await?;
             for (ordinal, holder) in account.holder_ids.iter().enumerate() {
                 let ordinal =
@@ -264,14 +285,14 @@ impl AccountsRepository for SqliteAccountsRepository {
                     holder.0,
                     ordinal
                 )
-                .execute(&mut *tx)
+                .execute(work.connection())
                 .await?;
             }
         }
         for account in &before.accounts {
             if after.accounts.iter().all(|a| a.id != account.id) {
                 sqlx::query!(r#"DELETE FROM account WHERE account_id = ?"#, account.id.0)
-                    .execute(&mut *tx)
+                    .execute(work.connection())
                     .await?;
             }
         }
@@ -281,21 +302,21 @@ impl AccountsRepository for SqliteAccountsRepository {
                     r#"DELETE FROM account_group WHERE account_group_id = ?"#,
                     group.id.0
                 )
-                .execute(&mut *tx)
+                .execute(work.connection())
                 .await?;
             }
         }
         for bank in &before.banks {
             if after.banks.iter().all(|b| b.id != bank.id) {
                 sqlx::query!(r#"DELETE FROM bank WHERE bank_id = ?"#, bank.id.0)
-                    .execute(&mut *tx)
+                    .execute(work.connection())
                     .await?;
             }
         }
         for holder in &before.holders {
             if after.holders.iter().all(|h| h.id != holder.id) {
                 sqlx::query!(r#"DELETE FROM holder WHERE holder_id = ?"#, holder.id.0)
-                    .execute(&mut *tx)
+                    .execute(work.connection())
                     .await?;
             }
         }
@@ -304,10 +325,9 @@ impl AccountsRepository for SqliteAccountsRepository {
                 r#"INSERT OR REPLACE INTO setting (key, value) VALUES (?, 'yes')"#,
                 FIRST_START_DONE
             )
-            .execute(&mut *tx)
+            .execute(work.connection())
             .await?;
         }
-        tx.commit().await?;
         Ok(())
     }
 

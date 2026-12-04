@@ -11,23 +11,34 @@ use crate::context::accounts::service::AccountsService;
 use crate::context::transactions::domain::Language as TransactionsLanguage;
 use crate::context::transactions::repository::TransactionsRepository;
 use crate::context::transactions::service::TransactionsService;
+use crate::unit_of_work::Storage;
 
-/// ACC-030, then TRX-010, each in its own write and each once: when its first ones were never
-/// created. A failure of the second leaves the first done; the next start creates the payment
-/// methods.
+/// ACC-030 and TRX-010, each once (when its first ones were never created), saved together or
+/// not at all: a failure leaves neither, and the next start creates both.
 pub async fn prepare_first_start<A: AccountsRepository, T: TransactionsRepository>(
+    storage: &Storage,
     accounts: &AccountsService<A>,
     transactions: &TransactionsService<T>,
     language: Language,
 ) -> Result<(), AccountsError> {
-    accounts.prepare_first_start(language).await?;
+    let storage_failure = |_| AccountsError::StorageFailure;
+    let first_account_groups = accounts.stage_first_start(language).await?;
     let language = match language {
         Language::Fr => TransactionsLanguage::Fr,
         Language::En => TransactionsLanguage::En,
     };
-    transactions
-        .prepare_payment_methods(language)
+    let first_payment_methods = transactions
+        .stage_payment_methods(language)
         .await
-        .map_err(|_| AccountsError::StorageFailure)?;
+        .map_err(storage_failure)?;
+    let mut work = storage.begin().await.map_err(AccountsError::from)?;
+    first_account_groups.save_in(&mut work).await?;
+    first_payment_methods
+        .save_in(&mut work)
+        .await
+        .map_err(storage_failure)?;
+    work.commit().await.map_err(AccountsError::from)?;
+    first_account_groups.publish();
+    first_payment_methods.publish();
     Ok(())
 }

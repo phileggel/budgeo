@@ -9,6 +9,16 @@ The rules of the Rust backend (`src-tauri/`): the core and the agent and CLI sur
 - A context never imports another context. What spans several contexts is a use case in
   `use_cases/<name>/`, which calls their public surfaces.
 - A use case never imports another; the command passes in what two use cases share.
+- A use case that writes in several contexts saves all their writes or none, on one unit of
+  work (`unit_of_work.rs`):
+  1. each context's service applies its rules and returns its change unsaved, holding its
+     writing lock;
+  2. the use case writes every change on the unit of work, then commits it;
+  3. each change then publishes its facts.
+
+  A failure before the commit writes nothing and publishes nothing.
+- A use case takes the contexts' changes in one order: accounts, categories, payees,
+  transactions. Two use cases then never wait on each other.
 - A command (`api.rs`) only reads its input, calls its context's service or a use case, and
   returns. Business rules live in the domain and the service, never in a command or a
   repository.

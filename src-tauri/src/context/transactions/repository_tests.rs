@@ -52,10 +52,12 @@ async fn test_trx010_payment_methods_saved_are_loaded_in_their_order_and_marked_
     let before = repository.load_payment_methods().await.expect("loaded");
     let mut after = before.clone();
     after.first_start(Language::En).expect("created");
+    let mut work = UnitOfWork::begin(&repository.pool).await.expect("begun");
     repository
-        .save_payment_methods(&before, &after, true)
+        .save_payment_methods(&mut work, &before, &after, true)
         .await
         .expect("saved");
+    work.commit().await.expect("committed");
     assert_eq!(repository.load_payment_methods().await, Ok(after));
     assert_eq!(repository.first_payment_methods_done().await, Ok(true));
 }
@@ -103,10 +105,12 @@ async fn test_trx020_every_value_of_a_transaction_is_kept_as_given() {
     let before = repository.load_payment_methods().await.expect("loaded");
     let mut after = before.clone();
     let (cheque, _) = after.create("Chèque Saule").expect("created");
+    let mut work = UnitOfWork::begin(&repository.pool).await.expect("begun");
     repository
-        .save_payment_methods(&before, &after, false)
+        .save_payment_methods(&mut work, &before, &after, false)
         .await
         .expect("saved");
+    work.commit().await.expect("committed");
     let full = Transaction {
         value_date: Some(day("2025-12-31")),
         payee_id: Some(PayeeId("payee-brindille".to_owned())),
@@ -238,7 +242,12 @@ async fn test_trx070_moving_a_payee_changes_only_the_payee_of_its_transactions()
         .add(&[mine.clone(), other.clone()])
         .await
         .expect("added");
-    repository.move_payee(&merged, &kept).await.expect("moved");
+    let mut work = UnitOfWork::begin(&repository.pool).await.expect("begun");
+    repository
+        .move_payee(&mut work, &merged, &kept)
+        .await
+        .expect("moved");
+    work.commit().await.expect("committed");
     let lines = repository
         .lines(&mine.account_id, Amount(0))
         .await

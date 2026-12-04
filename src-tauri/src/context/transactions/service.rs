@@ -3,15 +3,16 @@
 
 use std::collections::HashMap;
 
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, MutexGuard};
 
 use super::domain::{
-    AccountId, Amount, CategoryId, Fact, Language, PayeeId, PaymentMethod, TransactionLine,
-    TransactionSums,
+    AccountId, Amount, CategoryId, Fact, Language, PayeeId, PaymentMethod, PaymentMethodBook,
+    TransactionLine, TransactionSums,
 };
 use super::error::TransactionsError;
 use super::repository::TransactionsRepository;
 use crate::changes::{Change, ChangeBus};
+use crate::unit_of_work::UnitOfWork;
 
 /// The transactions domain's service: one change at a time, its facts published once saved.
 pub struct TransactionsService<R> {
@@ -29,26 +30,28 @@ impl<R: TransactionsRepository> TransactionsService<R> {
         }
     }
 
-    /// TRX-010, once: when no payment method has ever been created. Its facts touch no account.
-    pub async fn prepare_payment_methods(
+    /// TRX-010 unsaved, under the writing lock: the use case `first_start` saves it with the
+    /// first account groups (ACC-030). Once it has run, the change writes nothing.
+    pub async fn stage_payment_methods(
         &self,
         language: Language,
-    ) -> Result<Vec<Fact>, TransactionsError> {
-        let _writing = self.writing.lock().await;
+    ) -> Result<TransactionsChange<'_, R>, TransactionsError> {
+        let writing = self.writing.lock().await;
+        let mut change = TransactionsChange {
+            service: self,
+            _writing: writing,
+            write: Write::Nothing,
+            facts: vec![],
+        };
         if self.repository.first_payment_methods_done().await? {
-            return Ok(vec![]);
+            return Ok(change);
         }
         let before = self.repository.load_payment_methods().await?;
         let mut after = before.clone();
         let ((), facts) = after.first_start(language)?;
-        self.repository
-            .save_payment_methods(&before, &after, true)
-            .await?;
-        self.bus.publish(Change::Transactions {
-            account_id: None,
-            facts: facts.clone(),
-        });
-        Ok(facts)
+        change.write = Write::FirstPaymentMethods { before, after };
+        change.facts = facts;
+        Ok(change)
     }
 
     /// The payment methods, in the order Budgeo created them (TRX-010).
@@ -103,27 +106,74 @@ impl<R: TransactionsRepository> TransactionsService<R> {
         self.repository.count_of_category(category).await
     }
 
-    /// Tells the window that transactions of any account changed with no fact the spec
-    /// records: a change for every account (no `account_id`, no fact), so that it reads every
-    /// account's transactions again. The use case `payee_transactions` sends it when a merge
-    /// moved a payee's transactions (TRX-070) and the payees could not be written after them,
-    /// so that *payees merged* was never published.
-    pub async fn publish_every_account_changed(&self) {
-        let _writing = self.writing.lock().await;
-        self.bus.publish(Change::Transactions {
-            account_id: None,
-            facts: vec![],
-        });
-    }
-
-    /// TRX-070: every transaction of `payee` has `kept` instead, and nothing else of it
-    /// changes. It records no fact: PAY-060 records *payees merged* and no other.
-    pub async fn move_payee(
+    /// TRX-070 unsaved, under the writing lock: every transaction of `payee` has `kept`
+    /// instead, and nothing else of it changes. It records no fact: PAY-060 records *payees
+    /// merged* and no other. The use case `payee_transactions` saves it with the merge.
+    pub async fn stage_move_payee(
         &self,
         payee: &PayeeId,
         kept: &PayeeId,
-    ) -> Result<(), TransactionsError> {
-        let _writing = self.writing.lock().await;
-        self.repository.move_payee(payee, kept).await
+    ) -> TransactionsChange<'_, R> {
+        TransactionsChange {
+            service: self,
+            _writing: self.writing.lock().await,
+            write: Write::MovePayee {
+                payee: payee.clone(),
+                kept: kept.clone(),
+            },
+            facts: vec![],
+        }
+    }
+}
+
+/// What a change of the transactions writes.
+enum Write {
+    Nothing,
+    FirstPaymentMethods {
+        before: PaymentMethodBook,
+        after: PaymentMethodBook,
+    },
+    MovePayee {
+        payee: PayeeId,
+        kept: PayeeId,
+    },
+}
+
+/// A change of the transactions or the payment methods that their rules admitted, not yet
+/// saved: a use case saves it on its unit of work with the other domains' changes, commits,
+/// then publishes it (`docs/backend-rules.md` § Contexts and use cases). It holds the
+/// transactions' writing lock until it is published or dropped; dropped, it saved nothing and
+/// publishes nothing.
+pub struct TransactionsChange<'a, R> {
+    service: &'a TransactionsService<R>,
+    _writing: MutexGuard<'a, ()>,
+    write: Write,
+    facts: Vec<Fact>,
+}
+
+impl<R: TransactionsRepository> TransactionsChange<'_, R> {
+    /// Writes the change on `work`.
+    pub async fn save_in(&self, work: &mut UnitOfWork) -> Result<(), TransactionsError> {
+        let repository = &self.service.repository;
+        match &self.write {
+            Write::Nothing => Ok(()),
+            Write::FirstPaymentMethods { before, after } => {
+                repository
+                    .save_payment_methods(work, before, after, true)
+                    .await
+            }
+            Write::MovePayee { payee, kept } => repository.move_payee(work, payee, kept).await,
+        }
+    }
+
+    /// Once the change is saved: publishes its facts, which touch no one account.
+    pub fn publish(self) -> Vec<Fact> {
+        if !self.facts.is_empty() {
+            self.service.bus.publish(Change::Transactions {
+                account_id: None,
+                facts: self.facts.clone(),
+            });
+        }
+        self.facts
     }
 }

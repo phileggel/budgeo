@@ -1,6 +1,6 @@
 # Categories contract
 
-> Last updated by: `core/categories.md` (CAT-040, CAT-070, CAT-080, CAT-090), ADR-002, #86
+> Last updated by: `core/categories.md` (CAT-040, CAT-070, CAT-080, CAT-090), ADR-002, #86, #94
 
 ## Commands
 
@@ -28,11 +28,9 @@
   negative number, a fraction, one past 2^32 − 1), is rejected before the command runs, as the
   boundary's argument error: the call rejects with the host's message (a string), not a
   `CategoriesError`, and the command records nothing._
-- The category and its payees are two writes, one per domain, one after the other (all or
-  nothing with #94). When the payees cannot be
-  written after the category is deleted, the category stays deleted and the command fails
-  with `storage_failure`; the payees that still hold the category read it as none
-  (`get_payees`, `payees-contract.md`).
+- The category and its payees are saved together or not at all: when either cannot be
+  written, nothing changes, nothing is published, and the command fails with
+  `storage_failure`.
 - `get_categories` reads CAT-030, CAT-060 and CAT-100: every category, from which the window
   builds the tree by each one's `category_group_id` and `position`.
 - _A command fails with `not_found` before anything else is checked. Then `create_category`
@@ -94,3 +92,5 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
   refuses, and `Place` rejects an unknown field, from `core/categories.md` (CAT-040, CAT-070,
   CAT-080) (#86).
 - 2026-11-30 — what the categories' facts make the window read again, from ADR-002 (#86).
+- 2026-12-04 — `delete_category` saves the category and its payees together or not at all,
+  from `core/categories.md` (CAT-090) (#94).

@@ -13,6 +13,7 @@ use crate::context::payees::service::PayeesService;
 use crate::context::transactions::domain::PayeeId as TransactionsPayeeId;
 use crate::context::transactions::repository::TransactionsRepository;
 use crate::context::transactions::service::TransactionsService;
+use crate::unit_of_work::Storage;
 
 /// The use case's state: one of its changes at a time, so that a payee's transactions cannot
 /// move between the count that lets it be deleted and its deletion.
@@ -27,33 +28,27 @@ fn held(id: &PayeeId) -> TransactionsPayeeId {
 
 impl PayeeTransactions {
     /// PAY-060, TRX-070: once the payees' rules admit the merge, the payee merged's
-    /// transactions have the payee kept, then the payee merged is deleted. Only *payees
-    /// merged* is recorded. A refused merge moves no transaction.
-    ///
-    /// The two writes are two transactions, one per domain, made one after the other (all or
-    /// nothing with #94). The transactions move first: when the payees cannot be written after
-    /// them, the command fails with a storage failure, the payee merged stays with no
-    /// transaction, and the same merge made again finishes it.
+    /// transactions have the payee kept and the payee merged is deleted, saved together or not
+    /// at all. Only *payees merged* is recorded. A refused merge moves no transaction.
     pub async fn merge_payee<P: PayeesRepository, T: TransactionsRepository>(
         &self,
+        storage: &Storage,
         payees: &PayeesService<P>,
         transactions: &TransactionsService<T>,
         id: &PayeeId,
         kept: &PayeeId,
     ) -> PayeeOutcome<()> {
         let _writing = self.writing.lock().await;
-        payees.check_merge(id, kept).await?;
-        transactions
-            .move_payee(&held(id), &held(kept))
-            .await
-            .map_err(|_| PayeesError::StorageFailure)?;
-        let merged = payees.merge_payee(id, kept).await;
-        if merged.is_err() {
-            // The transactions moved but *payees merged* was not published: the window is
-            // still told to read every account's transactions again.
-            transactions.publish_every_account_changed().await;
-        }
-        merged
+        let storage_failure = |_| PayeesError::StorageFailure;
+        let merged = payees.stage_merge(id, kept).await?;
+        let moved = transactions.stage_move_payee(&held(id), &held(kept)).await;
+        let mut work = storage.begin().await.map_err(PayeesError::from)?;
+        // The transactions leave the payee merged before it is deleted.
+        moved.save_in(&mut work).await.map_err(storage_failure)?;
+        merged.save_in(&mut work).await?;
+        work.commit().await.map_err(PayeesError::from)?;
+        moved.publish();
+        Ok(merged.publish())
     }
 
     /// PAY-070, given the payee's transaction count (PAY-090).

@@ -40,9 +40,8 @@ never states a business rule: it cites the spec's rule IDs.
   whose values that domain's contract's Events table lists. A `Change` whose facts can touch
   one account carries its identity, `account_id: Option<AccountId>` (none when they touch no
   account): the accounts' and the transactions' changes. Each contract's `Change` says which
-  readings its facts touch. A `Change` may carry no fact: when an operation saved a write and
-  then failed, its domain tells the window what the saved write changed, and the window reads
-  again what that domain and its `account_id` name. The window gets them as the window event **`changes`**, whose
+  readings its facts touch. A `Change` always carries a fact: an operation that writes in
+  several domains saves all or nothing, so no saved write goes unpublished. The window gets them as the window event **`changes`**, whose
   payload **`Changes`** holds `changes: Vec<Change>` gathered over a short span and
   `everything: bool`, true when some were lost, so the window reads everything again.
 
