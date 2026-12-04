@@ -24,7 +24,7 @@ use crate::context::payees::service::PayeesService;
 use crate::context::transactions::domain::CategoryId as TransactionsCategoryId;
 use crate::context::transactions::repository::TransactionsRepository;
 use crate::context::transactions::service::TransactionsService;
-use crate::logging;
+use crate::unit_of_work::Storage;
 
 /// The use case's state: one of its changes at a time, so that a category cannot be deleted
 /// between the check that it exists and the save of the payee that names it.
@@ -50,8 +50,8 @@ async fn existing_categories<C: CategoriesRepository>(
 
 impl PayeeCategories {
     /// PAY-110, each payee with its transaction count (PAY-090), as the transactions domain
-    /// counts them. A default category that no category has reads as none: a category deleted
-    /// whose payees could not be written after it (`delete_category`) leaves none on them, and
+    /// counts them. A default category that no category has reads as none: the payees hold a
+    /// category's identity with no link the database keeps (the domains stay apart), and
     /// changing such a payee clears it.
     pub async fn payees<C: CategoriesRepository, P: PayeesRepository, T: TransactionsRepository>(
         &self,
@@ -108,20 +108,16 @@ impl PayeeCategories {
     }
 
     /// CAT-090: the category deleted by the categories domain's rules, given the number of
-    /// transactions filed under it, then the payees whose default category it was left with
-    /// none, each recording *payee default category changed*. A refused deletion changes no
-    /// payee.
-    ///
-    /// The two writes are two transactions, one per domain (the owner's choice, #19): when the
-    /// payees cannot be written after the category is deleted, the deletion stays, the command
-    /// fails with a storage failure, and the payees that still hold the category read it as
-    /// none (`payees`).
+    /// transactions filed under it, and the payees whose default category it was left with
+    /// none, each recording *payee default category changed*, saved together or not at all. A
+    /// refused deletion changes no payee.
     pub async fn delete_category<
         C: CategoriesRepository,
         P: PayeesRepository,
         T: TransactionsRepository,
     >(
         &self,
+        storage: &Storage,
         categories: &CategoriesService<C>,
         payees: &PayeesService<P>,
         transactions: &TransactionsService<T>,
@@ -132,18 +128,20 @@ impl PayeeCategories {
             .transaction_count_of_category(&TransactionsCategoryId(id.0.clone()))
             .await
             .map_err(|_| CategoriesError::StorageFailure)?;
-        categories.delete_category(id, filed).await?;
-        payees
-            .clear_default_category(&DefaultCategoryId(id.0.clone()))
+        let deleted = categories.stage_delete(id, filed).await?;
+        let cleared = payees
+            .stage_clear_default_category(&DefaultCategoryId(id.0.clone()))
             .await
-            .map_err(|_| {
-                tracing::error!(
-                    target: logging::STORAGE,
-                    category_id = %id.0,
-                    "a category was deleted, its payees still have it as default category"
-                );
-                CategoriesError::StorageFailure
-            })?;
+            .map_err(|_| CategoriesError::StorageFailure)?;
+        let mut work = storage.begin().await.map_err(CategoriesError::from)?;
+        deleted.save_in(&mut work).await?;
+        cleared
+            .save_in(&mut work)
+            .await
+            .map_err(|_| CategoriesError::StorageFailure)?;
+        work.commit().await.map_err(CategoriesError::from)?;
+        deleted.publish();
+        cleared.publish();
         Ok(())
     }
 }

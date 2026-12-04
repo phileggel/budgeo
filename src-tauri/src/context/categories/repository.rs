@@ -7,6 +7,7 @@ use sqlx::SqlitePool;
 use super::domain::{Category, CategoryId, CategoryTree, Kind, Unrestorable};
 use super::error::CategoriesError;
 use crate::logging;
+use crate::unit_of_work::UnitOfWork;
 
 /// Where the category tree is kept.
 pub trait CategoriesRepository: Send + Sync {
@@ -16,6 +17,15 @@ pub trait CategoriesRepository: Send + Sync {
     /// Writes what differs between `before`, as loaded, and `after`, in one transaction.
     fn save(
         &self,
+        before: &CategoryTree,
+        after: &CategoryTree,
+    ) -> impl Future<Output = Result<(), CategoriesError>> + Send;
+
+    /// Writes what differs between `before`, as loaded, and `after` on `work`, which the caller
+    /// commits.
+    fn save_in(
+        &self,
+        work: &mut UnitOfWork,
         before: &CategoryTree,
         after: &CategoryTree,
     ) -> impl Future<Output = Result<(), CategoriesError>> + Send;
@@ -83,14 +93,24 @@ impl CategoriesRepository for SqliteCategoriesRepository {
         before: &CategoryTree,
         after: &CategoryTree,
     ) -> Result<(), CategoriesError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut work = UnitOfWork::begin(&self.pool).await?;
+        self.save_in(&mut work, before, after).await?;
+        Ok(work.commit().await?)
+    }
+
+    async fn save_in(
+        &self,
+        work: &mut UnitOfWork,
+        before: &CategoryTree,
+        after: &CategoryTree,
+    ) -> Result<(), CategoriesError> {
         for gone in before
             .categories()
             .iter()
             .filter(|old| !after.categories().iter().any(|new| new.id == old.id))
         {
             sqlx::query!("DELETE FROM category WHERE category_id = ?", gone.id.0)
-                .execute(&mut *transaction)
+                .execute(work.connection())
                 .await?;
         }
         for category in after
@@ -115,10 +135,9 @@ impl CategoriesRepository for SqliteCategoriesRepository {
                 group,
                 position,
             )
-            .execute(&mut *transaction)
+            .execute(work.connection())
             .await?;
         }
-        transaction.commit().await?;
         Ok(())
     }
 }

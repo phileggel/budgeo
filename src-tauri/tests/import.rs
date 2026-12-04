@@ -9,26 +9,60 @@ use budgeo_lib::context::accounts::error::AccountsError;
 use budgeo_lib::context::accounts::repository::AccountsRepository;
 use budgeo_lib::context::accounts::repository::SqliteAccountsRepository;
 use budgeo_lib::context::accounts::service::AccountsService;
+use budgeo_lib::context::transactions::repository::SqliteTransactionsRepository;
+use budgeo_lib::context::transactions::service::TransactionsService;
+use budgeo_lib::unit_of_work::{Storage, UnitOfWork};
+use budgeo_lib::use_cases::first_start;
 use budgeo_lib::use_cases::import::{
     ImportError, ImportProgress, ImportRefusalReason, import_former_software,
 };
 use chrono::NaiveDate;
+use sqlx::SqlitePool;
 use sqlx::sqlite::SqlitePoolOptions;
 use tempfile::TempDir;
 
-async fn service_on(bus: &ChangeBus) -> AccountsService<SqliteAccountsRepository> {
+async fn service_on(bus: &ChangeBus) -> (AccountsService<SqliteAccountsRepository>, FirstStart) {
     let pool = SqlitePoolOptions::new()
         .max_connections(1)
         .connect("sqlite::memory:")
         .await
         .unwrap();
     sqlx::migrate!("./migrations").run(&pool).await.unwrap();
-    AccountsService::new(SqliteAccountsRepository::new(pool), bus.clone())
+    (
+        AccountsService::new(SqliteAccountsRepository::new(pool.clone()), bus.clone()),
+        FirstStart::on(&pool, bus),
+    )
+}
+
+/// What the use case `first_start` needs besides the accounts: the transactions and the storage
+/// on the same database.
+struct FirstStart {
+    transactions: TransactionsService<SqliteTransactionsRepository>,
+    storage: Storage,
+}
+
+impl FirstStart {
+    fn on(pool: &SqlitePool, bus: &ChangeBus) -> Self {
+        Self {
+            transactions: TransactionsService::new(
+                SqliteTransactionsRepository::new(pool.clone()),
+                bus.clone(),
+            ),
+            storage: Storage::new(pool.clone()),
+        }
+    }
+
+    /// ACC-030 and TRX-010, as the window runs them when Budgeo starts.
+    async fn run<A: AccountsRepository>(&self, accounts: &AccountsService<A>, language: Language) {
+        first_start::prepare_first_start(&self.storage, accounts, &self.transactions, language)
+            .await
+            .unwrap();
+    }
 }
 
 async fn started() -> AccountsService<SqliteAccountsRepository> {
-    let accounts = service_on(&ChangeBus::default()).await;
-    accounts.prepare_first_start(Language::Fr).await.unwrap();
+    let (accounts, start) = service_on(&ChangeBus::default()).await;
+    start.run(&accounts, Language::Fr).await;
     accounts
 }
 
@@ -364,8 +398,8 @@ async fn test_imp020_a_folder_it_cannot_use_is_refused_and_nothing_changes() {
 #[tokio::test]
 async fn test_imp120_the_import_records_only_creations_and_closings() {
     let bus = ChangeBus::default();
-    let accounts = service_on(&bus).await;
-    accounts.prepare_first_start(Language::Fr).await.unwrap();
+    let (accounts, start) = service_on(&bus).await;
+    start.run(&accounts, Language::Fr).await;
     let mut changes = bus.subscribe();
     let dir = folder();
     write(
@@ -580,6 +614,17 @@ impl AccountsRepository for Failing {
         self.inner.save(before, after, first_start).await
     }
 
+    /// The import writes through `save`: on the caller's unit of work, nothing fails.
+    async fn save_in(
+        &self,
+        work: &mut UnitOfWork,
+        before: &AccountBook,
+        after: &AccountBook,
+        first_start: bool,
+    ) -> Result<(), AccountsError> {
+        self.inner.save_in(work, before, after, first_start).await
+    }
+
     async fn first_start_done(&self) -> Result<bool, AccountsError> {
         self.inner.first_start_done().await
     }
@@ -594,11 +639,14 @@ async fn test_imp100_a_creation_that_fails_leaves_the_others() {
         .unwrap();
     sqlx::migrate!("./migrations").run(&pool).await.unwrap();
     let repository = Failing {
-        inner: SqliteAccountsRepository::new(pool),
+        inner: SqliteAccountsRepository::new(pool.clone()),
         name: "Défaillant",
     };
-    let accounts = AccountsService::new(repository, ChangeBus::default());
-    accounts.prepare_first_start(Language::Fr).await.unwrap();
+    let bus = ChangeBus::default();
+    let accounts = AccountsService::new(repository, bus.clone());
+    FirstStart::on(&pool, &bus)
+        .run(&accounts, Language::Fr)
+        .await;
     let dir = folder();
     write(dir.path(), "a.xml", &export("Défaillant", &["01/01/2003"]));
     write(dir.path(), "b.xml", &export("Courant", &["01/01/2003"]));

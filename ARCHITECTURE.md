@@ -30,6 +30,8 @@ app_info.rs        the application's name and version
 changes.rs         the change bus: the services publish each saved write's facts on it
 logging.rs         the log: failures by operation and identifiers, one file a day in
                    the application's log folder
+unit_of_work.rs    the unit of work: one database transaction that a use case writes several
+                   contexts' changes on, saved together or not at all
 newer_version/     a newer version of Budgeo, checked, received and installed through
                    Tauri's updater, which checks its signature (the view `shell`)
 context/<domain>/  one bounded context per core domain of the spec (today: accounts,

@@ -1,6 +1,6 @@
 # Payees contract
 
-> Last updated by: `core/payees.md` (PAY-060, PAY-070, PAY-090), `core/transactions.md` (TRX-070), #86
+> Last updated by: `core/payees.md` (PAY-060, PAY-070, PAY-090, PAY-110), `core/transactions.md` (TRX-070), #86, #94
 
 ## Commands
 
@@ -14,10 +14,8 @@
 
 - `get_payees` reads PAY-110: every payee with its default category, its note and its
   transaction count (PAY-090), sorted by name ignoring case; the window orders them in the
-  interface's language. A default category that no category has reads as none: a category
-  deleted whose payees could not be written after it (`delete_category`,
-  `categories-contract.md`) leaves none on them. A `change_payee` that sends none then clears
-  it, recording `payee_default_category_changed`.
+  interface's language. A default category that no category has reads as none: a payee holds
+  a category's identity with no link the database keeps between the two domains.
 - `get_payees`, `create_payee` and `change_payee` are the use case `payee_categories`'s (they
   read the categories: to read a default category that no category has as none, and to
   refuse a default category that does not exist, PAY-020, PAY-100); `get_payees` also counts
@@ -30,12 +28,9 @@
 - `merge_payee` merges `payee_id` into `kept_payee_id`: every transaction of the payee merged
   has the payee kept, and nothing else of it changes (TRX-070); the payee kept keeps its name,
   default category and note, the payee merged is deleted (PAY-060). Only `payees_merged` is
-  recorded. A refused merge moves no transaction. The transactions and the payees are two
-  writes, the transactions first (all or nothing with #94): when the payees cannot be written
-  after them, the command fails with `storage_failure`, the payee merged stays with no
-  transaction, and the same merge made again finishes it. The window is then still told to
-  read every account's transactions again: a transactions change with no `account_id` and no
-  fact (`transactions-contract.md`), as `payees_merged` is not published.
+  recorded. A refused merge moves no transaction. The transactions and the payees are saved
+  together or not at all: when either cannot be written, nothing changes, nothing is
+  published, and the command fails with `storage_failure`.
 - `delete_payee` counts the payee's transactions, in every account, open or closed (PAY-090),
   and fails with `has_transactions` when there is one or more (PAY-070).
 - `delete_category` (`categories-contract.md`) also records `payee_default_category_changed`
@@ -94,3 +89,7 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
   transactions; a merge whose payees cannot be written after its transactions moved still
   has the window read them again, from `core/payees.md` (PAY-060, PAY-070, PAY-090) and
   `core/transactions.md` (TRX-070) (#86).
+- 2026-12-04 — `merge_payee` saves the transactions and the payees together or not at all: a
+  merge whose payees cannot be written no longer tells the window that the transactions
+  moved. `get_payees` keeps reading an unknown default category as none, for another reason.
+  From `core/payees.md` (PAY-060, PAY-110) and `core/transactions.md` (TRX-070) (#94).

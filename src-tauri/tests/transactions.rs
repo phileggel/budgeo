@@ -3,8 +3,6 @@
 //! start), from input to stored result, on SQLite in memory. Transactions are seeded through
 //! the repository: no rule creates one yet (TRX-140).
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use budgeo_lib::changes::{Change, ChangeBus};
@@ -17,11 +15,9 @@ use budgeo_lib::context::categories::domain::{CategoryId, Kind, Place};
 use budgeo_lib::context::categories::error::CategoriesError;
 use budgeo_lib::context::categories::repository::SqliteCategoriesRepository;
 use budgeo_lib::context::categories::service::CategoriesService;
-use budgeo_lib::context::payees::domain::{
-    Fact as PayeesFact, PayeeBook, PayeeId, PayeeSummary, PayeeValues,
-};
+use budgeo_lib::context::payees::domain::{Fact as PayeesFact, PayeeId, PayeeSummary, PayeeValues};
 use budgeo_lib::context::payees::error::PayeesError;
-use budgeo_lib::context::payees::repository::{PayeesRepository, SqlitePayeesRepository};
+use budgeo_lib::context::payees::repository::SqlitePayeesRepository;
 use budgeo_lib::context::payees::service::PayeesService;
 use budgeo_lib::context::transactions::domain::{
     self as trx, Fact as TransactionsFact, Transaction, TransactionId, TransactionStatus,
@@ -31,6 +27,7 @@ use budgeo_lib::context::transactions::repository::{
     SqliteTransactionsRepository, TransactionsRepository,
 };
 use budgeo_lib::context::transactions::service::TransactionsService;
+use budgeo_lib::unit_of_work::Storage;
 use budgeo_lib::use_cases::payee_categories::PayeeCategories;
 use budgeo_lib::use_cases::payee_transactions::PayeeTransactions;
 use budgeo_lib::use_cases::{account_balances, account_transactions, first_start};
@@ -54,6 +51,7 @@ struct Core {
     transactions: Transactions,
     seed: SqliteTransactionsRepository,
     pool: SqlitePool,
+    storage: Storage,
 }
 
 async fn core() -> Core {
@@ -68,8 +66,10 @@ async fn core() -> Core {
         .expect("the migrations apply");
     let bus = ChangeBus::default();
     let accounts = AccountsService::new(SqliteAccountsRepository::new(pool.clone()), bus.clone());
-    accounts
-        .prepare_first_start(Language::Fr)
+    let transactions =
+        TransactionsService::new(SqliteTransactionsRepository::new(pool.clone()), bus.clone());
+    let storage = Storage::new(pool.clone());
+    first_start::prepare_first_start(&storage, &accounts, &transactions, Language::Fr)
         .await
         .expect("started");
     Core {
@@ -79,11 +79,9 @@ async fn core() -> Core {
             bus.clone(),
         ),
         payees: PayeesService::new(SqlitePayeesRepository::new(pool.clone()), bus.clone()),
-        transactions: TransactionsService::new(
-            SqliteTransactionsRepository::new(pool.clone()),
-            bus.clone(),
-        ),
+        transactions,
         seed: SqliteTransactionsRepository::new(pool.clone()),
+        storage,
         pool,
         bus,
     }
@@ -327,7 +325,13 @@ async fn test_trx070_merged_payee_transactions_follow_the_payee_kept_and_only_pa
         .expect("seeded");
     let mut receiver = core.bus.subscribe();
     let merged = use_case
-        .merge_payee(&core.payees, &core.transactions, &baker, &bakery)
+        .merge_payee(
+            &core.storage,
+            &core.payees,
+            &core.transactions,
+            &baker,
+            &bakery,
+        )
         .await;
     assert_eq!(merged, Ok(((), vec![PayeesFact::PayeesMerged])));
     assert_eq!(
@@ -366,11 +370,23 @@ async fn test_pay060_refused_merge_moves_no_transaction() {
         .expect("seeded");
     let unknown = PayeeId("payee-inconnu".to_owned());
     let refused = use_case
-        .merge_payee(&core.payees, &core.transactions, &baker, &unknown)
+        .merge_payee(
+            &core.storage,
+            &core.payees,
+            &core.transactions,
+            &baker,
+            &unknown,
+        )
         .await;
     assert_eq!(refused, Err(PayeesError::NotFound));
     let itself = use_case
-        .merge_payee(&core.payees, &core.transactions, &baker, &baker)
+        .merge_payee(
+            &core.storage,
+            &core.payees,
+            &core.transactions,
+            &baker,
+            &baker,
+        )
         .await;
     assert_eq!(itself, Err(PayeesError::MergedIntoItself));
     let read =
@@ -467,37 +483,27 @@ async fn test_pay090_transaction_count_spans_every_account_open_or_closed() {
     );
 }
 
-/// The payees in SQLite, whose writes fail while `failing` is set.
-struct FailingPayees {
-    stored: SqlitePayeesRepository,
-    failing: Arc<AtomicBool>,
-}
+/// Makes every later write of a payee fail in the database itself, as a full disk would.
+const PAYEES_UNWRITABLE: &str = "\
+    CREATE TRIGGER payee_insert_fails BEFORE INSERT ON payee \
+      BEGIN SELECT RAISE(ABORT, 'unwritable'); END; \
+    CREATE TRIGGER payee_update_fails BEFORE UPDATE ON payee \
+      BEGIN SELECT RAISE(ABORT, 'unwritable'); END; \
+    CREATE TRIGGER payee_delete_fails BEFORE DELETE ON payee \
+      BEGIN SELECT RAISE(ABORT, 'unwritable'); END;";
 
-impl PayeesRepository for FailingPayees {
-    async fn load(&self) -> Result<PayeeBook, PayeesError> {
-        self.stored.load().await
-    }
+/// Makes every later creation of a payment method fail in the database itself.
+const PAYMENT_METHODS_UNWRITABLE: &str = "\
+    CREATE TRIGGER payment_method_insert_fails BEFORE INSERT ON payment_method \
+      BEGIN SELECT RAISE(ABORT, 'unwritable'); END;";
 
-    async fn save(&self, before: &PayeeBook, after: &PayeeBook) -> Result<(), PayeesError> {
-        if self.failing.load(Ordering::SeqCst) {
-            return Err(PayeesError::StorageFailure);
-        }
-        self.stored.save(before, after).await
-    }
+async fn run_sql(pool: &SqlitePool, sql: &'static str) {
+    sqlx::raw_sql(sql).execute(pool).await.expect("applied");
 }
 
 #[tokio::test]
-async fn test_trx070_merge_whose_payees_cannot_be_written_still_tells_the_window_the_transactions_moved()
- {
+async fn test_trx070_merge_whose_payees_cannot_be_written_moves_no_transaction() {
     let core = core().await;
-    let failing = Arc::new(AtomicBool::new(false));
-    let payees = PayeesService::new(
-        FailingPayees {
-            stored: SqlitePayeesRepository::new(core.pool.clone()),
-            failing: failing.clone(),
-        },
-        core.bus.clone(),
-    );
     let current = account(&core, "Compte Tilleul", 1, 0).await;
     let baker = payee(&core, "Boulangerie Brindille").await;
     let bakery = payee(&core, "Fournil Brindille").await;
@@ -508,30 +514,24 @@ async fn test_trx070_merge_whose_payees_cannot_be_written_still_tells_the_window
         )])
         .await
         .expect("seeded");
-    failing.store(true, Ordering::SeqCst);
+    run_sql(&core.pool, PAYEES_UNWRITABLE).await;
     let mut receiver = core.bus.subscribe();
     let merged = PayeeTransactions::default()
-        .merge_payee(&payees, &core.transactions, &baker, &bakery)
+        .merge_payee(
+            &core.storage,
+            &core.payees,
+            &core.transactions,
+            &baker,
+            &bakery,
+        )
         .await;
     assert_eq!(merged, Err(PayeesError::StorageFailure));
-    assert_eq!(
-        published(&mut receiver),
-        vec![Change::Transactions {
-            account_id: None,
-            facts: vec![]
-        }]
-    );
+    assert!(published(&mut receiver).is_empty());
     let read =
         account_transactions::account_transactions(&core.accounts, &core.transactions, &current)
             .await
             .expect("read");
-    assert_eq!(read.transactions[0].payee_id, Some(bakery.clone()));
-    // Made again once the payees can be written, the merge finishes.
-    failing.store(false, Ordering::SeqCst);
-    let again = PayeeTransactions::default()
-        .merge_payee(&payees, &core.transactions, &baker, &bakery)
-        .await;
-    assert_eq!(again, Ok(((), vec![PayeesFact::PayeesMerged])));
+    assert_eq!(read.transactions[0].payee_id, Some(baker.clone()));
 }
 
 // CAT-090 (the use case `payee_categories`)
@@ -555,7 +555,13 @@ async fn test_cat090_category_with_transactions_filed_under_it_is_not_deleted() 
     core.seed.add(&[filed]).await.expect("seeded");
     let mut receiver = core.bus.subscribe();
     let refused = PayeeCategories::default()
-        .delete_category(&core.categories, &core.payees, &core.transactions, &food)
+        .delete_category(
+            &core.storage,
+            &core.categories,
+            &core.payees,
+            &core.transactions,
+            &food,
+        )
         .await;
     assert_eq!(
         refused,
@@ -578,17 +584,76 @@ async fn test_cat090_category_with_transactions_filed_under_it_is_not_deleted() 
 // TRX-010 (the use case `first_start`)
 
 #[tokio::test]
+async fn test_trx010_first_start_whose_payment_methods_cannot_be_written_creates_nothing() {
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .expect("an in-memory database");
+    sqlx::migrate!("./migrations")
+        .run(&pool)
+        .await
+        .expect("the migrations apply");
+    let bus = ChangeBus::default();
+    let accounts = AccountsService::new(SqliteAccountsRepository::new(pool.clone()), bus.clone());
+    let transactions =
+        TransactionsService::new(SqliteTransactionsRepository::new(pool.clone()), bus.clone());
+    let storage = Storage::new(pool.clone());
+    run_sql(&pool, PAYMENT_METHODS_UNWRITABLE).await;
+    let mut receiver = bus.subscribe();
+    let started =
+        first_start::prepare_first_start(&storage, &accounts, &transactions, Language::Fr).await;
+    assert!(started.is_err());
+    assert!(published(&mut receiver).is_empty());
+    assert!(
+        accounts
+            .lists()
+            .await
+            .expect("read")
+            .account_groups
+            .is_empty()
+    );
+    // Started again once the payment methods can be written, it creates both.
+    run_sql(&pool, "DROP TRIGGER payment_method_insert_fails").await;
+    first_start::prepare_first_start(&storage, &accounts, &transactions, Language::Fr)
+        .await
+        .expect("started");
+    assert_eq!(
+        accounts.lists().await.expect("read").account_groups.len(),
+        4
+    );
+    assert!(
+        !transactions
+            .payment_methods()
+            .await
+            .expect("read")
+            .is_empty()
+    );
+}
+
+#[tokio::test]
 async fn test_trx010_first_start_creates_the_payment_methods_once_in_the_interface_language() {
-    let core = core().await;
-    let mut receiver = core.bus.subscribe();
-    first_start::prepare_first_start(&core.accounts, &core.transactions, Language::Fr)
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
         .await
-        .expect("started");
-    first_start::prepare_first_start(&core.accounts, &core.transactions, Language::En)
+        .expect("an in-memory database");
+    sqlx::migrate!("./migrations")
+        .run(&pool)
         .await
-        .expect("started");
-    let names: Vec<String> = core
-        .transactions
+        .expect("the migrations apply");
+    let bus = ChangeBus::default();
+    let accounts = AccountsService::new(SqliteAccountsRepository::new(pool.clone()), bus.clone());
+    let transactions =
+        TransactionsService::new(SqliteTransactionsRepository::new(pool.clone()), bus.clone());
+    let storage = Storage::new(pool);
+    let mut receiver = bus.subscribe();
+    for language in [Language::Fr, Language::En] {
+        first_start::prepare_first_start(&storage, &accounts, &transactions, language)
+            .await
+            .expect("started");
+    }
+    let names: Vec<String> = transactions
         .payment_methods()
         .await
         .expect("read")
@@ -606,12 +671,23 @@ async fn test_trx010_first_start_creates_the_payment_methods_once_in_the_interfa
             "Dépôt"
         ]
     );
+    // ACC-030's facts, then TRX-010's, once each, after the one commit.
     assert_eq!(
         published(&mut receiver),
-        vec![Change::Transactions {
-            account_id: None,
-            facts: vec![TransactionsFact::PaymentMethodCreated; 6]
-        }]
+        vec![
+            Change::Accounts {
+                account_id: None,
+                facts: [
+                    vec![AccountsFact::AccountGroupCreated; 4],
+                    vec![AccountsFact::HolderCreated]
+                ]
+                .concat()
+            },
+            Change::Transactions {
+                account_id: None,
+                facts: vec![TransactionsFact::PaymentMethodCreated; 6]
+            }
+        ]
     );
 }
 

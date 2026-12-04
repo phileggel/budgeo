@@ -59,10 +59,10 @@ async fn test_cat090_refused_delete_publishes_nothing_and_keeps_the_tree() {
     };
     categories.create_category("Courses", &under).await.unwrap();
     let mut receiver = bus.subscribe();
-    let refused = categories.delete_category(&food, 0).await;
+    let refused = categories.stage_delete(&food, 0).await.err();
     assert_eq!(
         refused,
-        Err(CategoriesError::HoldsCategories { category_count: 1 })
+        Some(CategoriesError::HoldsCategories { category_count: 1 })
     );
     assert!(receiver.try_recv().is_err());
     let kept = categories.categories().await.unwrap();

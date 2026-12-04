@@ -3,6 +3,7 @@ pub mod changes;
 pub mod context;
 pub mod logging;
 pub mod newer_version;
+pub mod unit_of_work;
 pub mod use_cases;
 
 use std::error::Error;
@@ -122,9 +123,10 @@ pub fn run() -> Result<(), tauri::Error> {
                 bus.clone(),
             ));
             app.manage(TransactionsService::new(
-                SqliteTransactionsRepository::new(pool),
+                SqliteTransactionsRepository::new(pool.clone()),
                 bus,
             ));
+            app.manage(unit_of_work::Storage::new(pool));
             app.manage(PayeeCategories::default());
             app.manage(PayeeTransactions::default());
             app.manage(use_cases::import::folder::ImportFolder::default());

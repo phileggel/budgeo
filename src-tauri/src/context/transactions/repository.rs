@@ -12,6 +12,7 @@ use super::domain::{
 };
 use super::error::TransactionsError;
 use crate::logging;
+use crate::unit_of_work::UnitOfWork;
 
 /// The setting that says TRX-010 has run: the first payment methods were created once.
 const FIRST_PAYMENT_METHODS_DONE: &str = "first_payment_methods_done";
@@ -28,10 +29,11 @@ pub trait TransactionsRepository: Send + Sync {
         &self,
     ) -> impl Future<Output = Result<PaymentMethodBook, TransactionsError>> + Send;
 
-    /// Writes the payment methods `after` holds and `before` did not, in their order, in one
-    /// transaction; `first` also records that TRX-010 has run.
+    /// Writes the payment methods `after` holds and `before` did not, in their order, on
+    /// `work`, which the caller commits; `first` also records that TRX-010 has run.
     fn save_payment_methods(
         &self,
+        work: &mut UnitOfWork,
         before: &PaymentMethodBook,
         after: &PaymentMethodBook,
         first: bool,
@@ -77,9 +79,10 @@ pub trait TransactionsRepository: Send + Sync {
     ) -> impl Future<Output = Result<u32, TransactionsError>> + Send;
 
     /// Gives every transaction that has `payee` the payee `kept` instead, and changes nothing
-    /// else of it (TRX-070).
+    /// else of it (TRX-070), on `work`, which the caller commits.
     fn move_payee(
         &self,
+        work: &mut UnitOfWork,
         payee: &PayeeId,
         kept: &PayeeId,
     ) -> impl Future<Output = Result<(), TransactionsError>> + Send;
@@ -145,11 +148,11 @@ impl TransactionsRepository for SqliteTransactionsRepository {
 
     async fn save_payment_methods(
         &self,
+        work: &mut UnitOfWork,
         before: &PaymentMethodBook,
         after: &PaymentMethodBook,
         first: bool,
     ) -> Result<(), TransactionsError> {
-        let mut tx = self.pool.begin().await?;
         for payment_method in after
             .payment_methods()
             .iter()
@@ -161,7 +164,7 @@ impl TransactionsRepository for SqliteTransactionsRepository {
                 payment_method.payment_method_id.0,
                 payment_method.name,
             )
-            .execute(&mut *tx)
+            .execute(work.connection())
             .await?;
         }
         if first {
@@ -169,10 +172,9 @@ impl TransactionsRepository for SqliteTransactionsRepository {
                 r#"INSERT OR REPLACE INTO setting (key, value) VALUES (?, 'yes')"#,
                 FIRST_PAYMENT_METHODS_DONE
             )
-            .execute(&mut *tx)
+            .execute(work.connection())
             .await?;
         }
-        tx.commit().await?;
         Ok(())
     }
 
@@ -325,13 +327,18 @@ impl TransactionsRepository for SqliteTransactionsRepository {
         count(row.transaction_count, "transaction.category_id")
     }
 
-    async fn move_payee(&self, payee: &PayeeId, kept: &PayeeId) -> Result<(), TransactionsError> {
+    async fn move_payee(
+        &self,
+        work: &mut UnitOfWork,
+        payee: &PayeeId,
+        kept: &PayeeId,
+    ) -> Result<(), TransactionsError> {
         sqlx::query!(
             r#"UPDATE "transaction" SET payee_id = ? WHERE payee_id = ?"#,
             kept.0,
             payee.0
         )
-        .execute(&self.pool)
+        .execute(work.connection())
         .await?;
         Ok(())
     }

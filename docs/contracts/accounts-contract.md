@@ -1,6 +1,6 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-330 to ACC-360), `core/transactions.md` (TRX-010), ADR-002, #86
+> Last updated by: `core/accounts.md` (ACC-030, ACC-330 to ACC-360), `core/transactions.md` (TRX-010), ADR-002, #86, #94
 
 ## Commands
 
@@ -32,9 +32,9 @@
   use case `first_start`'s. The frontend calls it when Budgeo starts, before `get_accounts`
   (ACV-010), with the interface's language. _It cannot be refused (no `refused`): ACC-030 and
   TRX-010 name no failure; each, once it has run, does nothing and records no fact, so
-  nothing is published._ The two are two writes, one after the other (all or nothing with
-  #94): when the payment methods cannot be written after the account groups, it fails with
-  `storage_failure`, and the next start creates them.
+  nothing is published._ The two are saved together or not at all: when either cannot be
+  written, neither is, nothing is published, it fails with `storage_failure`, and the next
+  start creates both.
 - _`create_account` and `change_account`: a fraction of a cent (ACC-010), an amount beyond
   2^53 − 1 cents either way, or an unknown field is rejected before the command runs, as the
   boundary's argument error: the call rejects with the host's message (a string), not an
@@ -246,3 +246,5 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
   arguments, and also creates the first payment methods, from `core/transactions.md`
   (TRX-010) (#86).
 - 2026-11-30 — `Change` carries `account_id`, the account its facts touch, from ADR-002 (#86).
+- 2026-12-04 — `prepare_first_start` saves ACC-030 and TRX-010 together or not at all, from
+  `core/accounts.md` (ACC-030) and `core/transactions.md` (TRX-010) (#94).

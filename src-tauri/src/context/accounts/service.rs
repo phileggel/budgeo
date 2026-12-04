@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use chrono::NaiveDate;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, MutexGuard};
 
 use super::domain::{
     AccountBook, AccountGroupId, AccountId, AccountLists, AccountValues, AccountsOverview, Amount,
@@ -12,6 +12,7 @@ use super::domain::{
 use super::error::AccountsError;
 use super::repository::AccountsRepository;
 use crate::changes::{Change, ChangeBus};
+use crate::unit_of_work::UnitOfWork;
 
 /// A write that touches no account (an account group, a bank, a holder).
 fn none<T>(_: &T) -> Option<AccountId> {
@@ -67,21 +68,27 @@ impl<R: AccountsRepository> AccountsService<R> {
         Ok((value, facts))
     }
 
-    /// ACC-030, once: when no account group and no holder have ever been created.
-    pub async fn prepare_first_start(
+    /// ACC-030 unsaved, under the writing lock: the use case `first_start` saves it with the
+    /// first payment methods (TRX-010). Once it has run, the change writes nothing.
+    pub async fn stage_first_start(
         &self,
         language: Language,
-    ) -> Result<Vec<Fact>, AccountsError> {
-        let _writing = self.writing.lock().await;
+    ) -> Result<AccountsChange<'_, R>, AccountsError> {
+        let writing = self.writing.lock().await;
+        let mut change = AccountsChange {
+            service: self,
+            _writing: writing,
+            write: None,
+            facts: vec![],
+        };
         if self.repository.first_start_done().await? {
-            return Ok(vec![]);
+            return Ok(change);
         }
         let before = self.repository.load().await?;
         let mut after = before.clone();
-        let facts = after.first_start(language);
-        self.repository.save(&before, &after, true).await?;
-        self.publish(None, &facts);
-        Ok(facts)
+        change.facts = after.first_start(language);
+        change.write = Some((before, after));
+        Ok(change)
     }
 
     /// ACC-060, ACC-330 to ACC-360, given the sums of each account's transactions (the use
@@ -179,5 +186,38 @@ impl<R: AccountsRepository> AccountsService<R> {
     pub async fn reopen_account(&self, id: &AccountId) -> Outcome<()> {
         self.change(|book| book.reopen_account(id), |_| Some(id.clone()))
             .await
+    }
+}
+
+/// ACC-030 admitted, not yet saved: the use case `first_start` saves it on its unit of work
+/// with the first payment methods, commits, then publishes it (`docs/backend-rules.md`
+/// § Contexts and use cases). It holds the accounts' writing lock until it is published or
+/// dropped; dropped, it saved nothing and publishes nothing.
+pub struct AccountsChange<'a, R> {
+    service: &'a AccountsService<R>,
+    _writing: MutexGuard<'a, ()>,
+    /// The account book as loaded and as changed; none when ACC-030 has already run.
+    write: Option<(AccountBook, AccountBook)>,
+    facts: Vec<Fact>,
+}
+
+impl<R: AccountsRepository> AccountsChange<'_, R> {
+    /// Writes the change on `work`, and notes that ACC-030 has run.
+    pub async fn save_in(&self, work: &mut UnitOfWork) -> Result<(), AccountsError> {
+        match &self.write {
+            Some((before, after)) => {
+                self.service
+                    .repository
+                    .save_in(work, before, after, true)
+                    .await
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// Once the change is saved: publishes its facts, which touch no account.
+    pub fn publish(self) -> Vec<Fact> {
+        self.service.publish(None, &self.facts);
+        self.facts
     }
 }

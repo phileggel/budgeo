@@ -1,6 +1,6 @@
 # Transactions contract
 
-> Last updated by: `core/transactions.md` (TRX-010 to TRX-140), `core/accounts.md` (ACC-310, ACC-330, ACC-340), `surfaces/frontend/transactions.md` (TRV-010, TRV-060, TRV-080), #86
+> Last updated by: `core/transactions.md` (TRX-010 to TRX-140), `core/accounts.md` (ACC-310, ACC-330, ACC-340), `surfaces/frontend/transactions.md` (TRV-010, TRV-060, TRV-080), #86, #94
 
 ## Commands
 
@@ -59,9 +59,8 @@
 - **`Change`**, its variant for this domain: `{ domain: "transactions", account_id:
   Option<AccountId>, facts: Vec<TransactionFact> }` (the README, § Across domains):
   `account_id` is the account whose transactions the write changed, none when it touched no
-  one account's transactions (a payment method; a merge whose payees could not be written,
-  with no fact, `payees-contract.md`). When `account_id` is set, the window reads that
-  account's transactions again, the accounts' balances and the payees' counts. When it is
+  one account's transactions (a payment method). When `account_id` is set, the window reads
+  that account's transactions again, the accounts' balances and the payees' counts. When it is
   none, it reads every account's transactions and the payees' counts.
 - **`TransactionFact`** (`Fact` in the core): one of the event names below.
 
@@ -78,3 +77,6 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
 - 2026-11-30 — created, from `core/transactions.md` (TRX-010 to TRX-140), `core/accounts.md`
   (ACC-310, ACC-330, ACC-340) and `surfaces/frontend/transactions.md` (TRV-010, TRV-060,
   TRV-080) (#86).
+- 2026-12-04 — a `Change` with no `account_id` comes only from the payment methods: the merge
+  that saved its transactions but not its payees is gone, from `core/transactions.md`
+  (TRX-070) (#94).
