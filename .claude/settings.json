@@ -21,6 +21,8 @@
       "Bash(just publish-release*)",
       "Bash(python3 scripts/publish_release.py*)"
     ],
-    "allow": ["Bash(python3 *skills/run-batch/scripts/release.py*)"]
+    "allow": [
+      "Bash(python3 ~/.claude/plugins/cache/daneel/app/*/skills/run-batch/scripts/release.py*)"
+    ]
   }
 }
