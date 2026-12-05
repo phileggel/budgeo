@@ -1,6 +1,6 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-030, ACC-330 to ACC-360), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-200), `surfaces/frontend/import.md` (IMV-050, IMV-090 to IMV-110, IMV-150), ADR-002, #86, #94, #84, #85
+> Last updated by: `core/accounts.md` (ACC-030, ACC-330 to ACC-360), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-200), `surfaces/frontend/import.md` (IMV-050, IMV-090 to IMV-110, IMV-150, IMV-160), ADR-002, #86, #94, #84, #85, #116
 
 ## Commands
 
@@ -90,7 +90,11 @@
   `payees_created: u32`, `payees_created_with_default_category: u32` (of those created),
   `payees_already_there: u32`, `refused: Vec<ImportRefusal>` (IMP-130).
 - **`ImportRefusal`**: `what: String`, an account export by its file's name, or an account, an
-  account group, a category or a payee by its name; `reason: ImportRefusalReason`.
+  account group, a category or a payee by its name; `at: Option<ImportLine>`, set for a
+  category or a payee whose name is empty, none otherwise (IMP-135); `reason: ImportRefusalReason`.
+- **`ImportLine`**, by its `file`: `category_report` with `line: u32`, a category's line in the
+  category report; `payee_export` with `line: u32`, the line where a payee's row starts in the
+  payee export (IMP-135).
 - **`ImportRefusalReason`**, by its `code`: `unreadable` with `line: u32`, `file_unreadable`,
   `not_an_account_export` (IMP-030), `name_repeated` (IMP-060), `name_empty`,
   `name_too_long` (IMP-090, IMP-160, IMP-180), `account_group_refused` (IMP-090),
@@ -277,3 +281,5 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
   `surfaces/frontend/import.md` (IMV-100, IMV-110) (#85).
 - 2026-12-05 — `payees_created_with_category` renamed `payees_created_with_default_category`,
   as the glossary names it, from `core/import.md` (IMP-130).
+- 2026-12-05 — `ImportRefusal.at` and `ImportLine` added, from `core/import.md` (IMP-130,
+  IMP-135) and `surfaces/frontend/import.md` (IMV-160) (#116).

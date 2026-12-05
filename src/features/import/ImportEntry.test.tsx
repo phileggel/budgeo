@@ -39,13 +39,13 @@ const result: ImportResult = {
   payees_created_with_default_category: 12,
   payees_already_there: 1,
   refused: [
-    { what: "Abîmé.xml", reason: { code: "unreadable", line: 12 } },
-    { what: "Cinquième niveau", reason: { code: "too_deep" } },
-    { what: "Livret", reason: { code: "account_group_refused" } },
-    { what: "Maison", reason: { code: "category_name_repeated" } },
-    { what: "Loyer", reason: { code: "category_group_refused" } },
-    { what: "BOULANGERIE", reason: { code: "payee_name_repeated" } },
-    { what: "Bavard", reason: { code: "note_too_long" } },
+    { what: "Abîmé.xml", at: null, reason: { code: "unreadable", line: 12 } },
+    { what: "Cinquième niveau", at: null, reason: { code: "too_deep" } },
+    { what: "Livret", at: null, reason: { code: "account_group_refused" } },
+    { what: "Maison", at: null, reason: { code: "category_name_repeated" } },
+    { what: "Loyer", at: null, reason: { code: "category_group_refused" } },
+    { what: "BOULANGERIE", at: null, reason: { code: "payee_name_repeated" } },
+    { what: "Bavard", at: null, reason: { code: "note_too_long" } },
   ],
 };
 
@@ -100,6 +100,27 @@ describe("the dialog import", () => {
     press("Enter", { ctrlKey: true });
     expect(await within(dialog).findByText("Choisissez le dossier des exports.")).toBeVisible();
     expect(gateway.importFormerSoftware).not.toHaveBeenCalled();
+  });
+
+  it("IMV-160: a category or payee refused with an empty name is shown by its line", async () => {
+    gateway.getImportFolder.mockResolvedValue(folder);
+    gateway.importFormerSoftware.mockResolvedValue({
+      ...result,
+      refused: [
+        { what: "", at: { file: "category_report", line: 14 }, reason: { code: "name_empty" } },
+        { what: " ", at: { file: "payee_export", line: 203 }, reason: { code: "name_empty" } },
+      ],
+    });
+    const dialog = await opened();
+    await waitFor(() =>
+      expect(within(dialog).getByRole("textbox", { name: "Dossier des exports" })).toHaveValue(
+        folder,
+      ),
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Importer" }));
+    expect(await within(dialog).findByText("Rapport des catégories, ligne 14")).toBeVisible();
+    expect(within(dialog).getByText("Export des tiers, ligne 203")).toBeVisible();
+    expect(within(dialog).getAllByText("Le nom est vide.")).toHaveLength(2);
   });
 
   it("IMV-030, IMV-080, IMV-100, IMV-110, IMV-130: it imports, shows its progress, then the result", async () => {

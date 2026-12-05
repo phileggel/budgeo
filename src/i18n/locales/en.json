@@ -205,6 +205,8 @@
     "sorted_other": "{{count}} placed in To sort and closed",
     "alreadyThere_one": "{{count}} already there",
     "alreadyThere_other": "{{count}} already there",
+    "atCategoryReport": "Category report, line {{line}}",
+    "atPayeeExport": "Payee export, line {{line}}",
     "refusedCount_one": "{{count}} refused",
     "refusedCount_other": "{{count}} refused",
     "unreadable": "Unreadable at line {{line}}.",

@@ -6,7 +6,7 @@ import { Dialog } from "../../ui/Dialog";
 import { KeyTip } from "../../ui/KeyTip";
 import { useShortcuts } from "../../ui/shortcuts";
 import { TextField } from "../../ui/TextField";
-import { refusalMessage, summaryLines } from "./presenter";
+import { refusalMessage, refusalPlace, summaryLines } from "./presenter";
 import { type ImportState, useImport } from "./useImport";
 
 /**
@@ -206,7 +206,10 @@ function Result({ result }: { result: ImportResult }) {
                 id={`import-refusal-${index}`}
                 className="flex justify-between gap-4 border-b border-line px-2.5 py-1.5 last:border-b-0"
               >
-                <span className="font-mono">{refusal.what}</span>
+                {/* IMV-160: an item with an empty name is shown by its line. */}
+                <span className="font-mono">
+                  {refusal.at ? t(...refusalPlace(refusal.at)) : refusal.what}
+                </span>
                 <span className="text-muted">{t(...refusalMessage(refusal.reason))}</span>
               </li>
             ))}

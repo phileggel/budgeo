@@ -1,4 +1,4 @@
-import type { ImportError, ImportRefusalReason, ImportResult } from "../../bindings";
+import type { ImportError, ImportLine, ImportRefusalReason, ImportResult } from "../../bindings";
 
 /**
  * IMV-090, IMV-120, IMV-150: the message of an import refused or that could not finish. A
@@ -34,6 +34,16 @@ export function failureMessage(error: ImportError): string {
       return "import.noFolder";
     case "storage_failure":
       return "import.couldNotFinish";
+  }
+}
+
+/** IMV-160: the translation key and values that name a refused item by its line. */
+export function refusalPlace(at: ImportLine): [string, { line: number }] {
+  switch (at.file) {
+    case "category_report":
+      return ["import.atCategoryReport", { line: at.line }];
+    case "payee_export":
+      return ["import.atPayeeExport", { line: at.line }];
   }
 }
 

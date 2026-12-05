@@ -34,6 +34,8 @@ pub(crate) struct ExportPayee {
     pub note: Option<String>,
     /// The category code of its default category; none when it has none.
     pub code: Option<String>,
+    /// The line where its row starts, from 1 (IMP-135).
+    pub line: u32,
 }
 
 /// Why an account export is refused (IMP-030).
@@ -67,6 +69,8 @@ pub(crate) struct ReportCategory {
     pub name: String,
     /// The kind the report gives it.
     pub kind: Kind,
+    /// Its line in the report, from 1 across the pages (IMP-135).
+    pub line: u32,
 }
 
 /// A file of the former software as text.
@@ -245,9 +249,13 @@ pub(crate) fn is_category_report(text: &str) -> bool {
 /// (`DÉPENSES`, `REVENUS`), not categories. A line ends with its kind, `Dépense` or `Recette`,
 /// and starts with its name, up to its first run of two blanks.
 pub(crate) fn read_category_report(text: &str) -> Option<Vec<ReportCategory>> {
-    let mut rows: Vec<(usize, String, Kind)> = Vec::new();
+    let mut rows: Vec<(usize, String, Kind, u32)> = Vec::new();
     let mut headed = false;
+    // The line a page starts on: a form feed starts a page, not a line.
+    let mut first: u32 = 1;
     for page in text.split('\u{c}') {
+        let start = first;
+        first = first.saturating_add(u32::try_from(page.matches('\n').count()).unwrap_or(u32::MAX));
         let lines: Vec<&str> = page.lines().collect();
         let Some(heading) = lines
             .iter()
@@ -256,7 +264,7 @@ pub(crate) fn read_category_report(text: &str) -> Option<Vec<ReportCategory>> {
             continue;
         };
         headed = true;
-        for line in &lines[heading + 1..] {
+        for (index, line) in lines.iter().enumerate().skip(heading + 1) {
             let content = line.trim();
             if content.is_empty() || is_page_number(content) {
                 continue;
@@ -268,18 +276,19 @@ pub(crate) fn read_category_report(text: &str) -> Option<Vec<ReportCategory>> {
                 "Recette" => Some(Kind::Income),
                 _ => None,
             })?;
-            rows.push((indent, name.trim().to_owned(), kind));
+            let number = start.saturating_add(u32::try_from(index).unwrap_or(u32::MAX));
+            rows.push((indent, name.trim().to_owned(), kind, number));
         }
     }
     if !headed {
         return None;
     }
-    let mut indents: Vec<usize> = rows.iter().map(|(indent, _, _)| *indent).collect();
+    let mut indents: Vec<usize> = rows.iter().map(|(indent, _, _, _)| *indent).collect();
     indents.sort_unstable();
     indents.dedup();
     let mut categories = Vec::new();
     let mut deepest = None;
-    for (indent, name, kind) in rows {
+    for (indent, name, kind, line) in rows {
         let level = u32::try_from(indents.iter().position(|i| *i == indent)?).ok()?;
         // A kind first, and never more than one level down from the line above.
         if level != 0 && deepest.is_none_or(|above: u32| level > above + 1) {
@@ -287,7 +296,12 @@ pub(crate) fn read_category_report(text: &str) -> Option<Vec<ReportCategory>> {
         }
         deepest = Some(level);
         if level > 0 {
-            categories.push(ReportCategory { level, name, kind });
+            categories.push(ReportCategory {
+                level,
+                name,
+                kind,
+                line,
+            });
         }
     }
     Some(categories)
@@ -307,26 +321,30 @@ fn is_page_number(content: &str) -> bool {
 /// its category code `Rub`.
 pub(crate) fn read_payee_export(text: &str) -> Option<Vec<ExportPayee>> {
     let mut rows = csv_rows(text)?.into_iter();
-    let columns = rows.next()?;
+    let (_, columns) = rows.next()?;
     let at = |name: &str| columns.iter().position(|c| c.trim() == name);
     let (name, note, code) = (at("Lib")?, at("Rmq"), at("Rub")?);
     let filled = |field: &str| Some(field.trim().to_owned()).filter(|f| !f.is_empty());
-    rows.filter(|row| !(row.len() == 1 && row[0].trim().is_empty()))
-        .map(|mut row| {
+    rows.filter(|(_, row)| !(row.len() == 1 && row[0].trim().is_empty()))
+        .map(|(line, mut row)| {
             (row.len() == columns.len()).then(|| ExportPayee {
                 note: note
                     .map(|at| std::mem::take(&mut row[at]))
                     .filter(|n| !n.trim().is_empty()),
                 code: filled(&row[code]),
                 name: std::mem::take(&mut row[name]),
+                line,
             })
         })
         .collect()
 }
 
-/// The rows of a CSV text, each its fields; none when a quote is left open.
-fn csv_rows(text: &str) -> Option<Vec<Vec<String>>> {
+/// The rows of a CSV text, each the line it starts on (from 1) and its fields; none when a
+/// quote is left open.
+fn csv_rows(text: &str) -> Option<Vec<(u32, Vec<String>)>> {
     let mut rows = Vec::new();
+    // The line being read, and the one the row being read starts on.
+    let (mut line, mut row_line): (u32, u32) = (1, 1);
     let mut row = Vec::new();
     let mut field = String::new();
     let mut quoted = false;
@@ -335,6 +353,9 @@ fn csv_rows(text: &str) -> Option<Vec<Vec<String>>> {
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
         started = c != '\n';
+        if c == '\n' {
+            line = line.saturating_add(1);
+        }
         match (quoted, c) {
             (true, '"') if chars.peek() == Some(&'"') => {
                 chars.next();
@@ -347,7 +368,8 @@ fn csv_rows(text: &str) -> Option<Vec<Vec<String>>> {
             (false, '\r') if chars.peek() == Some(&'\n') => {}
             (false, '\n') => {
                 row.push(std::mem::take(&mut field));
-                rows.push(std::mem::take(&mut row));
+                rows.push((row_line, std::mem::take(&mut row)));
+                row_line = line;
             }
             (false, c) => field.push(c),
         }
@@ -357,7 +379,7 @@ fn csv_rows(text: &str) -> Option<Vec<Vec<String>>> {
     }
     if started || !field.is_empty() || !row.is_empty() {
         row.push(field);
-        rows.push(row);
+        rows.push((row_line, row));
     }
     Some(rows)
 }
@@ -459,19 +481,21 @@ mod tests {
     fn test_imp150_category_report_gives_the_tree_in_its_order_across_pages() {
         assert!(is_category_report(CATEGORY_REPORT));
         assert!(!is_account_group_report(CATEGORY_REPORT));
-        let category = |level, name: &str, kind| ReportCategory {
+        // IMP-135: each category's line in the report, counted from 1 across its pages.
+        let category = |level, name: &str, kind, line| ReportCategory {
             level,
             name: name.to_owned(),
             kind,
+            line,
         };
         assert_eq!(
             read_category_report(CATEGORY_REPORT),
             Some(vec![
-                category(1, "Maison", Kind::Expense),
-                category(2, "Loyer", Kind::Expense),
-                category(3, "Charges", Kind::Expense),
-                category(2, "Énergie", Kind::Expense),
-                category(1, "Salaire", Kind::Income),
+                category(1, "Maison", Kind::Expense, 5),
+                category(2, "Loyer", Kind::Expense, 6),
+                category(3, "Charges", Kind::Expense, 7),
+                category(2, "Énergie", Kind::Expense, 8),
+                category(1, "Salaire", Kind::Income, 13),
             ])
         );
     }
@@ -543,11 +567,14 @@ mod tests {
                     name: "Durand; Fils".to_owned(),
                     note: Some("Livre le \"mardi\"\r\nà midi".to_owned()),
                     code: Some("12".to_owned()),
+                    line: 2,
                 },
+                // IMP-135: the line where its row starts, after a note of two lines.
                 ExportPayee {
                     name: "Boulangerie".to_owned(),
                     note: None,
                     code: None,
+                    line: 4,
                 },
             ])
         );
@@ -561,9 +588,15 @@ mod tests {
                 name: "Boulangerie".to_owned(),
                 note: None,
                 code: None,
+                line: 2,
             }])
         );
-        assert_eq!(csv_rows("\"\""), Some(vec![vec![String::new()]]));
+        assert_eq!(csv_rows("\"\""), Some(vec![(1, vec![String::new()])]));
+        // IMP-135: a blank row still counts as a line.
+        assert_eq!(
+            read_payee_export("Code;Lib;Rub\r\n\r\n1;Boulangerie;\r\n").map(|p| p[0].line),
+            Some(3)
+        );
     }
 
     #[test]

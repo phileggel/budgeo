@@ -118,11 +118,38 @@ pub enum ImportRefusalReason {
 }
 
 /// One thing the import refused: an account export by its file's name, or an account, an
-/// account group, a category or a payee by its name.
+/// account group, a category or a payee by its name, as read; a category or a payee whose name
+/// is empty also by its line (IMP-135).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 pub struct ImportRefusal {
     pub what: String,
+    pub at: Option<ImportLine>,
     pub reason: ImportRefusalReason,
+}
+
+/// Where a refused category or payee is: its line in its file, from 1 (IMP-135).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(tag = "file", rename_all = "snake_case")]
+pub enum ImportLine {
+    CategoryReport { line: u32 },
+    PayeeExport { line: u32 },
+}
+
+impl ImportRefusal {
+    /// An account export, an account or an account group refused: named by its name alone.
+    fn named(what: String, reason: ImportRefusalReason) -> Self {
+        Self {
+            what,
+            at: None,
+            reason,
+        }
+    }
+
+    /// A category or a payee refused: by its line too when its name is empty (IMP-135).
+    fn placed(what: String, line: ImportLine, reason: ImportRefusalReason) -> Self {
+        let at = what.trim().is_empty().then_some(line);
+        Self { what, at, reason }
+    }
 }
 
 /// The import result (IMP-130).
@@ -426,7 +453,7 @@ struct AccountsPlan<'a> {
 
 impl AccountsPlan<'_> {
     fn refuse(&mut self, what: String, reason: ImportRefusalReason) {
-        self.result.refused.push(ImportRefusal { what, reason });
+        self.result.refused.push(ImportRefusal::named(what, reason));
     }
 
     /// The reason of a refused creation; a creation that failed is kept to stop the import.
@@ -522,7 +549,14 @@ fn plan_categories(
     let mut facts = Vec::new();
     // The category each level above holds; none when it was refused.
     let mut above: Vec<Option<CategoryId>> = Vec::new();
-    for ReportCategory { level, name, kind } in report {
+    for ReportCategory {
+        level,
+        name,
+        kind,
+        line,
+    } in report
+    {
+        let at = ImportLine::CategoryReport { line };
         above.truncate(usize::try_from(level.saturating_sub(1)).unwrap_or(usize::MAX));
         // IMP-160: every category of the report counts as one before the next, refused or not.
         let key = category_name_key(&name);
@@ -533,19 +567,21 @@ fn plan_categories(
                 category_id: group.clone(),
             },
             Some(None) => {
-                result.refused.push(ImportRefusal {
-                    what: name,
-                    reason: ImportRefusalReason::CategoryGroupRefused,
-                });
+                result.refused.push(ImportRefusal::placed(
+                    name,
+                    at,
+                    ImportRefusalReason::CategoryGroupRefused,
+                ));
                 above.push(None);
                 continue;
             }
         };
         if repeated {
-            result.refused.push(ImportRefusal {
-                what: name,
-                reason: ImportRefusalReason::CategoryNameRepeated,
-            });
+            result.refused.push(ImportRefusal::placed(
+                name,
+                at,
+                ImportRefusalReason::CategoryNameRepeated,
+            ));
             above.push(None);
             continue;
         }
@@ -554,10 +590,7 @@ fn plan_categories(
             above.push(Some(id.clone()));
             continue;
         }
-        let refused = |reason| ImportRefusal {
-            what: name.clone(),
-            reason,
-        };
+        let refused = |reason| ImportRefusal::placed(name.clone(), at, reason);
         match tree.create(&name, &place) {
             Ok((id, created)) => {
                 facts.extend(created);
@@ -687,13 +720,21 @@ fn plan_payees(
         .collect();
     let mut seen: HashSet<String> = HashSet::new();
     let mut facts = Vec::new();
-    for ExportPayee { name, note, code } in payees {
+    for ExportPayee {
+        name,
+        note,
+        code,
+        line,
+    } in payees
+    {
+        let at = ImportLine::PayeeExport { line };
         let key = payee_name_key(&name);
         if !seen.insert(key.clone()) {
-            result.refused.push(ImportRefusal {
-                what: name,
-                reason: ImportRefusalReason::PayeeNameRepeated,
-            });
+            result.refused.push(ImportRefusal::placed(
+                name,
+                at,
+                ImportRefusalReason::PayeeNameRepeated,
+            ));
             continue;
         }
         if existing.contains(&key) {
@@ -727,7 +768,7 @@ fn plan_payees(
                 } else {
                     return Err(PayeesError::Refused { refusals });
                 };
-                result.refused.push(ImportRefusal { what: name, reason });
+                result.refused.push(ImportRefusal::placed(name, at, reason));
             }
             Err(error) => return Err(error),
         }

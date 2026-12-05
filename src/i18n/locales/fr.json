@@ -205,6 +205,8 @@
     "sorted_other": "{{count}} comptes mis dans À classer et clôturés",
     "alreadyThere_one": "{{count}} déjà présent",
     "alreadyThere_other": "{{count}} déjà présents",
+    "atCategoryReport": "Rapport des catégories, ligne {{line}}",
+    "atPayeeExport": "Export des tiers, ligne {{line}}",
     "refusedCount_one": "{{count}} refusé",
     "refusedCount_other": "{{count}} refusés",
     "unreadable": "Illisible à la ligne {{line}}.",

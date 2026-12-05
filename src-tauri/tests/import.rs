@@ -20,7 +20,8 @@ use budgeo_lib::context::transactions::service::TransactionsService;
 use budgeo_lib::unit_of_work::{Storage, UnitOfWork};
 use budgeo_lib::use_cases::first_start;
 use budgeo_lib::use_cases::import::{
-    Domains, ImportError, ImportProgress, ImportRefusalReason, ImportResult, import_former_software,
+    Domains, ImportError, ImportLine, ImportProgress, ImportRefusalReason, ImportResult,
+    import_former_software,
 };
 use chrono::NaiveDate;
 use sqlx::SqlitePool;
@@ -1319,6 +1320,48 @@ async fn test_imp180_invalid_payees_are_refused_and_existing_ones_kept() {
     let again = core.run(dir.path()).await.unwrap();
     assert_eq!((again.payees_created, again.payees_already_there), (0, 2));
     assert_eq!(core.payees_read().await.len(), 2);
+}
+
+#[tokio::test]
+async fn test_imp135_a_payee_with_an_empty_name_is_named_by_its_line() {
+    let core = started().await;
+    // The export's first line names its columns: the payees start on line 2.
+    let dir = payee_folder(
+        &[],
+        &[("Boulangerie", "", ""), ("   ", "", ""), (" ", "", "")],
+    );
+    let result = core.run(dir.path()).await.unwrap();
+    let refused: Vec<(String, Option<ImportLine>, ImportRefusalReason)> = result
+        .refused
+        .into_iter()
+        .map(|r| (r.what, r.at, r.reason))
+        .collect();
+    assert_eq!(
+        refused,
+        [
+            (
+                "   ".to_owned(),
+                Some(ImportLine::PayeeExport { line: 3 }),
+                ImportRefusalReason::NameEmpty
+            ),
+            // Whatever the reason it is refused (IMP-135).
+            (
+                " ".to_owned(),
+                Some(ImportLine::PayeeExport { line: 4 }),
+                ImportRefusalReason::PayeeNameRepeated
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn test_imp135_a_refused_item_with_a_name_is_named_by_its_name_alone() {
+    let core = started().await;
+    let dir = payee_folder(&[], &[("Boulangerie", "", ""), ("BOULANGERIE", "", "")]);
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(result.refused.len(), 1);
+    assert_eq!(result.refused[0].what, "BOULANGERIE");
+    assert_eq!(result.refused[0].at, None);
 }
 
 #[tokio::test]
