@@ -9,6 +9,8 @@ import { useNewerVersion } from "./useNewerVersion";
 export function NewerVersion({ onUpdating }: { onUpdating?: (updating: boolean) => void }) {
   const { state, install } = useNewerVersion();
   const updating = state.status !== "idle";
-  useEffect(() => onUpdating?.(updating), [onUpdating, updating]);
+  useEffect(() => {
+    onUpdating?.(updating);
+  }, [onUpdating, updating]);
   return <NewerVersionFoot state={state} onInstall={install} />;
 }
