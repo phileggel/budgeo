@@ -157,6 +157,7 @@ pub fn run() -> Result<(), tauri::Error> {
             accounts::rename_holder,
             accounts::delete_holder,
             accounts::create_account,
+            accounts::check_account,
             accounts::change_account,
             accounts::reorder_account,
             accounts::close_account,

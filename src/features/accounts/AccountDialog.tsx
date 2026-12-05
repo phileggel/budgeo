@@ -11,7 +11,7 @@ import { byName } from "../shared/lists";
 import { readAmount } from "../shared/text";
 import { Choice } from "./Choice";
 import { ACCOUNT_TYPES, type AccountField, amountForInput, today } from "./presenter";
-import { useAccountSave } from "./useAccounts";
+import { useAccountCheck, useAccountSave } from "./useAccounts";
 
 type Errors = Partial<Record<AccountField, string>>;
 
@@ -38,6 +38,7 @@ export function AccountDialog({
 }) {
   const { t, i18n } = useTranslation();
   const saveAccount = useAccountSave();
+  const checkAccount = useAccountCheck();
   const language = i18n.language;
   const onlyHolder = lists.holders.length === 1 ? [lists.holders[0].holder_id] : [];
   const [name, setName] = useState(account?.name ?? "");
@@ -120,13 +121,12 @@ export function AccountDialog({
           : "conventions.amountUnreadable",
       );
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(openingDate)) {
+    const dateRead = /^\d{4}-\d{2}-\d{2}$/.test(openingDate);
+    if (!dateRead) {
       found.opening_date = t("conventions.dateUnreadable");
     }
-    if (Object.keys(found).length > 0 || "problem" in balance || (limit && "problem" in limit)) {
-      setErrors(found);
-      return;
-    }
+    // UXC-190: an unreadable value is sent as any value the core does not check (ACC-240,
+    // ACC-250) or as none (ACC-190), so the core's refusals show beside it.
     const values: AccountValues = {
       name,
       account_group_id: group,
@@ -135,11 +135,19 @@ export function AccountDialog({
       holder_ids: holders,
       account_number: number.trim() === "" ? null : number,
       note: note.trim() === "" ? null : note,
-      opening_date: openingDate,
-      opening_balance: balance.cents,
-      overdraft_limit: limit ? limit.cents : null,
+      opening_date: dateRead ? openingDate : (account?.opening_date ?? today()),
+      opening_balance: "cents" in balance ? balance.cents : 0,
+      overdraft_limit: limit && "cents" in limit ? limit.cents : null,
       left_out_of_totals: leftOut,
     };
+    if (Object.keys(found).length > 0) {
+      const refused = await checkAccount(account?.account_id, values);
+      const next: Errors = {};
+      for (const [field, key] of Object.entries(refused)) next[field as AccountField] = t(key);
+      setErrors({ ...next, ...found });
+      setFailed(false);
+      return;
+    }
     const result = await saveAccount(account?.account_id, values);
     if (result.saved) {
       onDone(result.created);

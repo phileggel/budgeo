@@ -188,6 +188,16 @@ impl<R: AccountsRepository> AccountsService<R> {
         .await
     }
 
+    /// UXC-190: an account's values checked as creating it or changing it would; nothing is
+    /// saved or published.
+    pub async fn check_account(
+        &self,
+        id: Option<&AccountId>,
+        values: AccountValues,
+    ) -> Result<(), AccountsError> {
+        self.repository.load().await?.check_account(id, values)
+    }
+
     pub async fn change_account(&self, id: &AccountId, values: AccountValues) -> Outcome<()> {
         self.change(|book| book.change_account(id, values), |_| Some(id.clone()))
             .await

@@ -1,6 +1,6 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-030, ACC-330 to ACC-360), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-200), `surfaces/frontend/import.md` (IMV-050, IMV-090 to IMV-110, IMV-150, IMV-160), ADR-002, #86, #94, #84, #85, #116
+> Last updated by: `core/accounts.md` (ACC-030, ACC-330 to ACC-360, ACC-390), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-200), `surfaces/frontend/import.md` (IMV-050, IMV-090 to IMV-110, IMV-150, IMV-160), `surfaces/frontend/conventions.md` (UXC-190), ADR-002, #86, #94, #84, #85, #116, #117
 
 ## Commands
 
@@ -21,6 +21,7 @@
 | `delete_holder`          | `holder_id: HolderId`                                        | `()`               | `InUse` (ACC-140), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                                                                                                                   |
 | `create_account`         | `account: NewAccount`                                        | `AccountId`        | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), the boundary's argument error (a host string, ACC-010), `StorageFailure`                                                                                                                                                                                                                         |
 | `change_account`         | `account_id: AccountId`, `account: AccountValues`            | `()`               | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-010), `StorageFailure`                                                                                                                                                                                                   |
+| `check_account`          | `account_id: Option<AccountId>`, `account: AccountValues`    | `()`               | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-010), `StorageFailure`                                                                                                                                                                                                   |
 | `reorder_account`        | `account_id: AccountId`, `position: u32`                     | `()`               | `PositionOutOfRange` (ACC-230), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                                                                                                      |
 | `close_account`          | `account_id: AccountId`                                      | `()`               | `AlreadyClosed` (ACC-280), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                                                                                                           |
 | `reopen_account`         | `account_id: AccountId`                                      | `()`               | `AlreadyOpen` (ACC-290), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                                                                                                             |
@@ -35,7 +36,7 @@
   nothing is published._ The two are saved together or not at all: when either cannot be
   written, neither is, nothing is published, it fails with `storage_failure`, and the next
   start creates both.
-- _`create_account` and `change_account`: a fraction of a cent (ACC-010), an amount beyond
+- _`create_account`, `check_account` and `change_account`: a fraction of a cent (ACC-010), an amount beyond
   2^53 − 1 cents either way, or an unknown field is rejected before the command runs, as the
   boundary's argument error: the call rejects with the host's message (a string), not an
   `AccountsError`, and the command records nothing. The frontend refuses a fraction first
@@ -50,6 +51,10 @@
   each account's transactions (ACC-330, ACC-340; `transactions-contract.md`).
 - `create_account` applies ACC-150 to ACC-200; a value sent as `null` takes its ACC-150
   default, applied by the core.
+- `check_account` checks the values as `create_account` (no `account_id`) or `change_account`
+  (an `account_id`) would, and saves and records nothing (UXC-190, ACC-390). _An unreadable
+  opening balance or opening date is sent as any value the boundary admits (ACC-240,
+  ACC-250); an unreadable overdraft limit as none (ACC-190, UXC-190)._
 - `change_account` takes every value of the account dialog and applies together (ACC-380)
   each one that differs: the name by ACC-210, the account group by ACC-220, the opening
   balance by ACC-240, the opening date by ACC-250, the account details by ACC-260, left out
@@ -283,3 +288,5 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
   as the glossary names it, from `core/import.md` (IMP-130).
 - 2026-12-05 — `ImportRefusal.at` and `ImportLine` added, from `core/import.md` (IMP-130,
   IMP-135) and `surfaces/frontend/import.md` (IMV-160) (#116).
+- 2026-12-05 — `check_account` added, from `surfaces/frontend/conventions.md` (UXC-190) and
+  `core/accounts.md` (ACC-390) (#117).

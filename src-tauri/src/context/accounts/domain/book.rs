@@ -615,6 +615,21 @@ impl AccountBook {
         }
     }
 
+    /// UXC-190: an account's values checked as creating it (`own` none) or changing it would,
+    /// every refused value at once (ACC-390); nothing is kept and no fact recorded.
+    pub fn check_account(
+        &self,
+        own: Option<&AccountId>,
+        values: AccountValues,
+    ) -> Result<(), AccountsError> {
+        if let Some(id) = own
+            && self.account(id).is_none()
+        {
+            return Err(AccountsError::not_found(EntityKind::Account));
+        }
+        self.admit_values(values, own).map(|_| ())
+    }
+
     /// ACC-150: a new account, open and last in its account group.
     pub fn create_account(&mut self, new: NewAccount, today: NaiveDate) -> Outcome<AccountId> {
         let values = AccountValues {

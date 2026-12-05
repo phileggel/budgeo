@@ -48,6 +48,8 @@ export const accountsGateway = {
   deleteHolder: (id: string) => call(() => commands.deleteHolder(id)),
   createAccount: (account: Parameters<typeof commands.createAccount>[0]) =>
     call(() => commands.createAccount(account)),
+  checkAccount: (id: string | null, account: Parameters<typeof commands.checkAccount>[1]) =>
+    call(() => commands.checkAccount(id, account)),
   changeAccount: (id: string, account: Parameters<typeof commands.changeAccount>[1]) =>
     call(() => commands.changeAccount(id, account)),
   reorderAccount: (id: string, position: number) =>

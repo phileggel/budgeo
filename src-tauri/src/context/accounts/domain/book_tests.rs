@@ -805,3 +805,47 @@ fn test_account_group_stored_at_position_0_cannot_be_restored() {
         Some(Unrestorable("account_group.position"))
     );
 }
+
+#[test]
+fn test_uxc190_checking_new_values_reports_every_refusal_and_saves_nothing() {
+    let mut book = started();
+    let id = create(&mut book, "Courant");
+    let mut values = values_of(&book, &id);
+    values.name = " ".to_owned();
+    values.note = Some("n".repeat(2001));
+    let before = book.accounts.clone();
+    assert_eq!(
+        refusals(book.check_account(None, values.clone())),
+        [Refusal::NameEmpty, Refusal::NoteTooLong]
+    );
+    assert_eq!(book.accounts, before);
+    values.name = "Joint".to_owned();
+    values.note = None;
+    assert_eq!(book.check_account(None, values), Ok(()));
+    assert_eq!(book.accounts, before);
+}
+
+#[test]
+fn test_uxc190_checking_an_account_s_values_admits_its_own_name() {
+    let mut book = started();
+    let id = create(&mut book, "Courant");
+    create(&mut book, "Joint");
+    let mut values = values_of(&book, &id);
+    assert_eq!(book.check_account(Some(&id), values.clone()), Ok(()));
+    values.name = "JOINT".to_owned();
+    assert_eq!(
+        refusals(book.check_account(Some(&id), values)),
+        [Refusal::NameTaken]
+    );
+}
+
+#[test]
+fn test_acc310_checking_an_unknown_account_s_values_is_not_found() {
+    let mut book = started();
+    let id = create(&mut book, "Courant");
+    let values = values_of(&book, &id);
+    assert!(matches!(
+        book.check_account(Some(&AccountId::new()), values),
+        Err(AccountsError::NotFound { .. })
+    ));
+}

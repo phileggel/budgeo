@@ -1,7 +1,9 @@
 //! Flow tests: the accounts service from input to stored result, on SQLite in memory.
 
 use budgeo_lib::changes::{Change, ChangeBus};
-use budgeo_lib::context::accounts::domain::{Amount, Fact, HolderId, Language, NewAccount};
+use budgeo_lib::context::accounts::domain::{
+    AccountValues, Amount, Fact, HolderId, Language, NewAccount,
+};
 use budgeo_lib::context::accounts::error::{AccountsError, Refusal};
 use budgeo_lib::context::accounts::repository::AccountsRepository;
 use budgeo_lib::context::accounts::repository::SqliteAccountsRepository;
@@ -191,5 +193,44 @@ async fn test_adr002_refused_or_empty_change_publishes_nothing() {
     let _first_payment_methods = receiver.try_recv().unwrap();
     // A second first start changes nothing, so it publishes nothing.
     start.run(&accounts, Language::Fr).await;
+    assert!(receiver.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn test_uxc190_checked_values_are_neither_stored_nor_published() {
+    let bus = ChangeBus::default();
+    let (accounts, start) = service_on(&bus).await;
+    start.run(&accounts, Language::Fr).await;
+    let mut receiver = bus.subscribe();
+    let lists = accounts.lists().await.unwrap();
+    let values = AccountValues {
+        name: "Compte courant".to_owned(),
+        account_group_id: lists.account_groups[0].account_group_id.clone(),
+        account_type: Default::default(),
+        bank_id: None,
+        holder_ids: vec![],
+        account_number: None,
+        note: None,
+        opening_date: today(),
+        opening_balance: Amount(0),
+        overdraft_limit: None,
+        left_out_of_totals: false,
+    };
+    assert_eq!(accounts.check_account(None, values.clone()).await, Ok(()));
+    let refused = AccountValues {
+        name: " ".to_owned(),
+        ..values
+    };
+    assert!(matches!(
+        accounts.check_account(None, refused).await,
+        Err(AccountsError::Refused { .. })
+    ));
+    let overview = accounts.accounts(&Default::default()).await.unwrap();
+    assert!(
+        overview
+            .account_groups
+            .iter()
+            .all(|g| g.accounts.is_empty())
+    );
     assert!(receiver.try_recv().is_err());
 }
