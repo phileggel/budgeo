@@ -90,12 +90,11 @@
   `payees_created: u32`, `payees_created_with_default_category: u32` (of those created),
   `payees_already_there: u32`, `refused: Vec<ImportRefusal>` (IMP-130).
 - **`ImportRefusal`**: `what: String`, an account export by its file's name, or an account, an
-  account group, a category or a payee by its name, as read; `at: Option<ImportLine>`, set for a
+  account group, a category or a payee by its name; `at: Option<ImportLine>`, set for a
   category or a payee whose name is empty, none otherwise (IMP-135); `reason: ImportRefusalReason`.
 - **`ImportLine`**, by its `file`: `category_report` with `line: u32`, a category's line in the
   category report; `payee_export` with `line: u32`, the line where a payee's row starts in the
-  payee export. Lines are those of the whole file, counted from 1 by its line breaks; a form
-  feed is not one (IMP-135).
+  payee export (IMP-135).
 - **`ImportRefusalReason`**, by its `code`: `unreadable` with `line: u32`, `file_unreadable`,
   `not_an_account_export` (IMP-030), `name_repeated` (IMP-060), `name_empty`,
   `name_too_long` (IMP-090, IMP-160, IMP-180), `account_group_refused` (IMP-090),
