@@ -16,9 +16,10 @@
   balances (ACC-330, ACC-340), from one read of its transactions. It is the use case
   `account_transactions`'s: the accounts domain checks that the account exists (ACC-310) and
   gives its opening balance; the transactions domain gives the transactions. An account with
-  no transaction has an empty list. An argument that is not a string is rejected before the
-  command runs, as the boundary's argument error: the call rejects with the host's message (a
-  string), not a `TransactionsError`.
+  no transaction has an empty list.
+- A command's argument that is not of its type is rejected before the command runs, as the
+  boundary's argument error: the call rejects with the host's message (a string), not a
+  `TransactionsError`.
 - A transaction holds its payee, category and payment method by their identities; the window
   shows their names from `get_payees` (`payees-contract.md`), `get_categories`
   (`categories-contract.md`) and `get_payment_methods`. A payee merged into another
