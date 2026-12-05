@@ -42,7 +42,7 @@ export const queryKeys = {
  * name that domain's readings, and an account's facts only that account's transactions; `null`
  * when changes were lost, so everything is read again. The transactions reading holds
  * identities, whose names the payees, categories and payment methods readings give: a
- * renamed payee or category leaves it as it is.
+ * renamed payee, category or payment method leaves it as it is.
  */
 export function staleKeys(changes: Changes): QueryKey[] | null {
   if (changes.everything) return null;
@@ -65,14 +65,17 @@ export function staleKeys(changes: Changes): QueryKey[] | null {
         break;
       case "transactions":
         if (change.account_id === null)
-          // Every account's transactions, and the counts that come from them (PAY-090).
-          keys.push(queryKeys.transactions.all, queryKeys.payees.all);
-        // The balances (ACC-330, ACC-340) and the transaction counts (PAY-090) come from them.
+          // A payment method's change: the transactions hold it by its identity (TRX-150 to
+          // TRX-170).
+          keys.push(queryKeys.transactions.paymentMethods);
+        // The balances (ACC-330, ACC-340) and the transaction counts (PAY-090, TRX-180) come
+        // from them.
         else
           keys.push(
             queryKeys.transactions.account(change.account_id),
             queryKeys.accounts.all,
             queryKeys.payees.all,
+            queryKeys.transactions.paymentMethods,
           );
         break;
       default: {

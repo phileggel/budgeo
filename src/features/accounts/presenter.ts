@@ -5,6 +5,8 @@ import type {
   AccountsOverview,
   AccountType,
   Refusal,
+  TransactionRefusal,
+  TransactionsError,
 } from "../../bindings";
 
 /** The account types in the order of ACC-160 (ACV-390 departs from UXC-140). */
@@ -103,10 +105,13 @@ export type AccountField =
   | "opening_balance"
   | "overdraft_limit";
 
-export type ListKind = "account_groups" | "banks" | "holders";
+export type ListKind = "account_groups" | "banks" | "holders" | "payment_methods";
 
 /** The translation key of a refusal's message, for an account or an item of a list. */
-export function refusalMessage(refusal: Refusal, kind: "account" | ListKind): string {
+export function refusalMessage(
+  refusal: Refusal | TransactionRefusal,
+  kind: "account" | ListKind,
+): string {
   switch (refusal) {
     case "name_empty":
       return "conventions.nameEmpty";
@@ -118,6 +123,7 @@ export function refusalMessage(refusal: Refusal, kind: "account" | ListKind): st
         account_groups: "accounts.accountGroupNameTaken",
         banks: "accounts.bankNameTaken",
         holders: "accounts.holderNameTaken",
+        payment_methods: "accounts.paymentMethodNameTaken",
       }[kind];
     case "account_number_too_long":
       return "accounts.accountNumberTooLong";
@@ -138,15 +144,20 @@ export function today(now: Date = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-/** The message of a failed change of a list's item (ACV-370 to ACV-380; UXC-280). */
+/** The message of a failed change of a list's item (ACV-370 to ACV-380, ACV-530, ACV-540; UXC-280). */
 export function listFailure(
-  error: AccountsError,
+  error: AccountsError | TransactionsError,
   kind: ListKind,
   name: string,
 ): { key: string; values?: Record<string, string | number> } {
   if (error.code === "refused") return { key: refusalMessage(error.refusals[0], kind) };
   if (error.code === "in_use")
     return { key: "accounts.inUse", values: { name, count: error.account_count } };
+  if (error.code === "has_transactions")
+    return {
+      key: "accounts.paymentMethodInUse",
+      values: { name, count: error.transaction_count },
+    };
   return { key: "conventions.changeFailed" };
 }
 

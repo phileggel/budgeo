@@ -3,7 +3,7 @@ import type {
   AccountTransaction,
   CategoryNode,
   PayeeSummary,
-  PaymentMethod,
+  PaymentMethodSummary,
 } from "../../bindings";
 import {
   accountHeading,
@@ -81,7 +81,9 @@ describe("transactions presenter (TRV-010)", () => {
         transaction_count: 1,
       },
     ];
-    const methods: PaymentMethod[] = [{ payment_method_id: "m1", name: "Carte" }];
+    const methods: PaymentMethodSummary[] = [
+      { payment_method_id: "m1", name: "Carte", transaction_count: 1 },
+    ];
     const rows = transactionRows(
       [
         transaction("t1", { payee_id: "p1", category_id: "c3", payment_method_id: "m1" }),

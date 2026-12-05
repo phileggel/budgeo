@@ -29,8 +29,17 @@ pub trait TransactionsRepository: Send + Sync {
         &self,
     ) -> impl Future<Output = Result<PaymentMethodBook, TransactionsError>> + Send;
 
-    /// Writes the payment methods `after` holds and `before` did not, in their order, on
-    /// `work`, which the caller commits; `first` also records that TRX-010 has run.
+    /// Writes what changed from `before` to `after` in its own database transaction: the
+    /// payment methods created, renamed and deleted (TRX-150 to TRX-170).
+    fn save_payment_methods_alone(
+        &self,
+        before: &PaymentMethodBook,
+        after: &PaymentMethodBook,
+    ) -> impl Future<Output = Result<(), TransactionsError>> + Send;
+
+    /// Writes what changed from `before` to `after` on `work`, which the caller commits: the
+    /// payment methods created, in their order, renamed and deleted; `first` also records that
+    /// TRX-010 has run.
     fn save_payment_methods(
         &self,
         work: &mut UnitOfWork,
@@ -70,6 +79,17 @@ pub trait TransactionsRepository: Send + Sync {
     fn count_of_payee(
         &self,
         payee: &PayeeId,
+    ) -> impl Future<Output = Result<u32, TransactionsError>> + Send;
+
+    /// The number of transactions each payment method has (TRX-180); one with none is absent.
+    fn counts_by_payment_method(
+        &self,
+    ) -> impl Future<Output = Result<HashMap<PaymentMethodId, u32>, TransactionsError>> + Send;
+
+    /// The number of transactions a payment method has (TRX-180).
+    fn count_of_payment_method(
+        &self,
+        payment_method: &PaymentMethodId,
     ) -> impl Future<Output = Result<u32, TransactionsError>> + Send;
 
     /// The number of transactions filed under a category (CAT-090).
@@ -146,6 +166,17 @@ impl TransactionsRepository for SqliteTransactionsRepository {
         Ok(PaymentMethodBook::restore(payment_methods))
     }
 
+    async fn save_payment_methods_alone(
+        &self,
+        before: &PaymentMethodBook,
+        after: &PaymentMethodBook,
+    ) -> Result<(), TransactionsError> {
+        let mut work = UnitOfWork::begin(&self.pool).await?;
+        self.save_payment_methods(&mut work, before, after, false)
+            .await?;
+        Ok(work.commit().await?)
+    }
+
     async fn save_payment_methods(
         &self,
         work: &mut UnitOfWork,
@@ -153,10 +184,44 @@ impl TransactionsRepository for SqliteTransactionsRepository {
         after: &PaymentMethodBook,
         first: bool,
     ) -> Result<(), TransactionsError> {
+        let was: HashMap<&PaymentMethodId, &PaymentMethod> = before
+            .payment_methods()
+            .iter()
+            .map(|p| (&p.payment_method_id, p))
+            .collect();
+        let kept: HashMap<&PaymentMethodId, &PaymentMethod> = after
+            .payment_methods()
+            .iter()
+            .map(|p| (&p.payment_method_id, p))
+            .collect();
+        for gone in before
+            .payment_methods()
+            .iter()
+            .filter(|p| !kept.contains_key(&p.payment_method_id))
+        {
+            sqlx::query!(
+                r#"DELETE FROM payment_method WHERE payment_method_id = ?"#,
+                gone.payment_method_id.0
+            )
+            .execute(work.connection())
+            .await?;
+        }
+        for renamed in after.payment_methods().iter().filter(|p| {
+            was.get(&p.payment_method_id)
+                .is_some_and(|old| old.name != p.name)
+        }) {
+            sqlx::query!(
+                r#"UPDATE payment_method SET name = ? WHERE payment_method_id = ?"#,
+                renamed.name,
+                renamed.payment_method_id.0
+            )
+            .execute(work.connection())
+            .await?;
+        }
         for payment_method in after
             .payment_methods()
             .iter()
-            .filter(|new| !before.payment_methods().contains(new))
+            .filter(|p| !was.contains_key(&p.payment_method_id))
         {
             sqlx::query!(
                 r#"INSERT INTO payment_method (payment_method_id, name, sequence)
@@ -314,6 +379,39 @@ impl TransactionsRepository for SqliteTransactionsRepository {
         .fetch_one(&self.pool)
         .await?;
         count(row.transaction_count, "transaction.payee_id")
+    }
+
+    async fn counts_by_payment_method(
+        &self,
+    ) -> Result<HashMap<PaymentMethodId, u32>, TransactionsError> {
+        sqlx::query!(
+            r#"SELECT payment_method_id AS "payment_method_id!", COUNT(*) AS "transaction_count!: i64"
+               FROM "transaction" WHERE payment_method_id IS NOT NULL GROUP BY payment_method_id"#
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .map(|row| {
+            Ok((
+                PaymentMethodId(row.payment_method_id),
+                count(row.transaction_count, "transaction.payment_method_id")?,
+            ))
+        })
+        .collect()
+    }
+
+    async fn count_of_payment_method(
+        &self,
+        payment_method: &PaymentMethodId,
+    ) -> Result<u32, TransactionsError> {
+        let row = sqlx::query!(
+            r#"SELECT COUNT(*) AS "transaction_count!: i64"
+               FROM "transaction" WHERE payment_method_id = ?"#,
+            payment_method.0
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        count(row.transaction_count, "transaction.payment_method_id")
     }
 
     async fn count_of_category(&self, category: &CategoryId) -> Result<u32, TransactionsError> {

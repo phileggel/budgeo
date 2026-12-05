@@ -121,6 +121,8 @@ pub enum Language {
 #[serde(rename = "TransactionFact")]
 pub enum Fact {
     PaymentMethodCreated,
+    PaymentMethodRenamed,
+    PaymentMethodDeleted,
 }
 
 #[cfg(test)]

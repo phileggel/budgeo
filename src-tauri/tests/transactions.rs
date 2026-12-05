@@ -22,7 +22,7 @@ use budgeo_lib::context::payees::service::PayeesService;
 use budgeo_lib::context::transactions::domain::{
     self as trx, Fact as TransactionsFact, Transaction, TransactionId, TransactionStatus,
 };
-use budgeo_lib::context::transactions::error::TransactionsError;
+use budgeo_lib::context::transactions::error::{Refusal as TransactionRefusal, TransactionsError};
 use budgeo_lib::context::transactions::repository::{
     SqliteTransactionsRepository, TransactionsRepository,
 };
@@ -727,4 +727,159 @@ async fn test_adr002_accounts_facts_carry_the_account_they_touch() {
         overview.account_groups[0].accounts[0].account_state,
         AccountState::Closed
     );
+}
+
+// TRX-150 to TRX-210 (the payment methods, #88)
+
+fn with_method(method: &trx::PaymentMethodId, transaction: Transaction) -> Transaction {
+    Transaction {
+        payment_method_id: Some(method.clone()),
+        ..transaction
+    }
+}
+
+/// The payment methods as `get_payment_methods` reads them: each name with its count.
+async fn methods_read(core: &Core) -> Vec<(String, u32)> {
+    core.transactions
+        .payment_methods()
+        .await
+        .expect("read")
+        .into_iter()
+        .map(|m| (m.name, m.transaction_count))
+        .collect()
+}
+
+fn method_change(facts: Vec<TransactionsFact>) -> Change {
+    Change::Transactions {
+        account_id: None,
+        facts,
+    }
+}
+
+#[tokio::test]
+async fn test_trx150_trx160_trx200_payment_method_created_renamed_and_renamed_to_its_name() {
+    let core = core().await;
+    let mut receiver = core.bus.subscribe();
+    let (id, facts) = core
+        .transactions
+        .create_payment_method("  Titre Restaurant Orme ")
+        .await
+        .expect("created");
+    assert_eq!(facts, vec![TransactionsFact::PaymentMethodCreated]);
+    let renamed = core
+        .transactions
+        .rename_payment_method(&id, "Titre Repas Orme")
+        .await;
+    assert_eq!(
+        renamed,
+        Ok(((), vec![TransactionsFact::PaymentMethodRenamed]))
+    );
+    // TRX-200: the name it has, character for character, changes nothing.
+    let same = core
+        .transactions
+        .rename_payment_method(&id, "Titre Repas Orme")
+        .await;
+    assert_eq!(same, Ok(((), vec![])));
+    // TRX-090: another's name, ignoring case, is refused.
+    let taken = core.transactions.rename_payment_method(&id, "carte").await;
+    assert_eq!(
+        taken,
+        Err(TransactionsError::Refused {
+            refusals: vec![TransactionRefusal::NameTaken]
+        })
+    );
+    let read = methods_read(&core).await;
+    assert_eq!(read.last(), Some(&("Titre Repas Orme".to_owned(), 0)));
+    assert_eq!(read.len(), 7);
+    assert_eq!(
+        published(&mut receiver),
+        vec![
+            method_change(vec![TransactionsFact::PaymentMethodCreated]),
+            method_change(vec![TransactionsFact::PaymentMethodRenamed]),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn test_trx170_trx180_trx190_payment_method_with_transactions_is_not_deleted_one_without_is()
+{
+    let core = core().await;
+    use TransactionStatus::*;
+    let current = account(&core, "Compte Tilleul", 1, 0).await;
+    let closed = account(&core, "Compte Charme", 1, 0).await;
+    let methods = core.transactions.payment_methods().await.expect("read");
+    let (card, cheque) = (&methods[0].payment_method_id, &methods[3].payment_method_id);
+    core.seed
+        .add(&[
+            with_method(card, transaction(&current, "2026-01-05", -110, Entered)),
+            with_method(card, transaction(&closed, "2026-01-06", -90, Cleared)),
+            with_method(cheque, transaction(&closed, "2026-01-07", -70, Reconciled)),
+        ])
+        .await
+        .expect("seeded");
+    core.accounts.close_account(&closed).await.expect("closed");
+    // TRX-190, TRX-180: every payment method, in every account, open or closed.
+    assert_eq!(
+        methods_read(&core).await,
+        vec![
+            ("Carte".to_owned(), 2),
+            ("Virement".to_owned(), 0),
+            ("Prélèvement".to_owned(), 0),
+            ("Chèque".to_owned(), 1),
+            ("Retrait d'espèces".to_owned(), 0),
+            ("Dépôt".to_owned(), 0),
+        ]
+    );
+    let mut receiver = core.bus.subscribe();
+    let refused = core.transactions.delete_payment_method(card).await;
+    assert_eq!(
+        refused,
+        Err(TransactionsError::HasTransactions {
+            transaction_count: 2
+        })
+    );
+    let deposit = methods[5].payment_method_id.clone();
+    let deleted = core.transactions.delete_payment_method(&deposit).await;
+    assert_eq!(
+        deleted,
+        Ok(((), vec![TransactionsFact::PaymentMethodDeleted]))
+    );
+    assert_eq!(methods_read(&core).await.len(), 5);
+    assert_eq!(
+        published(&mut receiver),
+        vec![method_change(vec![TransactionsFact::PaymentMethodDeleted])]
+    );
+}
+
+#[tokio::test]
+async fn test_trx210_unknown_payment_method_is_refused_and_nothing_changes() {
+    let core = core().await;
+    let mut receiver = core.bus.subscribe();
+    let unknown = trx::PaymentMethodId::new();
+    assert_eq!(
+        core.transactions
+            .rename_payment_method(&unknown, "Carte Ginkgo")
+            .await,
+        Err(TransactionsError::PaymentMethodNotFound)
+    );
+    assert_eq!(
+        core.transactions.delete_payment_method(&unknown).await,
+        Err(TransactionsError::PaymentMethodNotFound)
+    );
+    assert_eq!(methods_read(&core).await.len(), 6);
+    assert_eq!(published(&mut receiver), vec![]);
+}
+
+#[tokio::test]
+async fn test_trx150_payment_method_that_cannot_be_written_is_not_created_nor_published() {
+    let core = core().await;
+    run_sql(&core.pool, PAYMENT_METHODS_UNWRITABLE).await;
+    let mut receiver = core.bus.subscribe();
+    let failed = core
+        .transactions
+        .create_payment_method("Carte Ginkgo")
+        .await;
+    assert_eq!(failed, Err(TransactionsError::StorageFailure));
+    assert_eq!(methods_read(&core).await.len(), 6);
+    assert_eq!(published(&mut receiver), vec![]);
 }

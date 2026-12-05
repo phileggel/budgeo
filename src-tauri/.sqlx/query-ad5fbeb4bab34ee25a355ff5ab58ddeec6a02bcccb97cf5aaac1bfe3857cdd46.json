@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE payment_method SET name = ? WHERE payment_method_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "ad5fbeb4bab34ee25a355ff5ab58ddeec6a02bcccb97cf5aaac1bfe3857cdd46"
+}

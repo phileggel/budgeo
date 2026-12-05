@@ -1,5 +1,11 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import type { AccountLists, AccountOverview, AccountsOverview, Changes } from "../../bindings";
+import type {
+  AccountLists,
+  AccountOverview,
+  AccountsOverview,
+  Changes,
+  PaymentMethodSummary,
+} from "../../bindings";
 import i18n from "../../i18n/config";
 import { renderWithCache } from "../../test-support";
 import { sharedGateway } from "../shared/gateway";
@@ -40,6 +46,10 @@ vi.mock("./gateway", () => ({
     reorderAccount: vi.fn(),
     closeAccount: vi.fn(),
     reopenAccount: vi.fn(),
+    getPaymentMethods: vi.fn(),
+    createPaymentMethod: vi.fn(),
+    renamePaymentMethod: vi.fn(),
+    deletePaymentMethod: vi.fn(),
   },
 }));
 
@@ -114,6 +124,25 @@ const empty: AccountsOverview = {
   overall_total: { real_balance: 0, bank_balance: 0 },
 };
 
+// Invented data only, in the order Budgeo created them.
+const methods: PaymentMethodSummary[] = [
+  { payment_method_id: "m1", name: "Virement", transaction_count: 31 },
+  { payment_method_id: "m2", name: "Carte", transaction_count: 12 },
+  { payment_method_id: "m3", name: "Dépôt", transaction_count: 0 },
+];
+
+/** The lists dialog, open on its tab "Payment methods" (ACV-550). */
+async function paymentMethodsTab() {
+  await shown();
+  press("l", { ctrlKey: true });
+  const dialog = await screen.findByRole("dialog", {
+    name: "Groupes, banques, titulaires, moyens de paiement",
+  });
+  for (let tab = 0; tab < 3; tab++) press("ArrowRight");
+  await within(dialog).findByRole("tab", { name: "Moyens de paiement", selected: true });
+  return dialog;
+}
+
 function press(key: string, init: KeyboardEventInit = {}) {
   fireEvent.keyDown(document.activeElement ?? document.body, { key, ...init });
 }
@@ -130,6 +159,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   gateway.prepareFirstStart.mockResolvedValue(null);
   gateway.getAccountLists.mockResolvedValue(lists);
+  gateway.getPaymentMethods.mockResolvedValue(methods);
   for (const change of [
     gateway.createAccount,
     gateway.changeAccount,
@@ -297,7 +327,9 @@ describe("view accounts (ACV, UXC)", () => {
   it("ACV-130, ACV-150, ACV-160: Ctrl+L, then Ctrl+N and Enter adds an account group", async () => {
     await shown();
     press("l", { ctrlKey: true });
-    const dialog = await screen.findByRole("dialog", { name: "Groupes, banques, titulaires" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Groupes, banques, titulaires, moyens de paiement",
+    });
     press("n", { ctrlKey: true });
     const typed = await within(dialog).findByRole("textbox");
     fireEvent.change(typed, { target: { value: "Projets" } });
@@ -309,7 +341,9 @@ describe("view accounts (ACV, UXC)", () => {
     gateway.deleteBank.mockRejectedValue({ code: "in_use", account_count: 2 });
     await shown();
     press("l", { ctrlKey: true });
-    const dialog = await screen.findByRole("dialog", { name: "Groupes, banques, titulaires" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Groupes, banques, titulaires, moyens de paiement",
+    });
     press("ArrowRight");
     await within(dialog).findByText("Banque Alpha");
     press("Delete");
@@ -317,6 +351,108 @@ describe("view accounts (ACV, UXC)", () => {
       await within(dialog).findByText(
         "Impossible de supprimer « Banque Alpha » : 2 comptes l'utilisent, clôturés compris.",
       ),
+    ).toBeInTheDocument();
+  });
+
+  it("ACV-550, ACV-130: the tab Payment methods lists them by name, each with its transaction count", async () => {
+    const dialog = await paymentMethodsTab();
+    const items = within(within(dialog).getByRole("list", { name: "Moyens de paiement" }))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent);
+    expect(items.slice(0, 3)).toEqual([
+      expect.stringContaining("Carte12 transactions"),
+      expect.stringContaining("Dépôt0 transaction"),
+      expect.stringContaining("Virement31 transactions"),
+    ]);
+    expect(within(dialog).queryByRole("button", { name: /déplacer/i })).not.toBeInTheDocument();
+  });
+
+  it("ACV-160: Ctrl+N then Enter adds a payment method; F2 renames the selected one", async () => {
+    gateway.createPaymentMethod.mockResolvedValue("m4");
+    gateway.renamePaymentMethod.mockResolvedValue(null);
+    const dialog = await paymentMethodsTab();
+    press("n", { ctrlKey: true });
+    fireEvent.change(await within(dialog).findByRole("textbox"), {
+      target: { value: "Titre restaurant" },
+    });
+    press("Enter");
+    await waitFor(() =>
+      expect(gateway.createPaymentMethod).toHaveBeenCalledWith("Titre restaurant"),
+    );
+    await waitFor(() => expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument());
+    press("F2");
+    fireEvent.change(await within(dialog).findByRole("textbox"), { target: { value: "CB" } });
+    press("Enter");
+    await waitFor(() => expect(gateway.renamePaymentMethod).toHaveBeenCalledWith("m2", "CB"));
+  });
+
+  it("ACV-530: a name another payment method has keeps it typed, with its message", async () => {
+    gateway.createPaymentMethod.mockRejectedValue({ code: "refused", refusals: ["name_taken"] });
+    const dialog = await paymentMethodsTab();
+    press("n", { ctrlKey: true });
+    fireEvent.change(await within(dialog).findByRole("textbox"), { target: { value: "carte" } });
+    press("Enter");
+    expect(
+      await within(dialog).findByText("Un autre moyen de paiement porte déjà ce nom."),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("textbox")).toHaveValue("carte");
+  });
+
+  it("ACV-170, ACV-540: Delete removes an unused payment method, and says why one in use stays", async () => {
+    gateway.deletePaymentMethod.mockImplementation(async (id) => {
+      if (id === "m2") throw { code: "has_transactions", transaction_count: 12 };
+      return null;
+    });
+    const dialog = await paymentMethodsTab();
+    press("Delete");
+    expect(
+      await within(dialog).findByText(
+        "Impossible de supprimer « Carte » : 12 transactions l'utilisent.",
+      ),
+    ).toBeInTheDocument();
+    press("ArrowDown");
+    press("Delete");
+    await waitFor(() => expect(gateway.deletePaymentMethod).toHaveBeenCalledWith("m3"));
+  });
+
+  it("ACV-550, UXC-270: payment methods that cannot be read say so; Try again reads them again", async () => {
+    gateway.getPaymentMethods.mockRejectedValueOnce({ code: "storage_failure" });
+    const dialog = await paymentMethodsTab();
+    expect(
+      await within(dialog).findByText("Impossible de charger ces données."),
+    ).toBeInTheDocument();
+    press("n", { ctrlKey: true });
+    expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
+    const retry = within(dialog).getByRole("button", { name: "Réessayer" });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(await within(dialog).findByText("Carte")).toBeInTheDocument();
+    // The dialog keeps the focus: its keys still act.
+    expect(within(dialog).getByRole("button", { name: "Terminé" })).toHaveFocus();
+  });
+
+  it("ACV-380: a tab of the lists dialog with no item says so", async () => {
+    gateway.getAccountLists.mockResolvedValue({ account_groups: [], banks: [], holders: [] });
+    await shown();
+    press("l", { ctrlKey: true });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Groupes, banques, titulaires, moyens de paiement",
+    });
+    for (const message of [
+      "Aucun groupe de comptes pour l'instant.",
+      "Aucune banque pour l'instant.",
+      "Aucun titulaire pour l'instant.",
+    ]) {
+      expect(await within(dialog).findByText(message)).toBeInTheDocument();
+      press("ArrowRight");
+    }
+  });
+
+  it("ACV-380: the tab Payment methods with none says so", async () => {
+    gateway.getPaymentMethods.mockResolvedValue([]);
+    const dialog = await paymentMethodsTab();
+    expect(
+      await within(dialog).findByText("Aucun moyen de paiement pour l'instant."),
     ).toBeInTheDocument();
   });
 
@@ -436,7 +572,9 @@ describe("view accounts (ACV, UXC)", () => {
     gateway.renameAccountGroup.mockResolvedValue(null);
     await shown();
     press("l", { ctrlKey: true });
-    const dialog = await screen.findByRole("dialog", { name: "Groupes, banques, titulaires" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Groupes, banques, titulaires, moyens de paiement",
+    });
     press("F2");
     const typed = await within(dialog).findByRole("textbox");
     fireEvent.change(typed, { target: { value: "Quotidien" } });
@@ -448,7 +586,7 @@ describe("view accounts (ACV, UXC)", () => {
     gateway.deleteAccountGroup.mockResolvedValue(null);
     await shown();
     press("l", { ctrlKey: true });
-    await screen.findByRole("dialog", { name: "Groupes, banques, titulaires" });
+    await screen.findByRole("dialog", { name: "Groupes, banques, titulaires, moyens de paiement" });
     press("ArrowDown");
     press("Delete");
     await waitFor(() => expect(gateway.deleteAccountGroup).toHaveBeenCalledWith("g2"));
@@ -457,7 +595,7 @@ describe("view accounts (ACV, UXC)", () => {
   it("ACV-200: Escape closes the lists dialog", async () => {
     await shown();
     press("l", { ctrlKey: true });
-    await screen.findByRole("dialog", { name: "Groupes, banques, titulaires" });
+    await screen.findByRole("dialog", { name: "Groupes, banques, titulaires, moyens de paiement" });
     press("Escape");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
@@ -471,7 +609,9 @@ describe("view accounts (ACV, UXC)", () => {
 
   it("ACV-500: Enter on a button does what the button does, and opens no account", async () => {
     await shown();
-    const lists = screen.getByRole("button", { name: "Groupes, banques, titulaires" });
+    const lists = screen.getByRole("button", {
+      name: "Groupes, banques, titulaires, moyens de paiement",
+    });
     lists.focus();
     fireEvent.keyDown(lists, { key: "Enter" });
     expect(open).not.toHaveBeenCalled();
@@ -513,7 +653,7 @@ describe("view accounts (ACV, UXC)", () => {
     const here = document.getElementById("shell-shortcuts-here");
     expect(here).toHaveTextContent("TransactionsEntrée");
     expect(here?.textContent?.indexOf("Transactions")).toBeGreaterThan(
-      here?.textContent?.indexOf("Groupes, banques, titulaires") ?? -1,
+      here?.textContent?.indexOf("Groupes, banques, titulaires, moyens de paiement") ?? -1,
     );
   });
 });

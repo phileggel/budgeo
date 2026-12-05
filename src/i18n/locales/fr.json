@@ -57,7 +57,7 @@
     "bankTotal": "Total banque",
     "realTotal": "Total réel",
     "newAccount": "Nouveau compte",
-    "lists": "Groupes, banques, titulaires",
+    "lists": "Groupes, banques, titulaires, moyens de paiement",
     "showClosed": "Afficher les comptes clôturés",
     "columnAccount": "Compte",
     "columnType": "Type",
@@ -140,7 +140,15 @@
     "shortcutMoveGroup": "Déplacer le groupe (onglet Groupes)",
     "shortcutSelectItem": "Choisir un élément",
     "shortcutKeepName": "Garder le nom saisi (pendant la saisie)",
-    "shortcutDropName": "Abandonner le nom saisi (pendant la saisie)"
+    "shortcutDropName": "Abandonner le nom saisi (pendant la saisie)",
+    "tabPaymentMethods": "Moyens de paiement",
+    "emptyPaymentMethods": "Aucun moyen de paiement pour l'instant.",
+    "addPaymentMethod": "Ajouter un moyen de paiement",
+    "paymentMethodNameTaken": "Un autre moyen de paiement porte déjà ce nom.",
+    "paymentMethodInUse_one": "Impossible de supprimer « {{name}} » : {{count}} transaction l'utilise.",
+    "paymentMethodInUse_other": "Impossible de supprimer « {{name}} » : {{count}} transactions l'utilisent.",
+    "transactionCount_one": "{{count}} transaction",
+    "transactionCount_other": "{{count}} transactions"
   },
   "categories": {
     "title": "Catégories",

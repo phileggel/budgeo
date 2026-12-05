@@ -173,6 +173,9 @@ pub fn run() -> Result<(), tauri::Error> {
             payee_transactions::merge_payee,
             payee_transactions::delete_payee,
             transactions::get_payment_methods,
+            transactions::create_payment_method,
+            transactions::rename_payment_method,
+            transactions::delete_payment_method,
             account_transactions::get_account_transactions,
         ])
         .run(tauri::generate_context!())
@@ -223,7 +226,7 @@ mod bindings {
             .register::<crate::context::payees::domain::PayeeId>()
             .register::<crate::context::payees::domain::DefaultCategoryId>()
             .register::<crate::context::payees::error::PayeesError>()
-            .register::<crate::context::transactions::domain::PaymentMethod>()
+            .register::<crate::context::transactions::domain::PaymentMethodSummary>()
             .register::<crate::context::transactions::error::TransactionsError>()
             .register::<crate::use_cases::account_transactions::AccountTransactions>()
             .register::<newer_version::NewerVersion>()

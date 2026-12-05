@@ -1,7 +1,14 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import type { AccountLists, AccountsError, AccountsOverview, AccountValues } from "../../bindings";
+import type {
+  AccountLists,
+  AccountsError,
+  AccountsOverview,
+  AccountValues,
+  PaymentMethodSummary,
+  TransactionsError,
+} from "../../bindings";
 import { queryKeys } from "../shared/queries";
 import { accountsGateway } from "./gateway";
 import { type AccountField, accountRefusals, type ListKind, listFailure } from "./presenter";
@@ -121,12 +128,32 @@ export function useAccountSave() {
   };
 }
 
+/** The payment methods of the lists dialog's fourth tab, as read (ACV-550; UXC-260, UXC-270). */
+export type PaymentMethodsState =
+  | { status: "loading" }
+  | { status: "failed"; retry: () => Promise<unknown> }
+  | { status: "ready"; methods: PaymentMethodSummary[] };
+
+/**
+ * The payment methods, each with its transaction count; the payment methods' changes make them
+ * stale (ADR-002). Once shown, they stay shown when a later reading fails.
+ */
+export function usePaymentMethods(): PaymentMethodsState {
+  const methods = useQuery({
+    queryKey: queryKeys.transactions.paymentMethods,
+    queryFn: accountsGateway.getPaymentMethods,
+  });
+  if (methods.data) return { status: "ready", methods: methods.data };
+  if (methods.isError) return { status: "failed", retry: methods.refetch };
+  return { status: "loading" };
+}
+
 /** A list's change refused: its message key and values; null when it was made. */
 export type ListFailure = { key: string; values?: Record<string, string | number> } | null;
 
 /**
- * The lists dialog's changes to account groups, banks and holders (ACV-150 to ACV-180, ACV-490),
- * each resolving to null when made, or to its message.
+ * The lists dialog's changes to account groups, banks, holders and payment methods (ACV-150 to
+ * ACV-180, ACV-490), each resolving to null when made, or to its message.
  */
 export function useListWrites() {
   const create = useMutation({
@@ -135,6 +162,7 @@ export function useListWrites() {
         account_groups: accountsGateway.createAccountGroup,
         banks: accountsGateway.createBank,
         holders: accountsGateway.createHolder,
+        payment_methods: accountsGateway.createPaymentMethod,
       })[args.kind](args.name),
   });
   const rename = useMutation({
@@ -143,6 +171,7 @@ export function useListWrites() {
         account_groups: accountsGateway.renameAccountGroup,
         banks: accountsGateway.renameBank,
         holders: accountsGateway.renameHolder,
+        payment_methods: accountsGateway.renamePaymentMethod,
       })[args.kind](args.id, args.name),
   });
   const remove = useMutation({
@@ -151,6 +180,7 @@ export function useListWrites() {
         account_groups: accountsGateway.deleteAccountGroup,
         banks: accountsGateway.deleteBank,
         holders: accountsGateway.deleteHolder,
+        payment_methods: accountsGateway.deletePaymentMethod,
       })[args.kind](args.id),
   });
   const reorder = useMutation({
@@ -158,7 +188,7 @@ export function useListWrites() {
       accountsGateway.reorderAccountGroup(args.id, args.position),
   });
   const failure = (error: unknown, kind: ListKind, name: string): ListFailure =>
-    listFailure(error as AccountsError, kind, name);
+    listFailure(error as AccountsError | TransactionsError, kind, name);
   return {
     /** Resolves to the new item's identity, or to its failure. */
     create: (

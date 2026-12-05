@@ -1,13 +1,16 @@
 # Transactions contract
 
-> Last updated by: `core/transactions.md` (TRX-010 to TRX-140), `core/accounts.md` (ACC-310, ACC-330, ACC-340), `surfaces/frontend/transactions.md` (TRV-010, TRV-060, TRV-080), #86, #94
+> Last updated by: `core/transactions.md` (TRX-010 to TRX-210), `core/accounts.md` (ACC-310, ACC-330, ACC-340), `surfaces/frontend/transactions.md` (TRV-010, TRV-060, TRV-080), `surfaces/frontend/accounts.md` (ACV-160, ACV-170, ACV-530, ACV-540, ACV-550), #86, #94, #88
 
 ## Commands
 
-| Command                    | Args                    | Return                | Errors                                                                                                |
-| -------------------------- | ----------------------- | --------------------- | ----------------------------------------------------------------------------------------------------- |
-| `get_account_transactions` | `account_id: AccountId` | `AccountTransactions` | `AccountNotFound` (TRX-080, ACC-310), the boundary's argument error (a host string), `StorageFailure` |
-| `get_payment_methods`      | —                       | `Vec<PaymentMethod>`  | `StorageFailure`                                                                                      |
+| Command                    | Args                                                 | Return                      | Errors                                                                                                |
+| -------------------------- | ---------------------------------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `get_account_transactions` | `account_id: AccountId`                              | `AccountTransactions`       | `AccountNotFound` (TRX-080, ACC-310), the boundary's argument error (a host string), `StorageFailure` |
+| `get_payment_methods`      | —                                                    | `Vec<PaymentMethodSummary>` | `StorageFailure`                                                                                      |
+| `create_payment_method`    | `name: String`                                       | `PaymentMethodId`           | `Refused` (TRX-090), `StorageFailure`                                                                 |
+| `rename_payment_method`    | `payment_method_id: PaymentMethodId`, `name: String` | `()`                        | `Refused` (TRX-090), `PaymentMethodNotFound` (TRX-210), `StorageFailure`                              |
+| `delete_payment_method`    | `payment_method_id: PaymentMethodId`                 | `()`                        | `HasTransactions` (TRX-170, TRX-180), `PaymentMethodNotFound` (TRX-210), `StorageFailure`             |
 
 - `get_account_transactions` reads TRX-080, with TRX-040 and TRX-050, and the account's
   balances (ACC-330, ACC-340), from one read of its transactions. It is the use case
@@ -20,11 +23,18 @@
   shows their names from `get_payees` (`payees-contract.md`), `get_categories`
   (`categories-contract.md`) and `get_payment_methods`. A payee merged into another
   (`merge_payee`) gives its transactions the payee kept (TRX-070).
-- `get_payment_methods` gives the payment methods, in the order Budgeo created them, for the
-  view to name each transaction's payment method (TRX-080, TRV-010). The first ones are created by
+- `get_payment_methods` gives every payment method, in the order Budgeo created them, each with
+  its transaction count (TRX-190, TRX-180). The view `transactions` names each transaction's
+  payment method from it (TRX-080, TRV-010); the lists dialog of the view `accounts` lists
+  them, in its own order (ACV-550, UXC-140). The first ones are created by
   `prepare_first_start` (`accounts-contract.md`, TRX-010).
-- No command creates, changes or deletes a transaction or a payment method yet (TRX-140; the
-  entry #21, the payment methods #88): `refused` is never returned until one does.
+- `create_payment_method` (TRX-150) and `rename_payment_method` (TRX-160, TRX-200) keep the
+  name as TRX-090 says. `delete_payment_method` counts the payment method's transactions
+  (TRX-180) and fails with `has_transactions` when there is one or more (TRX-170). The count
+  and the deletion happen under one writing lock, so no transaction gets the payment method
+  between them. `rename_payment_method` and `delete_payment_method` fail with
+  `payment_method_not_found` before anything else is checked (TRX-210).
+- No command creates or changes a transaction yet (TRX-140; the entry #21).
 - The transactions' sums give the accounts' balances and totals (`get_accounts`,
   `accounts-contract.md`); their counts give the payees' transaction counts (`get_payees`,
   `delete_payee`, `payees-contract.md`) and refuse a category's deletion (`delete_category`,
@@ -48,20 +58,25 @@
 - **`AccountTransactions`**: `account_id: AccountId`, `real_balance: Amount` (ACC-330),
   `bank_balance: Amount` (ACC-340), `transactions: Vec<AccountTransaction>` in transaction
   order (TRX-040).
-- **`PaymentMethod`**: `payment_method_id: PaymentMethodId`, `name: String` (TRX-090).
+- **`PaymentMethodSummary`**: a payment method as the window reads it: `payment_method_id:
+  PaymentMethodId`, `name: String` (TRX-090), `transaction_count: u32` (TRX-180).
 - **`TransactionRefusal`** (`Refusal` in the core): `name_empty`, `name_too_long`,
   `name_taken` (TRX-090).
 - **`TransactionsError`**, by its `code`:
-  - `refused`, with `refusals: Vec<TransactionRefusal>` (TRX-090), returned by no command yet;
+  - `refused`, with `refusals: Vec<TransactionRefusal>` (TRX-090);
   - `account_not_found`: the account asked for does not exist (TRX-080, ACC-310);
+  - `payment_method_not_found`: the payment method acted on does not exist (TRX-210);
+  - `has_transactions`, with `transaction_count: u32`: the payment method to delete has
+    transactions (TRX-170, TRX-180);
   - `storage_failure`: the database could not be read or written, or holds a value the core
     cannot read.
 - **`Change`**, its variant for this domain: `{ domain: "transactions", account_id:
   Option<AccountId>, facts: Vec<TransactionFact> }` (the README, § Across domains):
   `account_id` is the account whose transactions the write changed, none when it touched no
   one account's transactions (a payment method). When `account_id` is set, the window reads
-  that account's transactions again, the accounts' balances and the payees' counts. When it is
-  none, it reads every account's transactions and the payees' counts.
+  that account's transactions again, the accounts' balances, the payees' counts and the payment
+  methods' counts. When it is none, it reads the payment methods (`get_payment_methods`) again,
+  and no account's transactions, which hold a payment method by its identity.
 - **`TransactionFact`** (`Fact` in the core): one of the event names below.
 
 ## Events
@@ -70,7 +85,9 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
 
 | Event                    | Recorded when (rule) |
 | ------------------------ | -------------------- |
-| `payment_method_created` | TRX-010              |
+| `payment_method_created` | TRX-010, TRX-150     |
+| `payment_method_renamed` | TRX-160              |
+| `payment_method_deleted` | TRX-170              |
 
 ## Changelog
 
@@ -80,3 +97,11 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
 - 2026-12-04 — a `Change` with no `account_id` comes only from the payment methods: the merge
   that saved its transactions but not its payees is gone, from `core/transactions.md`
   (TRX-070) (#94).
+- 2026-12-05 — the owner creates, renames and deletes a payment method, and
+  `get_payment_methods` gives each one's transaction count; a payment method's change makes the
+  window read the payment methods again, from `core/transactions.md` (TRX-150 to TRX-210) and
+  `surfaces/frontend/accounts.md` (ACV-160, ACV-170, ACV-530, ACV-540, ACV-550) (#88).
+  `get_payment_methods` returns `PaymentMethodSummary`, which replaces `PaymentMethod`. A
+  `Change` with no `account_id` now makes only the payment methods stale, no longer every
+  account's transactions and the payees' counts; a `Change` with an account also makes the
+  payment methods' counts stale.

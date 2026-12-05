@@ -4,6 +4,8 @@ The rules of the React frontend (`src/`). Where code lives: [`ARCHITECTURE.md`](
 
 ## Features
 
+- The frontend holds no business logic: every business rule is the core's. A view shows what
+  the core gives and sends what the owner does; it decides nothing the core decides.
 - One folder per view of the spec, `features/<view-id>/`, named with the view's ID.
 - A view's state keeps one ID in its mock (`<view-id>-<theme>-<state>.png`), its view spec,
   its visual-proof preview (`state-<state>`, see § Elements and styles) and the title of its
@@ -11,9 +13,10 @@ The rules of the React frontend (`src/`). Where code lives: [`ARCHITECTURE.md`](
 - The backend is called only from a feature's `gateway.ts` (or `features/shared/gateway.ts`,
   for what every view shares), through `commands` (generated or, until ticket #15,
   `src/commands.ts`). A component never calls a command.
-- A gateway may call another domain's read command, to offer that domain's data as choices (the
-  payees' default category reads the category tree); it never calls another domain's write
-  command, and never imports another feature's code.
+- A gateway calls the commands of every domain its view needs. Each of its calls is one
+  command, and it holds no business rule: calls that together make one change are a use case of
+  the core, called as one command. Apart from turning a failure into a typed error (§ Errors),
+  it holds no logic. A gateway never imports another feature's code.
 - A hook (`use<Something>.ts`) holds a view's state and calls the gateway. An effect that calls
   the gateway without going through the cache ignores a result that arrives after the component is gone.
 - A reading goes through the window's cache, under a key from `features/shared/queries.ts`; a

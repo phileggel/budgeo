@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM payment_method WHERE payment_method_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "79bc9b825bd56fb67e95b86152f1662845ad746c1d8b11a29402e1637094a095"
+}
