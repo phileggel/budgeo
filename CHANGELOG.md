@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-05
+
+### Added
+
+- the owner folds the navigation away to a rail with Ctrl+B
+- the import gives an account of a savings account group the type savings
+- the import names the line of a category or payee refused for an empty name
+
+### Fixed
+
+- confirming the account dialog marks every field at fault at once
+- running the import again brings back no account group the owner renamed
+- deleting a category with transactions says why it stays
+- the view accounts scrolls inside the window, every row drawn whole
+- an account's name stays on one line in a narrow view of the accounts
+
 ## [0.5.0] - 2026-12-05
 
 ### Added
