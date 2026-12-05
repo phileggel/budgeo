@@ -4,7 +4,13 @@ import { Amount } from "../../ui/Amount";
 import { useDialogOpen } from "../../ui/Dialog";
 import { StatusBadge } from "../../ui/StatusBadge";
 import { nextSelection } from "../shared/lists";
-import { dateFormatter, statusLabel, type TransactionRow } from "./presenter";
+import {
+  dateFormatter,
+  type Sort,
+  type SortColumn,
+  statusLabel,
+  type TransactionRow,
+} from "./presenter";
 
 /** Every row's height, in pixels: the design system's row (`h-row`, `--spacing-row`). */
 const ROW = 28;
@@ -17,12 +23,32 @@ const UNMEASURED = 30;
 const COLUMNS =
   "grid grid-cols-[96px_minmax(0,1fr)_minmax(0,1.2fr)_104px_104px_92px_104px] items-center gap-x-4 px-5";
 
+/** The headings, each with the column it sorts by (TRV-190); the balance sorts by none. */
+const HEADINGS: { label: string; column: SortColumn | null; right?: boolean }[] = [
+  { label: "transactions.columnDate", column: "date" },
+  { label: "transactions.columnPayee", column: "payee" },
+  { label: "transactions.columnCategory", column: "category" },
+  { label: "transactions.columnPaymentMethod", column: "payment_method" },
+  { label: "transactions.columnAmount", column: "amount", right: true },
+  { label: "transactions.columnStatus", column: "status" },
+  { label: "transactions.columnBalance", column: null, right: true },
+];
+
 /**
- * The account's transactions, the last one selected and shown when the view opens (TRV-040).
- * Only the rows in view are drawn, so that 10,000 transactions open and move as fast as a few
+ * The transactions shown, in the order given, the last one in transaction order selected and
+ * shown when none is (TRV-040, TRV-210). A heading's click sorts by its column (TRV-130). Only
+ * the rows in view are drawn, so that 10,000 transactions open and move as fast as a few
  * (TRV-060, TRV-070); the heights of the rows not drawn are the list's only inline styles.
  */
-export function TransactionsList({ rows }: { rows: TransactionRow[] }) {
+export function TransactionsList({
+  rows,
+  sort,
+  onSort,
+}: {
+  rows: TransactionRow[];
+  sort: Sort;
+  onSort: (column: SortColumn) => void;
+}) {
   const { t, i18n } = useTranslation();
   const dialogOpen = useDialogOpen();
   const scroller = useRef<HTMLDivElement>(null);
@@ -36,13 +62,12 @@ export function TransactionsList({ rows }: { rows: TransactionRow[] }) {
   const indexOf = useMemo(() => new Map(ids.map((id, index) => [id, index])), [ids]);
   const previous = useRef<string[]>(ids);
 
-  // TRV-040: the last transaction when the view opens; UXC-100 when the selected one goes.
+  // TRV-040, TRV-210: with none selected, the last shown in transaction order, whatever the
+  // sort; UXC-100 when the selected one stops being shown.
   let effective = selected;
   if (effective === null || !indexOf.has(effective)) {
     effective =
-      selected === null
-        ? (ids[ids.length - 1] ?? null)
-        : nextSelection(previous.current, ids, selected);
+      selected === null ? lastInOrder(rows) : nextSelection(previous.current, ids, selected);
   }
   useEffect(() => {
     previous.current = ids;
@@ -101,26 +126,56 @@ export function TransactionsList({ rows }: { rows: TransactionRow[] }) {
     <div
       id="transactions-list"
       ref={scroller}
+      // The focus comes back here from a filter (TRV-110).
+      tabIndex={-1}
       onScroll={(event) => {
         shownTop.current = event.currentTarget.scrollTop;
         setTop(shownTop.current);
       }}
-      className="min-h-0 flex-1 overflow-y-auto select-none"
+      className="min-h-0 flex-1 overflow-y-auto outline-none select-none"
     >
       {/* Each row a grid of fixed height, not a table's row, so that every row is ROW high. */}
-      <table aria-label={t("transactions.title")} aria-rowcount={rows.length + 1} className="block">
+      {/* A grid, not a plain table: its rows are selected, and say so (aria-selected, #98). */}
+      <table
+        // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: a row is selected in it
+        role="grid"
+        aria-label={t("transactions.title")}
+        aria-rowcount={rows.length + 1}
+        className="block"
+      >
         <thead className="sticky top-0 z-10 block bg-surface">
           <tr
             aria-rowindex={1}
             className={`${COLUMNS} h-row border-b border-line-strong text-left text-small font-semibold tracking-wider text-muted uppercase`}
           >
-            <th>{t("transactions.columnDate")}</th>
-            <th>{t("transactions.columnPayee")}</th>
-            <th>{t("transactions.columnCategory")}</th>
-            <th>{t("transactions.columnPaymentMethod")}</th>
-            <th className="text-right">{t("transactions.columnAmount")}</th>
-            <th>{t("transactions.columnStatus")}</th>
-            <th className="text-right">{t("transactions.columnBalance")}</th>
+            {HEADINGS.map(({ label, column, right }) => {
+              const sorted = column !== null && sort.column === column;
+              return (
+                <th
+                  key={label}
+                  aria-sort={sorted ? (sort.descending ? "descending" : "ascending") : undefined}
+                  className={right ? "text-right" : ""}
+                >
+                  {column === null ? (
+                    t(label)
+                  ) : (
+                    <button
+                      id={`transactions-sort-${column}`}
+                      type="button"
+                      onClick={() => onSort(column)}
+                      className={`uppercase tracking-wider hover:text-text ${sorted ? "text-text" : ""}`}
+                    >
+                      {t(label)}
+                      {sorted && (
+                        <span aria-hidden className="ml-1 text-accent">
+                          {sort.descending ? "▼" : "▲"}
+                        </span>
+                      )}
+                    </button>
+                  )}
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody className="block">
@@ -183,3 +238,10 @@ const TransactionLine = memo(function TransactionLine({
     </tr>
   );
 });
+
+/** The last row in transaction order (TRX-040), whatever the order shown; none when empty. */
+function lastInOrder(rows: TransactionRow[]): string | null {
+  let last: TransactionRow | undefined;
+  for (const row of rows) if (!last || row.order > last.order) last = row;
+  return last?.id ?? null;
+}

@@ -12,6 +12,7 @@ import { renderWithCache } from "../../test-support";
 import { sharedGateway } from "../shared/gateway";
 import { useChanges } from "../shared/useChanges";
 import { KeyboardHelp } from "../shell/KeyboardHelp";
+import { Navigation } from "../shell/Navigation";
 import { transactionsGateway } from "./gateway";
 import { TransactionsView } from "./TransactionsView";
 
@@ -31,13 +32,15 @@ vi.mock("./gateway", () => ({
 
 const gateway = vi.mocked(transactionsGateway);
 const onBack = vi.fn();
+const onShow = vi.fn();
 
 /** The view as the window holds it: the listener of the core's changes, the keyboard help. */
-function Window() {
+function Window({ navigation = false }: { navigation?: boolean }) {
   useChanges();
   return (
     <>
       <KeyboardHelp />
+      {navigation && <Navigation shown="accounts" onShow={onShow} />}
       <TransactionsView accountId="a1" onBack={onBack} />
     </>
   );
@@ -208,9 +211,15 @@ function press(key: string, init: KeyboardEventInit = {}) {
 
 const row = (id: string) => document.getElementById(`transactions-row-${id}`);
 
-async function shown(data: AccountTransactions = list) {
+/** The transactions shown, in the order of the list. */
+const ids = () =>
+  [...document.querySelectorAll('[id^="transactions-row-"]')].map((r) =>
+    r.id.replace("transactions-row-", ""),
+  );
+
+async function shown(data: AccountTransactions = list, navigation = false) {
   gateway.getAccountTransactions.mockResolvedValue(data);
-  renderWithCache(<Window />);
+  renderWithCache(<Window navigation={navigation} />);
   await waitFor(() => expect(screen.queryByText("Chargement…")).not.toBeInTheDocument());
   // The view's keys are attached by an effect: let React run it before a key is pressed.
   await act(async () => {});
@@ -377,6 +386,209 @@ describe("view transactions (TRV)", () => {
     await waitFor(() => expect(row("t3")).not.toBeInTheDocument());
     // UXC-100: the selected transaction gone, the one before it is selected.
     expect(row("t2")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("TRV-080: the filters and the sort stay when the core's data changes", async () => {
+    let changed: (changes: Changes) => void = () => {};
+    vi.mocked(sharedGateway.onChanges).mockImplementation(async (onChanges) => {
+      changed = onChanges;
+      return () => {};
+    });
+    await shown();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Rapprochée" }));
+    press("5", { altKey: true, code: "Digit5" });
+    expect(ids()).toEqual(["t2", "t3"]);
+    gateway.getPayees.mockResolvedValue([
+      { ...payees[0], name: "Employeur Dupont" },
+      ...payees.slice(1),
+    ]);
+    gateway.getAccountTransactions.mockResolvedValue({
+      ...list,
+      transactions: [...list.transactions, transaction("t4", "2026-11-28", -9_000, 334_000)],
+    });
+    await act(async () =>
+      changed({
+        changes: [{ domain: "transactions", account_id: "a1", facts: [] }],
+        everything: false,
+      }),
+    );
+    await waitFor(() => expect(row("t4")).toBeInTheDocument());
+    expect(ids()).toEqual(["t4", "t2", "t3"]);
+    expect(screen.getByRole("checkbox", { name: "Rapprochée" })).not.toBeChecked();
+    expect(screen.getByRole("columnheader", { name: /Montant/ })).toHaveAttribute(
+      "aria-sort",
+      "ascending",
+    );
+  });
+
+  it("TRV-230: in a filter, Up and Down move the selection, Enter does nothing, Ctrl+1 shows a view", async () => {
+    await shown(list, true);
+    const payee = screen.getByRole("textbox", { name: "Tiers" });
+    payee.focus();
+    press("ArrowUp");
+    expect(row("t2")).toHaveAttribute("aria-selected", "true");
+    press("Enter");
+    expect(document.activeElement).toBe(payee);
+    press("1", { ctrlKey: true, code: "Digit1" });
+    expect(onShow).toHaveBeenCalledWith("accounts");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Saisie" }));
+    screen.getByRole("checkbox", { name: "Saisie" }).focus();
+    press("2", { ctrlKey: true, code: "Digit2" });
+    expect(onShow).toHaveBeenCalledWith("categories");
+    screen.getByLabelText("Date de début").focus();
+    press("3", { ctrlKey: true, code: "Digit3" });
+    expect(onShow).toHaveBeenCalledWith("payees");
+  });
+
+  it("TRV-090, TRV-100, TRV-170: Ctrl+F goes to the filters; a payee typed narrows the list and counts it", async () => {
+    await shown();
+    press("f", { ctrlKey: true });
+    expect(document.activeElement).toBe(screen.getByLabelText("Date de début"));
+    fireEvent.change(screen.getByRole("textbox", { name: "Tiers" }), {
+      target: { value: "marche" },
+    });
+    expect(ids()).toEqual(["t2"]);
+    expect(screen.getByText("1 sur 3 transactions")).toBeInTheDocument();
+    // TRV-200: its own running balance; the balances above stay the account's.
+    expect(plain(row("t2")?.textContent ?? "")).toContain("3 477,55 €");
+    expect(plain(document.getElementById("transactions-bank-balance")?.textContent ?? "")).toBe(
+      "3 540,00 €",
+    );
+  });
+
+  it("TRV-160: dates, category, amounts and statuses narrow the list", async () => {
+    await shown();
+    const field = (name: string) => screen.getByLabelText(name);
+    fireEvent.change(field("Date de début"), { target: { value: "2026-11-05" } });
+    expect(ids()).toEqual(["t2", "t3"]);
+    fireEvent.change(field("Catégorie"), { target: { value: "aliment" } });
+    expect(ids()).toEqual(["t2"]);
+    fireEvent.change(field("Catégorie"), { target: { value: "" } });
+    fireEvent.change(field("Montant minimum"), { target: { value: "-50" } });
+    expect(ids()).toEqual(["t2"]);
+    fireEvent.change(field("Montant minimum"), { target: { value: "" } });
+    const statuses = screen.getByRole("group", { name: "Statuts des transactions" });
+    fireEvent.click(within(statuses).getByRole("checkbox", { name: "Saisie" }));
+    expect(ids()).toEqual(["t2"]);
+  });
+
+  it("TRV-160, UXC-310: an amount that cannot be read says so and sets no filter", async () => {
+    await shown();
+    fireEvent.change(screen.getByRole("textbox", { name: "Montant maximum" }), {
+      target: { value: "douze" },
+    });
+    expect(screen.getByText("Saisissez un montant, par exemple 1250,40.")).toBeInTheDocument();
+    expect(ids()).toEqual(["t1", "t2", "t3"]);
+    expect(screen.queryByText(/sur 3 transactions/)).not.toBeInTheDocument();
+  });
+
+  it("TRV-110: Escape in a filter sets it back, goes back to the list, and stays in the view", async () => {
+    await shown();
+    const payee = screen.getByRole("textbox", { name: "Tiers" });
+    fireEvent.change(payee, { target: { value: "marche" } });
+    payee.focus();
+    press("Escape");
+    expect(payee).toHaveValue("");
+    expect(ids()).toEqual(["t1", "t2", "t3"]);
+    expect(onBack).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(document.getElementById("transactions-list"));
+  });
+
+  it("TRV-120, TRV-180: no match says so; Clear filters, or Ctrl+Shift+F, sets every filter back", async () => {
+    await shown();
+    const payee = screen.getByRole("textbox", { name: "Tiers" });
+    fireEvent.change(payee, { target: { value: "garage" } });
+    expect(screen.getByText("Aucune transaction ne correspond aux filtres.")).toBeInTheDocument();
+    expect(screen.getByText("0 sur 3 transactions")).toBeInTheDocument();
+    const clears = screen.getAllByRole("button", { name: "Effacer les filtres" });
+    expect(clears).toHaveLength(2);
+    fireEvent.click(clears[1]);
+    expect(ids()).toEqual(["t1", "t2", "t3"]);
+    expect(payee).toHaveValue("");
+    fireEvent.change(payee, { target: { value: "garage" } });
+    press("F", { ctrlKey: true, shiftKey: true });
+    expect(ids()).toEqual(["t1", "t2", "t3"]);
+  });
+
+  it("TRV-130, TRV-190: Alt+5 sorts by amount, again reverses it; the heading shows the direction", async () => {
+    await shown();
+    press("5", { altKey: true, code: "Digit5" });
+    expect(ids()).toEqual(["t2", "t3", "t1"]);
+    const amount = screen.getByRole("columnheader", { name: /Montant/ });
+    expect(amount).toHaveAttribute("aria-sort", "ascending");
+    expect(amount).toHaveTextContent("▲");
+    press("5", { altKey: true, code: "Digit5" });
+    expect(ids()).toEqual(["t1", "t3", "t2"]);
+    expect(amount).toHaveAttribute("aria-sort", "descending");
+    // A click on a heading sorts too: the date, ascending, is the transaction order.
+    fireEvent.click(screen.getByRole("button", { name: /Date/ }));
+    expect(ids()).toEqual(["t1", "t2", "t3"]);
+    expect(screen.queryByRole("button", { name: /Solde/ })).not.toBeInTheDocument();
+  });
+
+  it("TRV-210: the selection stays under sorts; a hidden one passes it on (UXC-100)", async () => {
+    await shown();
+    press("5", { altKey: true, code: "Digit5" });
+    expect(row("t3")).toHaveAttribute("aria-selected", "true");
+    fireEvent.change(screen.getByRole("textbox", { name: "Tiers" }), {
+      target: { value: "marche" },
+    });
+    expect(row("t2")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("TRV-210: with none selected, the last shown in transaction order is, whatever the sort", async () => {
+    await shown();
+    press("5", { altKey: true, code: "Digit5" });
+    const payee = screen.getByRole("textbox", { name: "Tiers" });
+    fireEvent.change(payee, { target: { value: "garage" } });
+    fireEvent.change(payee, { target: { value: "" } });
+    expect(ids()).toEqual(["t2", "t3", "t1"]);
+    expect(row("t3")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("#98: the heading is never empty while the account loads", async () => {
+    gateway.getAccounts.mockReturnValue(new Promise(() => {}));
+    gateway.getAccountTransactions.mockResolvedValue(list);
+    renderWithCache(<Window />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Transactions");
+  });
+
+  it("#98: the selected transaction is a row of a grid, announced as selected", async () => {
+    await shown();
+    const grid = screen.getByRole("grid", { name: "Transactions" });
+    const selected = within(grid)
+      .getAllByRole("row")
+      .filter((r) => r.getAttribute("aria-selected") === "true");
+    expect(selected.map((r) => r.id)).toEqual(["transactions-row-t3"]);
+  });
+
+  it("TRV-220: with 10,000 transactions a filter and a sort show their result fast", async () => {
+    const many: AccountTransactions = {
+      ...list,
+      transactions: Array.from({ length: 10_000 }, (_, index) =>
+        transaction(`n${index}`, "2026-11-02", -100 - index, -100 * (index + 1), {
+          payee_id: index % 2 ? "p2" : "p3",
+          category_id: "c3",
+          payment_method_id: "m2",
+        }),
+      ),
+    };
+    gateway.getAccountTransactions.mockResolvedValue(many);
+    renderWithCache(<Window />);
+    await waitFor(() => expect(row("n9999")).toBeInTheDocument());
+    await act(async () => {});
+    const filtering = performance.now();
+    fireEvent.change(screen.getByRole("textbox", { name: "Tiers" }), {
+      target: { value: "pharma" },
+    });
+    expect(screen.getByText("5000 sur 10000 transactions")).toBeInTheDocument();
+    const filtered = performance.now() - filtering;
+    const sorting = performance.now();
+    press("2", { altKey: true, code: "Digit2" });
+    const sorted = performance.now() - sorting;
+    // TRV-220: 200 milliseconds in the window; loosely, here.
+    expect(filtered).toBeLessThan(400);
+    expect(sorted).toBeLessThan(400);
   });
 
   it("TRV-060, TRV-070: with 10,000 transactions the list opens, and Up and Down move fast", async () => {
