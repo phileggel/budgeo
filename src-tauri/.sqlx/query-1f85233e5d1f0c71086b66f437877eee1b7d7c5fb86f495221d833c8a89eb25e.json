@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT payment_method_id AS \"payment_method_id!\", COUNT(*) AS \"transaction_count!: i64\"\n               FROM \"transaction\" WHERE payment_method_id IS NOT NULL GROUP BY payment_method_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "payment_method_id!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transaction",
+            "name": "payment_method_id"
+          }
+        }
+      },
+      {
+        "name": "transaction_count!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "1f85233e5d1f0c71086b66f437877eee1b7d7c5fb86f495221d833c8a89eb25e"
+}

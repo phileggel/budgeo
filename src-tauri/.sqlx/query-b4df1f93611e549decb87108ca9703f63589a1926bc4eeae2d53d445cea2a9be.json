@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) AS \"transaction_count!: i64\"\n               FROM \"transaction\" WHERE payment_method_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "transaction_count!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b4df1f93611e549decb87108ca9703f63589a1926bc4eeae2d53d445cea2a9be"
+}

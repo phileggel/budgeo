@@ -31,7 +31,8 @@ import type {
   PayeeId,
   PayeeSummary,
   PayeeValues,
-  PaymentMethod,
+  PaymentMethodId,
+  PaymentMethodSummary,
   Place,
 } from "./bindings";
 
@@ -98,7 +99,13 @@ export const commands = {
   deletePayee: (payeeId: PayeeId): Promise<null> => invoke("delete_payee", { payee_id: payeeId }),
   getAccountTransactions: (accountId: AccountId): Promise<AccountTransactions> =>
     invoke("get_account_transactions", { account_id: accountId }),
-  getPaymentMethods: (): Promise<PaymentMethod[]> => invoke("get_payment_methods"),
+  getPaymentMethods: (): Promise<PaymentMethodSummary[]> => invoke("get_payment_methods"),
+  createPaymentMethod: (name: string): Promise<PaymentMethodId> =>
+    invoke("create_payment_method", { name }),
+  renamePaymentMethod: (paymentMethodId: PaymentMethodId, name: string): Promise<null> =>
+    invoke("rename_payment_method", { payment_method_id: paymentMethodId, name }),
+  deletePaymentMethod: (paymentMethodId: PaymentMethodId): Promise<null> =>
+    invoke("delete_payment_method", { payment_method_id: paymentMethodId }),
 };
 
 /** The event the core's changes reach the window by (ADR-002): its payload is `Changes`. */

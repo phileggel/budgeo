@@ -410,14 +410,18 @@ export type PayeesError =
 /**  The database could not be read or written, or holds a value the core cannot read. */
 { code: "storage_failure" };
 
-/**  A payment method as stored and as the window reads it, in the order Budgeo created them. */
-export type PaymentMethod = {
-	payment_method_id: PaymentMethodId,
-	name: string,
-};
-
 /**  A payment method's identity. */
 export type PaymentMethodId = string;
+
+/**
+ *  A payment method as the window reads it: its name and its transaction count (TRX-180,
+ *  TRX-190).
+ */
+export type PaymentMethodSummary = {
+	payment_method_id: PaymentMethodId,
+	name: string,
+	transaction_count: number,
+};
 
 /**
  *  Where a category goes: at the top of a kind, or under another category (CAT-040, CAT-080).
@@ -435,7 +439,7 @@ export type Totals = {
 };
 
 /**  A fact a rule records. It is not stored: it names the change (the contract's Events). */
-export type TransactionFact = "payment_method_created";
+export type TransactionFact = "payment_method_created" | "payment_method_renamed" | "payment_method_deleted";
 
 /**  A transaction's identity. */
 export type TransactionId = string;
@@ -452,5 +456,9 @@ export type TransactionsError =
 { code: "refused"; refusals: TransactionRefusal[] } | 
 /**  The account asked for does not exist (TRX-080, ACC-310). */
 { code: "account_not_found" } | 
+/**  The payment method acted on does not exist (TRX-210). */
+{ code: "payment_method_not_found" } | 
+/**  The payment method to delete has transactions (TRX-170, TRX-180). */
+{ code: "has_transactions"; transaction_count: number } | 
 /**  The database could not be read or written, or holds a value the core cannot read. */
 { code: "storage_failure" };

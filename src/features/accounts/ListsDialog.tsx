@@ -12,9 +12,15 @@ import { KEEPS_TYPING, useShortcuts } from "../../ui/shortcuts";
 import { droppedPosition, useDragReorder } from "../../ui/useDragReorder";
 import { byName } from "../shared/lists";
 import type { ListKind } from "./presenter";
-import { type ListFailure, useListWrites } from "./useAccounts";
+import {
+  type ListFailure,
+  type PaymentMethodsState,
+  useListWrites,
+  usePaymentMethods,
+} from "./useAccounts";
 
-type Item = { id: string; name: string; account_count: number };
+/** An item of a tab, with the number of accounts, or of transactions, that use it. */
+type Item = { id: string; name: string; count: number };
 
 const TABS: { kind: ListKind; label: string; empty: string; add: string }[] = [
   {
@@ -35,20 +41,75 @@ const TABS: { kind: ListKind; label: string; empty: string; add: string }[] = [
     empty: "accounts.emptyHolders",
     add: "accounts.addHolder",
   },
+  {
+    kind: "payment_methods",
+    label: "accounts.tabPaymentMethods",
+    empty: "accounts.emptyPaymentMethods",
+    add: "accounts.addPaymentMethod",
+  },
 ];
 
 /**
- * The lists dialog: account groups, banks and holders (ACV-130 to ACV-200, ACV-370, ACV-380,
- * ACV-440 to ACV-490; UXC-130, UXC-150 to UXC-180, UXC-350 to UXC-500). Its changes apply at
- * once; the core's changes bring the lists up to date (ADR-002).
+ * A tab's items: the account groups in their positions; the banks, holders and payment methods
+ * by name (UXC-140, ACV-550).
+ */
+function itemsOf(
+  kind: ListKind,
+  lists: AccountLists,
+  paymentMethods: PaymentMethodsState,
+  language: string,
+): Item[] {
+  switch (kind) {
+    case "account_groups":
+      return lists.account_groups.map((g) => ({
+        id: g.account_group_id,
+        name: g.name,
+        count: g.account_count,
+      }));
+    case "banks":
+      return byName(
+        lists.banks.map((b) => ({ id: b.bank_id, name: b.name, count: b.account_count })),
+        language,
+      );
+    case "holders":
+      return byName(
+        lists.holders.map((h) => ({ id: h.holder_id, name: h.name, count: h.account_count })),
+        language,
+      );
+    case "payment_methods":
+      return paymentMethods.status === "ready"
+        ? byName(
+            paymentMethods.methods.map((m) => ({
+              id: m.payment_method_id,
+              name: m.name,
+              count: m.transaction_count,
+            })),
+            language,
+          )
+        : [];
+  }
+}
+
+/** The words that count what uses an item: accounts, or transactions for a payment method. */
+function countKey(kind: ListKind): string {
+  return kind === "payment_methods" ? "accounts.transactionCount" : "accounts.accountCount";
+}
+
+/**
+ * The lists dialog: account groups, banks, holders and payment methods (ACV-130 to ACV-200,
+ * ACV-370, ACV-380, ACV-440 to ACV-490, ACV-530 to ACV-550; UXC-130, UXC-150 to UXC-180,
+ * UXC-350 to UXC-500). Its changes apply at once; the core's changes bring the lists up to date
+ * (ADR-002).
  */
 export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: () => void }) {
   const { t, i18n } = useTranslation();
   const writes = useListWrites();
+  const paymentMethods = usePaymentMethods();
   const [tab, setTab] = useState(0);
   const [selected, setSelected] = useState(0);
   const [typing, setTyping] = useState<{ id: string | null; text: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
   const [menu, setMenu] = useState<{ item: Item; at: { x: number; y: number } } | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const kind = TABS[tab].kind;
@@ -60,26 +121,21 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
     delete: t("conventions.keyDelete"),
   };
 
-  const items: Item[] = groups
-    ? lists.account_groups.map((g) => ({
-        id: g.account_group_id,
-        name: g.name,
-        account_count: g.account_count,
-      }))
-    : byName(
-        kind === "banks"
-          ? lists.banks.map((b) => ({
-              id: b.bank_id,
-              name: b.name,
-              account_count: b.account_count,
-            }))
-          : lists.holders.map((h) => ({
-              id: h.holder_id,
-              name: h.name,
-              account_count: h.account_count,
-            })),
-        i18n.language,
-      );
+  // The tab "Payment methods" reads its own items: loading or failed, it shows no list.
+  const reading = kind === "payment_methods" ? paymentMethods.status : "ready";
+  const read = reading === "ready";
+  const items = itemsOf(kind, lists, paymentMethods, i18n.language);
+  async function retry() {
+    if (paymentMethods.status !== "failed") return;
+    setRetrying(true);
+    try {
+      await paymentMethods.retry();
+    } finally {
+      setRetrying(false);
+      // The button "Try again" is gone: the dialog keeps the focus, on "Done" (UXC-010).
+      document.getElementById("accounts-lists-done")?.focus();
+    }
+  }
   const current = items[Math.min(selected, items.length - 1)];
   // One change at a time; the item kept or added is selected once the lists show it.
   const busy = useRef(false);
@@ -242,7 +298,7 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
       select(Math.min(items.length - 1, selected + 1));
     } else if (event.key.toLowerCase() === "n" && event.ctrlKey) {
       handled();
-      startAdding();
+      if (read) startAdding();
     } else if (event.key === "F2" && current) {
       handled();
       startRenaming(current);
@@ -384,99 +440,112 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
           </button>
         ))}
       </div>
-      {items.length === 0 && !typing && (
+      {read && items.length === 0 && !typing && (
         <p className="text-center text-muted">{t(TABS[tab].empty)}</p>
       )}
-      <ul
-        id="accounts-lists-items"
-        ref={list}
-        aria-label={t(TABS[tab].label)}
-        className="rounded-ui border border-line select-none"
-      >
-        {drag?.inside && drag.above === null && line}
-        {items.map((item, index) => {
-          const on = index === selected && !typing;
-          return (
-            <Fragment key={item.id}>
-              <li
-                id={`accounts-lists-item-${item.id}`}
-                aria-current={on ? "true" : undefined}
-                data-drag-id={item.id}
-                data-drag-group="lists"
-                onClick={() => !typing && select(index)}
-                onDoubleClick={() => !typing && startRenaming(item)}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  if (typing) return;
-                  select(index);
-                  setMenu({ item, at: { x: event.clientX, y: event.clientY } });
-                }}
-                onKeyDown={() => {}}
-                className={`group flex h-[30px] items-center gap-2.5 border-b border-line px-2.5 ${on ? "bg-accent-soft shadow-[inset_3px_0_0_var(--accent)]" : ""} ${drag?.id === item.id ? "opacity-40" : ""}`}
-              >
-                {groups && (
-                  <DragHandle
-                    label={t("conventions.dragHandle")}
-                    selected={on}
-                    onStart={(event) => {
-                      if (typing) return;
-                      select(index);
-                      start(item.id, "lists", event);
-                    }}
-                  />
-                )}
-                {groups && <span className="w-4 font-mono text-xs text-muted">{index + 1}</span>}
-                {typing?.id === item.id ? typed : <span className="flex-1">{item.name}</span>}
-                <span className="text-xs text-muted">
-                  {t("accounts.accountCount", { count: item.account_count })}
-                </span>
-                <MoreMark
-                  id={`accounts-lists-item-${item.id}-more`}
-                  label={t("conventions.moreActions")}
-                  selected={on}
-                  open={menu?.item.id === item.id}
-                  onOpen={(event) => {
+      {(reading === "loading" || retrying) && (
+        <p className="text-center text-muted">{t("conventions.loading")}</p>
+      )}
+      {reading === "failed" && !retrying && (
+        <div className="flex flex-col items-center gap-3">
+          <p className="font-semibold">{t("conventions.loadFailed")}</p>
+          <Button id="accounts-lists-retry" onClick={() => void retry()}>
+            {t("conventions.tryAgain")}
+          </Button>
+        </div>
+      )}
+      {read && (
+        <ul
+          id="accounts-lists-items"
+          ref={list}
+          aria-label={t(TABS[tab].label)}
+          className="rounded-ui border border-line select-none"
+        >
+          {drag?.inside && drag.above === null && line}
+          {items.map((item, index) => {
+            const on = index === selected && !typing;
+            return (
+              <Fragment key={item.id}>
+                <li
+                  id={`accounts-lists-item-${item.id}`}
+                  aria-current={on ? "true" : undefined}
+                  data-drag-id={item.id}
+                  data-drag-group="lists"
+                  onClick={() => !typing && select(index)}
+                  onDoubleClick={() => !typing && startRenaming(item)}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
                     if (typing) return;
                     select(index);
-                    const rect = event.currentTarget.getBoundingClientRect();
-                    setMenu({ item, at: { x: rect.right - 240, y: rect.bottom + 4 } });
+                    setMenu({ item, at: { x: event.clientX, y: event.clientY } });
                   }}
-                />
-              </li>
-              {drag?.inside && drag.above === item.id && line}
-            </Fragment>
-          );
-        })}
-        {typing && typing.id === null && (
-          <li
-            id="accounts-lists-item-new"
-            aria-current="true"
-            className="flex h-[30px] items-center gap-2.5 border-b border-line px-2.5"
-          >
-            {typed}
-          </li>
-        )}
-        {!typing && (
-          <li className="flex h-[30px] items-center px-2.5">
-            <KeyTip label={t(TABS[tab].add)} keys={[key.ctrl, "N"]}>
-              <button
-                id="accounts-lists-add"
-                type="button"
-                onClick={startAdding}
-                className="flex items-center gap-2 text-muted hover:text-text"
-              >
-                <span
-                  aria-hidden
-                  className="grid h-5 w-5 place-items-center rounded-ui border border-dashed border-line-strong"
+                  onKeyDown={() => {}}
+                  className={`group flex h-[30px] items-center gap-2.5 border-b border-line px-2.5 ${on ? "bg-accent-soft shadow-[inset_3px_0_0_var(--accent)]" : ""} ${drag?.id === item.id ? "opacity-40" : ""}`}
                 >
-                  +
-                </span>
-                {t(TABS[tab].add)}
-              </button>
-            </KeyTip>
-          </li>
-        )}
-      </ul>
+                  {groups && (
+                    <DragHandle
+                      label={t("conventions.dragHandle")}
+                      selected={on}
+                      onStart={(event) => {
+                        if (typing) return;
+                        select(index);
+                        start(item.id, "lists", event);
+                      }}
+                    />
+                  )}
+                  {groups && <span className="w-4 font-mono text-xs text-muted">{index + 1}</span>}
+                  {typing?.id === item.id ? typed : <span className="flex-1">{item.name}</span>}
+                  <span className="text-xs text-muted">
+                    {t(countKey(kind), { count: item.count })}
+                  </span>
+                  <MoreMark
+                    id={`accounts-lists-item-${item.id}-more`}
+                    label={t("conventions.moreActions")}
+                    selected={on}
+                    open={menu?.item.id === item.id}
+                    onOpen={(event) => {
+                      if (typing) return;
+                      select(index);
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      setMenu({ item, at: { x: rect.right - 240, y: rect.bottom + 4 } });
+                    }}
+                  />
+                </li>
+                {drag?.inside && drag.above === item.id && line}
+              </Fragment>
+            );
+          })}
+          {typing && typing.id === null && (
+            <li
+              id="accounts-lists-item-new"
+              aria-current="true"
+              className="flex h-[30px] items-center gap-2.5 border-b border-line px-2.5"
+            >
+              {typed}
+            </li>
+          )}
+          {!typing && (
+            <li className="flex h-[30px] items-center px-2.5">
+              <KeyTip label={t(TABS[tab].add)} keys={[key.ctrl, "N"]}>
+                <button
+                  id="accounts-lists-add"
+                  type="button"
+                  onClick={startAdding}
+                  className="flex items-center gap-2 text-muted hover:text-text"
+                >
+                  <span
+                    aria-hidden
+                    className="grid h-5 w-5 place-items-center rounded-ui border border-dashed border-line-strong"
+                  >
+                    +
+                  </span>
+                  {t(TABS[tab].add)}
+                </button>
+              </KeyTip>
+            </li>
+          )}
+        </ul>
+      )}
       {message && (
         <p
           role="alert"

@@ -60,7 +60,7 @@ describe("the facts carry the account they touch (ADR-002, #86)", () => {
     ).toEqual([queryKeys.accounts.all, queryKeys.transactions.account("compte-tilleul")]);
   });
 
-  it("a transactions change to an account makes stale its transactions, the balances and the payees' counts", () => {
+  it("a transactions change to an account makes stale its transactions, the balances and the payees' and payment methods' counts", () => {
     expect(
       staleKeys({
         changes: [
@@ -76,23 +76,23 @@ describe("the facts carry the account they touch (ADR-002, #86)", () => {
       queryKeys.transactions.account("compte-tilleul"),
       queryKeys.accounts.all,
       queryKeys.payees.all,
+      queryKeys.transactions.paymentMethods,
     ]);
   });
 
-  it("a transactions change that touches no account makes every transactions reading and the payees' counts stale", () => {
-    expect(
-      staleKeys({
-        changes: [{ domain: "transactions", account_id: null, facts: ["payment_method_created"] }],
-        everything: false,
-      }),
-    ).toEqual([queryKeys.transactions.all, queryKeys.payees.all]);
-    // A merge whose payees could not be written moved transactions with no fact (TRX-070).
-    expect(
-      staleKeys({
-        changes: [{ domain: "transactions", account_id: null, facts: [] }],
-        everything: false,
-      }),
-    ).toEqual([queryKeys.transactions.all, queryKeys.payees.all]);
+  it("a payment method's change makes the payment methods stale, and no account's transactions", () => {
+    for (const fact of [
+      "payment_method_created",
+      "payment_method_renamed",
+      "payment_method_deleted",
+    ] as const) {
+      expect(
+        staleKeys({
+          changes: [{ domain: "transactions", account_id: null, facts: [fact] }],
+          everything: false,
+        }),
+      ).toEqual([queryKeys.transactions.paymentMethods]);
+    }
   });
 
   it("payees merged make every account's transactions stale, another payees change does not", () => {

@@ -5,7 +5,7 @@ import type {
   CategoryId,
   CategoryNode,
   PayeeSummary,
-  PaymentMethod,
+  PaymentMethodSummary,
   TransactionStatus,
 } from "../../bindings";
 
@@ -64,7 +64,7 @@ export function transactionRows(
   transactions: AccountTransaction[],
   payees: PayeeSummary[],
   nodes: CategoryNode[],
-  methods: PaymentMethod[],
+  methods: PaymentMethodSummary[],
 ): TransactionRow[] {
   const payeeNames = new Map(payees.map((payee) => [payee.payee_id, payee.name]));
   const byId = new Map(nodes.map((node) => [node.category_id, node]));

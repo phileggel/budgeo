@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use tokio::sync::{Mutex, MutexGuard};
 
 use super::domain::{
-    AccountId, Amount, CategoryId, Fact, Language, PayeeId, PaymentMethod, PaymentMethodBook,
-    TransactionLine, TransactionSums,
+    AccountId, Amount, CategoryId, Fact, Language, Outcome, PayeeId, PaymentMethodBook,
+    PaymentMethodId, PaymentMethodSummary, TransactionLine, TransactionSums,
 };
 use super::error::TransactionsError;
 use super::repository::TransactionsRepository;
@@ -54,14 +54,62 @@ impl<R: TransactionsRepository> TransactionsService<R> {
         Ok(change)
     }
 
-    /// The payment methods, in the order Budgeo created them (TRX-010).
-    pub async fn payment_methods(&self) -> Result<Vec<PaymentMethod>, TransactionsError> {
+    /// TRX-190: every payment method, in the order Budgeo created them (TRX-010), with its
+    /// transaction count (TRX-180).
+    pub async fn payment_methods(&self) -> Result<Vec<PaymentMethodSummary>, TransactionsError> {
+        let counts = self.repository.counts_by_payment_method().await?;
+        let count = |id: &PaymentMethodId| counts.get(id).copied().unwrap_or(0);
         Ok(self
             .repository
             .load_payment_methods()
             .await?
-            .payment_methods()
-            .to_vec())
+            .summaries(count))
+    }
+
+    /// Applies `rule` to the payment methods under the writing lock, given the lock's
+    /// `before`; saves them when it records a fact, and publishes the facts still under the
+    /// lock, so they reach the bus in the order of the saves.
+    async fn change_payment_methods<T>(
+        &self,
+        rule: impl AsyncFnOnce(&mut PaymentMethodBook) -> Outcome<T>,
+    ) -> Outcome<T> {
+        let _writing = self.writing.lock().await;
+        let before = self.repository.load_payment_methods().await?;
+        let mut after = before.clone();
+        let (value, facts) = rule(&mut after).await?;
+        if !facts.is_empty() {
+            self.repository
+                .save_payment_methods_alone(&before, &after)
+                .await?;
+            self.bus.publish(Change::Transactions {
+                account_id: None,
+                facts: facts.clone(),
+            });
+        }
+        Ok((value, facts))
+    }
+
+    /// TRX-150.
+    pub async fn create_payment_method(&self, name: &str) -> Outcome<PaymentMethodId> {
+        self.change_payment_methods(async |book| book.create(name))
+            .await
+    }
+
+    /// TRX-160, TRX-200, TRX-210.
+    pub async fn rename_payment_method(&self, id: &PaymentMethodId, name: &str) -> Outcome<()> {
+        self.change_payment_methods(async |book| book.rename(id, name))
+            .await
+    }
+
+    /// TRX-170, TRX-210: its transactions counted under the writing lock (TRX-180), so none
+    /// gets it between the count and the deletion.
+    pub async fn delete_payment_method(&self, id: &PaymentMethodId) -> Outcome<()> {
+        self.change_payment_methods(async |book| {
+            book.known(id)?;
+            let transaction_count = self.repository.count_of_payment_method(id).await?;
+            book.delete(id, transaction_count)
+        })
+        .await
     }
 
     /// The sums of each account's transactions (ACC-330, ACC-340); an account with none is

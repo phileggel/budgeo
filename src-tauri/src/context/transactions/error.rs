@@ -23,6 +23,12 @@ pub enum TransactionsError {
     /// The account asked for does not exist (TRX-080, ACC-310).
     #[error("account not found")]
     AccountNotFound,
+    /// The payment method acted on does not exist (TRX-210).
+    #[error("payment method not found")]
+    PaymentMethodNotFound,
+    /// The payment method to delete has transactions (TRX-170, TRX-180).
+    #[error("has transactions")]
+    HasTransactions { transaction_count: u32 },
     /// The database could not be read or written, or holds a value the core cannot read.
     #[error("storage failure")]
     StorageFailure,

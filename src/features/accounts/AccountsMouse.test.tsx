@@ -25,6 +25,10 @@ vi.mock("./gateway", () => ({
     reorderAccount: vi.fn(),
     closeAccount: vi.fn(),
     reopenAccount: vi.fn(),
+    getPaymentMethods: vi.fn(),
+    createPaymentMethod: vi.fn(),
+    renamePaymentMethod: vi.fn(),
+    deletePaymentMethod: vi.fn(),
   },
 }));
 
@@ -103,6 +107,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   gateway.prepareFirstStart.mockResolvedValue(null);
   gateway.getAccountLists.mockResolvedValue(lists);
+  gateway.getPaymentMethods.mockResolvedValue([]);
   gateway.reorderAccount.mockResolvedValue(null);
   gateway.reorderAccountGroup.mockResolvedValue(null);
   gateway.createAccountGroup.mockResolvedValue("g4");
@@ -225,7 +230,9 @@ describe("view accounts with the mouse (#70)", () => {
 
   it("UXC-440, UXC-390: in the lists dialog, the add row starts a new item; the menu renames and deletes", async () => {
     await shown();
-    fireEvent.click(screen.getByRole("button", { name: "Groupes, banques, titulaires" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Groupes, banques, titulaires, moyens de paiement" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Ajouter un groupe" }));
     expect(screen.getByRole("textbox", { name: "Nom" })).toHaveValue("");
     // UXC-500: the "✕" drops the name typed in place.
@@ -239,7 +246,9 @@ describe("view accounts with the mouse (#70)", () => {
 
   it("ACV-470, UXC-390: on the first group, 'Move up' is shown and cannot be chosen", async () => {
     await shown();
-    fireEvent.click(screen.getByRole("button", { name: "Groupes, banques, titulaires" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Groupes, banques, titulaires, moyens de paiement" }),
+    );
     fireEvent.contextMenu(document.getElementById("accounts-lists-item-g1") as HTMLElement);
     const up = screen.getByRole("menuitem", { name: /Monter/ });
     expect(up).toHaveAttribute("aria-disabled", "true");
@@ -249,7 +258,9 @@ describe("view accounts with the mouse (#70)", () => {
 
   it("UXC-430, UXC-480: a double-click renames in place; a click outside keeps the name, as Enter does", async () => {
     await shown();
-    fireEvent.click(screen.getByRole("button", { name: "Groupes, banques, titulaires" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Groupes, banques, titulaires, moyens de paiement" }),
+    );
     fireEvent.doubleClick(document.getElementById("accounts-lists-item-g2") as HTMLElement);
     const field = screen.getByRole("textbox", { name: "Nom" });
     fireEvent.change(field, { target: { value: "Épargne de précaution" } });
@@ -261,7 +272,9 @@ describe("view accounts with the mouse (#70)", () => {
 
   it("ACV-490: an account group dropped above another takes its place", async () => {
     await shown();
-    fireEvent.click(screen.getByRole("button", { name: "Groupes, banques, titulaires" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Groupes, banques, titulaires, moyens de paiement" }),
+    );
     layout("#accounts-lists-items [data-drag-group]");
     const third = document.getElementById("accounts-lists-item-g3") as HTMLElement;
     fireEvent.pointerDown(within(third).getByTitle("Glisser pour déplacer"), {
@@ -276,14 +289,18 @@ describe("view accounts with the mouse (#70)", () => {
 
   it("UXC-510: the lists dialog shows no key hint, not even in 'Done'", async () => {
     await shown();
-    fireEvent.click(screen.getByRole("button", { name: "Groupes, banques, titulaires" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Groupes, banques, titulaires, moyens de paiement" }),
+    );
     expect(screen.getByRole("button", { name: "Terminé" })).toBeInTheDocument();
     expect(screen.getByRole("dialog").querySelector("kbd")).toBeNull();
   });
 
   it("UXC-480: while a name is typed in place, a click on 'Done' keeps it, and does nothing else", async () => {
     await shown();
-    fireEvent.click(screen.getByRole("button", { name: "Groupes, banques, titulaires" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Groupes, banques, titulaires, moyens de paiement" }),
+    );
     fireEvent.doubleClick(document.getElementById("accounts-lists-item-g2") as HTMLElement);
     fireEvent.change(screen.getByRole("textbox", { name: "Nom" }), {
       target: { value: "Épargne de précaution" },
@@ -295,7 +312,7 @@ describe("view accounts with the mouse (#70)", () => {
       expect(gateway.renameAccountGroup).toHaveBeenCalledWith("g2", "Épargne de précaution"),
     );
     expect(
-      screen.getByRole("dialog", { name: "Groupes, banques, titulaires" }),
+      screen.getByRole("dialog", { name: "Groupes, banques, titulaires, moyens de paiement" }),
     ).toBeInTheDocument();
   });
 
@@ -355,7 +372,9 @@ describe("view accounts with the mouse (#70)", () => {
   it("ACV-190: in 'lists-refused', a click on an item selects it and the message goes", async () => {
     gateway.deleteAccountGroup.mockRejectedValue({ code: "in_use", account_count: 3 });
     await shown();
-    fireEvent.click(screen.getByRole("button", { name: "Groupes, banques, titulaires" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Groupes, banques, titulaires, moyens de paiement" }),
+    );
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Delete" });
     await screen.findByRole("alert");
     fireEvent.click(document.getElementById("accounts-lists-item-g2") as HTMLElement);
@@ -368,18 +387,22 @@ describe("view accounts with the mouse (#70)", () => {
 
   it("ACV-480: the lists dialog's menu closed with Escape leaves the dialog as it was", async () => {
     await shown();
-    fireEvent.click(screen.getByRole("button", { name: "Groupes, banques, titulaires" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Groupes, banques, titulaires, moyens de paiement" }),
+    );
     fireEvent.contextMenu(document.getElementById("accounts-lists-item-g2") as HTMLElement);
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("dialog", { name: "Groupes, banques, titulaires" }),
+      screen.getByRole("dialog", { name: "Groupes, banques, titulaires, moyens de paiement" }),
     ).toBeInTheDocument();
   });
 
   it("UXC-160: Tab neither keeps nor drops a name typed in place", async () => {
     await shown();
-    fireEvent.click(screen.getByRole("button", { name: "Groupes, banques, titulaires" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Groupes, banques, titulaires, moyens de paiement" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Ajouter un groupe" }));
     const field = screen.getByRole("textbox", { name: "Nom" });
     fireEvent.change(field, { target: { value: "Retraite" } });
@@ -415,14 +438,18 @@ describe("view accounts with the mouse (#70)", () => {
     fireEvent.keyDown(screen.getByRole("menu"), { key: "F1" });
     expect(screen.queryByRole("dialog", { name: "Raccourcis clavier" })).not.toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-    fireEvent.click(screen.getByRole("button", { name: "Groupes, banques, titulaires" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Groupes, banques, titulaires, moyens de paiement" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Ajouter un groupe" }));
     const field = screen.getByRole("textbox", { name: "Nom" });
     fireEvent.change(field, { target: { value: "Retraite" } });
     fireEvent.keyDown(field, { key: "F1" });
     const help = screen.getByRole("dialog", { name: "Raccourcis clavier" });
     expect(
-      within(help).getByRole("heading", { name: "Groupes, banques, titulaires" }),
+      within(help).getByRole("heading", {
+        name: "Groupes, banques, titulaires, moyens de paiement",
+      }),
     ).toBeInTheDocument();
     fireEvent.click(within(help).getByRole("button", { name: "Terminé" }));
     expect(screen.getByRole("textbox", { name: "Nom" })).toHaveValue("Retraite");

@@ -6,7 +6,7 @@ import type {
   CategoryNode,
   Changes,
   PayeeSummary,
-  PaymentMethod,
+  PaymentMethodSummary,
 } from "../../bindings";
 import { renderWithCache } from "../../test-support";
 import { sharedGateway } from "../shared/gateway";
@@ -139,9 +139,9 @@ const nodes: CategoryNode[] = [
   },
 ];
 
-const methods: PaymentMethod[] = [
-  { payment_method_id: "m1", name: "Virement" },
-  { payment_method_id: "m2", name: "Carte" },
+const methods: PaymentMethodSummary[] = [
+  { payment_method_id: "m1", name: "Virement", transaction_count: 1 },
+  { payment_method_id: "m2", name: "Carte", transaction_count: 1 },
 ];
 
 function transaction(

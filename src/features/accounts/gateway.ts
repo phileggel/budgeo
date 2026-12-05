@@ -1,4 +1,4 @@
-import type { AccountsError } from "../../bindings";
+import type { AccountsError, TransactionsError } from "../../bindings";
 import { commands } from "../../commands";
 
 /**
@@ -9,15 +9,25 @@ async function call<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    throw asAccountsError(error);
+    throw typed<AccountsError>(error, { code: "storage_failure" });
   }
 }
 
-function asAccountsError(error: unknown): AccountsError {
-  if (typeof error === "object" && error !== null && "code" in error) {
-    return error as AccountsError;
+/** The payment methods' calls (ACV-550): a failed one rejects with a `TransactionsError`. */
+async function callTransactions<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    throw typed<TransactionsError>(error, { code: "storage_failure" });
   }
-  return { code: "storage_failure" };
+}
+
+/** The backend's typed error, or `otherwise` when what came back is not one. */
+function typed<E>(error: unknown, otherwise: E): E {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    return error as E;
+  }
+  return otherwise;
 }
 
 export const accountsGateway = {
@@ -44,4 +54,9 @@ export const accountsGateway = {
     call(() => commands.reorderAccount(id, position)),
   closeAccount: (id: string) => call(() => commands.closeAccount(id)),
   reopenAccount: (id: string) => call(() => commands.reopenAccount(id)),
+  getPaymentMethods: () => callTransactions(() => commands.getPaymentMethods()),
+  createPaymentMethod: (name: string) => callTransactions(() => commands.createPaymentMethod(name)),
+  renamePaymentMethod: (id: string, name: string) =>
+    callTransactions(() => commands.renamePaymentMethod(id, name)),
+  deletePaymentMethod: (id: string) => callTransactions(() => commands.deletePaymentMethod(id)),
 };

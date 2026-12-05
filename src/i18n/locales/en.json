@@ -57,7 +57,7 @@
     "bankTotal": "Bank total",
     "realTotal": "Real total",
     "newAccount": "New account",
-    "lists": "Groups, banks, holders",
+    "lists": "Groups, banks, holders, payment methods",
     "showClosed": "Show closed accounts",
     "columnAccount": "Account",
     "columnType": "Type",
@@ -140,7 +140,15 @@
     "shortcutMoveGroup": "Move the group (tab Groups)",
     "shortcutSelectItem": "Choose an item",
     "shortcutKeepName": "Keep the name typed (while typing)",
-    "shortcutDropName": "Drop the name typed (while typing)"
+    "shortcutDropName": "Drop the name typed (while typing)",
+    "tabPaymentMethods": "Payment methods",
+    "emptyPaymentMethods": "No payment method yet.",
+    "addPaymentMethod": "Add a payment method",
+    "paymentMethodNameTaken": "Another payment method already has this name.",
+    "paymentMethodInUse_one": "“{{name}}” cannot be deleted: 1 transaction uses it.",
+    "paymentMethodInUse_other": "“{{name}}” cannot be deleted: {{count}} transactions use it.",
+    "transactionCount_one": "{{count}} transaction",
+    "transactionCount_other": "{{count}} transactions"
   },
   "categories": {
     "title": "Categories",
