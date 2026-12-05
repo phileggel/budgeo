@@ -4,21 +4,22 @@
 
 ## Commands
 
-| Command                    | Args                                                 | Return                      | Errors                                                                                                |
-| -------------------------- | ---------------------------------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `get_account_transactions` | `account_id: AccountId`                              | `AccountTransactions`       | `AccountNotFound` (TRX-080, ACC-310), the boundary's argument error (a host string), `StorageFailure` |
-| `get_payment_methods`      | —                                                    | `Vec<PaymentMethodSummary>` | `StorageFailure`                                                                                      |
-| `create_payment_method`    | `name: String`                                       | `PaymentMethodId`           | `Refused` (TRX-090), `StorageFailure`                                                                 |
-| `rename_payment_method`    | `payment_method_id: PaymentMethodId`, `name: String` | `()`                        | `Refused` (TRX-090), `PaymentMethodNotFound` (TRX-210), `StorageFailure`                              |
-| `delete_payment_method`    | `payment_method_id: PaymentMethodId`                 | `()`                        | `HasTransactions` (TRX-170, TRX-180), `PaymentMethodNotFound` (TRX-210), `StorageFailure`             |
+| Command                    | Args                                                 | Return                      | Errors                                                                                                                                   |
+| -------------------------- | ---------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_account_transactions` | `account_id: AccountId`                              | `AccountTransactions`       | `AccountNotFound` (TRX-080, ACC-310), the boundary's argument error (a host string), `StorageFailure`                                    |
+| `get_payment_methods`      | —                                                    | `Vec<PaymentMethodSummary>` | `StorageFailure`                                                                                                                         |
+| `create_payment_method`    | `name: String`                                       | `PaymentMethodId`           | `Refused` (TRX-090), the boundary's argument error (a host string), `StorageFailure`                                                     |
+| `rename_payment_method`    | `payment_method_id: PaymentMethodId`, `name: String` | `()`                        | `Refused` (TRX-090), `PaymentMethodNotFound` (TRX-210), the boundary's argument error (a host string), `StorageFailure`                  |
+| `delete_payment_method`    | `payment_method_id: PaymentMethodId`                 | `()`                        | `HasTransactions` (TRX-170, TRX-180), `PaymentMethodNotFound` (TRX-210), the boundary's argument error (a host string), `StorageFailure` |
 
 - `get_account_transactions` reads TRX-080, with TRX-040 and TRX-050, and the account's
   balances (ACC-330, ACC-340), from one read of its transactions. It is the use case
   `account_transactions`'s: the accounts domain checks that the account exists (ACC-310) and
   gives its opening balance; the transactions domain gives the transactions. An account with
-  no transaction has an empty list. An argument that is not a string is rejected before the
-  command runs, as the boundary's argument error: the call rejects with the host's message (a
-  string), not a `TransactionsError`.
+  no transaction has an empty list.
+- A command's argument that is not of its type is rejected before the command runs, as the
+  boundary's argument error: the call rejects with the host's message (a string), not a
+  `TransactionsError`.
 - A transaction holds its payee, category and payment method by their identities; the window
   shows their names from `get_payees` (`payees-contract.md`), `get_categories`
   (`categories-contract.md`) and `get_payment_methods`. A payee merged into another
@@ -63,7 +64,7 @@
 - **`TransactionRefusal`** (`Refusal` in the core): `name_empty`, `name_too_long`,
   `name_taken` (TRX-090).
 - **`TransactionsError`**, by its `code`:
-  - `refused`, with `refusals: Vec<TransactionRefusal>` (TRX-090);
+  - `refused`, with `refusals: Vec<TransactionRefusal>`, exactly one (TRX-090);
   - `account_not_found`: the account asked for does not exist (TRX-080, ACC-310);
   - `payment_method_not_found`: the payment method acted on does not exist (TRX-210);
   - `has_transactions`, with `transaction_count: u32`: the payment method to delete has
@@ -105,3 +106,6 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
   `Change` with no `account_id` now makes only the payment methods stale, no longer every
   account's transactions and the payees' counts; a `Change` with an account also makes the
   payment methods' counts stale.
+- 2026-12-05 — the boundary's argument error named on the three payment method commands;
+  `refused` holds exactly one refusal, from `core/transactions.md` (TRX-090, TRX-160, TRX-170,
+  TRX-210).

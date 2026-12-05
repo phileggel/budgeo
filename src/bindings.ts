@@ -324,7 +324,7 @@ export type ImportResult = {
 	categories_created: number,
 	categories_already_there: number,
 	payees_created: number,
-	payees_created_with_category: number,
+	payees_created_with_default_category: number,
 	payees_already_there: number,
 	refused: ImportRefusal[],
 };

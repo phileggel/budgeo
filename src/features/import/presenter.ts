@@ -93,7 +93,7 @@ export function summaryLines(result: ImportResult): [string, Record<string, [str
       "import.summaryPayees",
       {
         payees: ["import.payeesImported", result.payees_created],
-        withCategory: ["import.withCategory", result.payees_created_with_category],
+        withCategory: ["import.withCategory", result.payees_created_with_default_category],
         payeesThere: ["import.alreadyThere", result.payees_already_there],
       },
     ],

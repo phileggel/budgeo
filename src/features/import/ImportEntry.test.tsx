@@ -36,7 +36,7 @@ const result: ImportResult = {
   categories_created: 5,
   categories_already_there: 1,
   payees_created: 30,
-  payees_created_with_category: 12,
+  payees_created_with_default_category: 12,
   payees_already_there: 1,
   refused: [
     { what: "Abîmé.xml", reason: { code: "unreadable", line: 12 } },
