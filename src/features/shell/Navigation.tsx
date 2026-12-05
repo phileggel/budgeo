@@ -15,9 +15,18 @@ export type ViewId = (typeof VIEWS)[number]["id"];
 
 /**
  * The shell's navigation (SHV-200): Ctrl+1 to Ctrl+3, or a click on an entry, shows its view;
- * while a dialog is open the keys do nothing, and on the view shown nothing changes.
+ * while a dialog is open the keys do nothing, and on the view shown nothing changes. Folded,
+ * it shows no entry and keeps its keys (SHV-260).
  */
-export function Navigation({ shown, onShow }: { shown: ViewId; onShow: (view: ViewId) => void }) {
+export function Navigation({
+  shown,
+  onShow,
+  folded = false,
+}: {
+  shown: ViewId;
+  onShow: (view: ViewId) => void;
+  folded?: boolean;
+}) {
   const { t } = useTranslation();
   const dialogOpen = useDialogOpen();
   const ctrl = t("conventions.keyCtrl");
@@ -39,6 +48,7 @@ export function Navigation({ shown, onShow }: { shown: ViewId; onShow: (view: Vi
     return () => window.removeEventListener("keydown", onKey);
   }, [dialogOpen, onShow]);
 
+  if (folded) return null;
   return (
     <nav aria-label={t("shell.navigation")} className="flex flex-col gap-0.5">
       {VIEWS.map((view) => {

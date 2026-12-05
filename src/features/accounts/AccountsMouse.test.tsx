@@ -222,6 +222,20 @@ describe("view accounts with the mouse (#70)", () => {
     expect(gateway.reorderAccount).not.toHaveBeenCalled();
   });
 
+  it("SHV-280: during a drag, Ctrl+B reaches no shell key", async () => {
+    await shown();
+    layout("[data-drag-group]");
+    const shell = vi.fn();
+    window.addEventListener("keydown", shell);
+    const handle = within(row("a3")).getByTitle("Glisser pour déplacer");
+    fireEvent.pointerDown(handle, { button: 0, clientX: 10, clientY: 175 });
+    fireEvent.pointerMove(window, { clientX: 10, clientY: 105 });
+    fireEvent.keyDown(document.body, { key: "b", code: "KeyB", ctrlKey: true });
+    expect(shell).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "Escape" });
+    window.removeEventListener("keydown", shell);
+  });
+
   it("UXC-510: the view shows no row of key hints", async () => {
     await shown();
     expect(document.querySelector("kbd")).toBeNull();

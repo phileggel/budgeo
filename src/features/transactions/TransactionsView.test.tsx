@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type {
   AccountsOverview,
   AccountTransaction,
@@ -13,6 +13,7 @@ import { sharedGateway } from "../shared/gateway";
 import { useChanges } from "../shared/useChanges";
 import { KeyboardHelp } from "../shell/KeyboardHelp";
 import { Navigation } from "../shell/Navigation";
+import { useNavigation } from "../shell/useNavigation";
 import { transactionsGateway } from "./gateway";
 import { TransactionsView } from "./TransactionsView";
 
@@ -419,6 +420,15 @@ describe("view transactions (TRV)", () => {
       "aria-sort",
       "ascending",
     );
+  });
+
+  it("TRV-230, SHV-230: in a filter, Ctrl+B closes the navigation", async () => {
+    localStorage.clear();
+    const navigation = renderHook(() => useNavigation(false));
+    await shown(list, true);
+    screen.getByRole("textbox", { name: "Tiers" }).focus();
+    press("b", { ctrlKey: true, code: "KeyB" });
+    expect(navigation.result.current.open).toBe(false);
   });
 
   it("TRV-230: in a filter, Up and Down move the selection, Enter does nothing, Ctrl+1 shows a view", async () => {
