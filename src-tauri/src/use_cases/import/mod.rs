@@ -16,7 +16,7 @@ use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
 use crate::context::accounts::domain::{
-    AccountBook, AccountGroupId, AccountId, Language, NewAccount, name_key_of,
+    AccountBook, AccountGroupId, AccountId, AccountType, Language, NewAccount, name_key_of,
 };
 use crate::context::accounts::error::{AccountsError, Refusal as AccountsRefusal};
 use crate::context::accounts::repository::AccountsRepository;
@@ -417,7 +417,10 @@ fn plan_accounts(
                     filed: Vec::new(),
                 },
             };
-            if plan.create(&export, &group, &mut existing).is_some() {
+            if plan
+                .create(&export, &group, savings_by_name(&name), &mut existing)
+                .is_some()
+            {
                 plan.result.created_open += 1;
             }
         }
@@ -445,7 +448,7 @@ fn plan_accounts(
                 }
             },
         };
-        if let Some(id) = plan.create(&export, &group, &mut existing) {
+        if let Some(id) = plan.create(&export, &group, None, &mut existing) {
             match plan.book.close_account(&id) {
                 Ok(((), facts)) => {
                     plan.publications.push((Some(id), facts));
@@ -508,12 +511,13 @@ impl AccountsPlan<'_> {
         Ok(id)
     }
 
-    /// IMP-060, IMP-070: an account created in its group, or none when it is already there or
-    /// refused.
+    /// IMP-060, IMP-070: an account created in its group, with its account type when IMP-075
+    /// gives one (ACC-150's default otherwise), or none when it is already there or refused.
     fn create(
         &mut self,
         export: &AccountExport,
         group: &AccountGroupId,
+        account_type: Option<AccountType>,
         existing: &mut HashSet<String>,
     ) -> Option<AccountId> {
         let key = name_key_of(&export.name);
@@ -525,6 +529,7 @@ impl AccountsPlan<'_> {
             name: export.name.clone(),
             account_group_id: group.clone(),
             holder_ids: vec![],
+            account_type,
             opening_date: Some(export.earliest.unwrap_or(self.today)),
             ..NewAccount::default()
         };
@@ -661,6 +666,17 @@ fn to_sort_name(language: Language) -> &'static str {
         Language::Fr => "À classer",
         Language::En => "To sort",
     }
+}
+
+/// IMP-075: the account type savings when an account group's name in the report holds one
+/// of its words, compared as IMP-050 compares names, even inside a longer word; none otherwise.
+fn savings_by_name(group: &str) -> Option<AccountType> {
+    const SAVINGS_WORDS: [&str; 2] = ["épargne", "savings"];
+    let key = group_key(group);
+    SAVINGS_WORDS
+        .iter()
+        .any(|word| key.contains(&group_key(word)))
+        .then_some(AccountType::Savings)
 }
 
 /// IMP-050: an account group's key: ACC-020's, a letter with an accent counting as the letter

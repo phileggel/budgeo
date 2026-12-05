@@ -4,7 +4,9 @@
 use std::path::Path;
 
 use budgeo_lib::changes::{Change, ChangeBus};
-use budgeo_lib::context::accounts::domain::{AccountBook, AccountState, Fact, Language};
+use budgeo_lib::context::accounts::domain::{
+    AccountBook, AccountState, AccountType, Fact, Language,
+};
 use budgeo_lib::context::accounts::error::AccountsError;
 use budgeo_lib::context::accounts::repository::AccountsRepository;
 use budgeo_lib::context::accounts::repository::SqliteAccountsRepository;
@@ -521,6 +523,89 @@ async fn test_imp055_an_account_group_with_a_new_account_is_still_created() {
     let again = core.run(dir.path()).await.unwrap();
     assert_eq!(again.account_groups_created, 1);
     assert_eq!((again.created_open, again.already_there), (1, 1));
+}
+
+#[tokio::test]
+async fn test_imp075_a_new_account_of_a_savings_group_is_savings() {
+    let core = started().await;
+    let accounts = &core.accounts;
+    let dir = folder();
+    for name in ["Courant", "Livret A", "ISA", "Codevi", "Vieux"] {
+        write(
+            dir.path(),
+            &format!("{name}.xml"),
+            &export(name, &["01/01/2003"]),
+        );
+    }
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[
+            ("Non classé", &["Courant"]),
+            ("Epargne court terme", &["Livret A"]),
+            ("My SAVINGS", &["ISA"]),
+            ("Préépargne", &["Codevi"]),
+        ]),
+    );
+    core.run(dir.path()).await.unwrap();
+    let overview = accounts.accounts(&Default::default()).await.unwrap();
+    let type_of = |name: &str| {
+        overview
+            .account_groups
+            .iter()
+            .flat_map(|g| g.accounts.iter())
+            .find(|a| a.name == name)
+            .map(|a| a.account_type)
+            .unwrap()
+    };
+    assert_eq!(type_of("Courant"), AccountType::Current, "no word");
+    assert_eq!(type_of("Livret A"), AccountType::Savings, "accent aside");
+    assert_eq!(type_of("ISA"), AccountType::Savings, "case aside");
+    assert_eq!(
+        type_of("Codevi"),
+        AccountType::Savings,
+        "inside a longer word"
+    );
+    assert_eq!(
+        type_of("Vieux"),
+        AccountType::Current,
+        "To sort: ACC-150's default"
+    );
+}
+
+#[tokio::test]
+async fn test_imp060_an_existing_account_keeps_its_type_under_a_savings_group() {
+    let core = started().await;
+    let accounts = &core.accounts;
+    let dir = folder();
+    for name in ["Courant", "Livret"] {
+        write(
+            dir.path(),
+            &format!("{name}.xml"),
+            &export(name, &["01/01/2003"]),
+        );
+    }
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Banques", &["Courant"]), ("Épargne", &["Livret"])]),
+    );
+    core.run(dir.path()).await.unwrap();
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Épargne", &["Courant", "Livret"])]),
+    );
+    let again = core.run(dir.path()).await.unwrap();
+    assert_eq!(again.already_there, 2);
+    let overview = accounts.accounts(&Default::default()).await.unwrap();
+    let courant = overview
+        .account_groups
+        .iter()
+        .flat_map(|g| g.accounts.iter())
+        .find(|a| a.name == "Courant")
+        .unwrap();
+    assert_eq!(courant.account_type, AccountType::Current);
 }
 
 #[tokio::test]
