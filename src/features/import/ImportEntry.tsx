@@ -10,7 +10,7 @@ import { ImportDialog } from "./ImportDialog";
  * as Ctrl+I does (SHV-220, IMV-010). While a dialog is open, Ctrl+I does nothing, and the
  * entry is under the dialog's veil.
  */
-export function ImportEntry() {
+export function ImportEntry({ folded = false }: { folded?: boolean }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const dialogOpen = useDialogOpen();
@@ -31,17 +31,20 @@ export function ImportEntry() {
 
   return (
     <>
-      <KeyTip label={t("import.entry")} keys={[t("conventions.keyCtrl"), "I"]} className="flex">
-        <button
-          id="shell-import"
-          type="button"
-          onClick={() => setOpen(true)}
-          className="flex items-center gap-1.5 text-text hover:text-accent"
-        >
-          <span aria-hidden>⤓</span>
-          {t("import.entry")}
-        </button>
-      </KeyTip>
+      {/* SHV-220, SHV-260: folded away with the navigation, Ctrl+I still opens it. */}
+      {!folded && (
+        <KeyTip label={t("import.entry")} keys={[t("conventions.keyCtrl"), "I"]} className="flex">
+          <button
+            id="shell-import"
+            type="button"
+            onClick={() => setOpen(true)}
+            className="flex items-center gap-1.5 text-text hover:text-accent"
+          >
+            <span aria-hidden>⤓</span>
+            {t("import.entry")}
+          </button>
+        </KeyTip>
+      )}
       {open && <ImportDialog onDone={() => setOpen(false)} />}
     </>
   );

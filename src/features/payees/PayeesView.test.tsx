@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { CategoryNode, Changes, PayeeSummary } from "../../bindings";
 import { renderWithCache } from "../../test-support";
 import { importGateway } from "../import/gateway";
@@ -7,6 +7,7 @@ import { sharedGateway } from "../shared/gateway";
 import { useChanges } from "../shared/useChanges";
 import { KeyboardHelp } from "../shell/KeyboardHelp";
 import { Navigation } from "../shell/Navigation";
+import { useNavigation } from "../shell/useNavigation";
 import { payeesGateway } from "./gateway";
 import { PayeesView } from "./PayeesView";
 
@@ -482,6 +483,15 @@ describe("view payees (PYV, #19)", () => {
     expect(
       await screen.findByRole("dialog", { name: "Importer depuis MS Comptes Bancaires" }),
     ).toBeInTheDocument();
+  });
+
+  it("PYV-290, SHV-230: in the search, Ctrl+B closes the navigation", async () => {
+    localStorage.clear();
+    const navigation = renderHook(() => useNavigation(false));
+    await shown();
+    press("f", { ctrlKey: true });
+    press("b", { ctrlKey: true, code: "KeyB" });
+    expect(navigation.result.current.open).toBe(false);
   });
 
   it("PYV-130, PYV-140, PYV-150, UXC-390: a right-click opens the payee's menu; Escape closes it", async () => {

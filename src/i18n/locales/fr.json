@@ -37,6 +37,8 @@
   },
   "shell": {
     "navigation": "Navigation",
+    "closeNavigation": "Fermer la navigation",
+    "openNavigation": "Ouvrir la navigation",
     "accounts": "Comptes",
     "newerVersion": {
       "available": "La version {{version}} est disponible.",

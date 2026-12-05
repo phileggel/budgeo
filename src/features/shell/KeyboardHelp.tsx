@@ -12,7 +12,15 @@ import { VIEWS } from "./Navigation";
  * The shell's entry "Keyboard shortcuts" and the dialog `shortcuts` it opens, as F1 does
  * (SHV-210, UXC-530, KSV). The entry stays above an open dialog's veil.
  */
-export function KeyboardHelp() {
+export function KeyboardHelp({
+  folded = false,
+  navigationKey = null,
+}: {
+  /** Folded away with the navigation: F1 still opens it (SHV-260). */
+  folded?: boolean;
+  /** What Ctrl+B does where the owner is, or none when it does nothing (SHV-290). */
+  navigationKey?: string | null;
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
 
@@ -31,27 +39,39 @@ export function KeyboardHelp() {
 
   return (
     <>
-      <KeyTip label={t("shell.shortcuts")} keys={["F1"]} className="relative z-20">
-        <button
-          id="shell-shortcuts"
-          type="button"
-          {...KEEPS_TYPING}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => setOpen((was) => !was)}
-          className="flex items-center gap-1.5 text-muted hover:text-text"
-        >
-          <span aria-hidden>⌨</span>
-          {t("shell.shortcuts")}
-        </button>
-      </KeyTip>
+      {!folded && (
+        <KeyTip label={t("shell.shortcuts")} keys={["F1"]} className="relative z-20">
+          <button
+            id="shell-shortcuts"
+            type="button"
+            {...KEEPS_TYPING}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => setOpen((was) => !was)}
+            className="flex items-center gap-1.5 text-muted hover:text-text"
+          >
+            <span aria-hidden>⌨</span>
+            {t("shell.shortcuts")}
+          </button>
+        </KeyTip>
+      )}
       {/* KSV-010: drawn last in the page, so over a dialog already open. */}
-      {open && createPortal(<ShortcutsDialog onDone={() => setOpen(false)} />, document.body)}
+      {open &&
+        createPortal(
+          <ShortcutsDialog navigationKey={navigationKey} onDone={() => setOpen(false)} />,
+          document.body,
+        )}
     </>
   );
 }
 
 /** The dialog `shortcuts`: the keys where the owner is, then the shell's (KSV-030). */
-function ShortcutsDialog({ onDone }: { onDone: () => void }) {
+function ShortcutsDialog({
+  navigationKey,
+  onDone,
+}: {
+  navigationKey: string | null;
+  onDone: () => void;
+}) {
   const { t } = useTranslation();
   const top = useTopShortcuts();
   const ctrl = t("conventions.keyCtrl");
@@ -59,6 +79,7 @@ function ShortcutsDialog({ onDone }: { onDone: () => void }) {
     ...VIEWS.map((view) => ({ keys: [ctrl, view.key], label: t(view.label) })),
     { keys: [ctrl, "I"], label: t("import.entry") },
     { keys: ["F1"], label: t("shell.shortcuts") },
+    ...(navigationKey ? [{ keys: [ctrl, "B"], label: navigationKey }] : []),
   ];
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
