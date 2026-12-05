@@ -352,6 +352,178 @@ async fn test_imp110_running_again_creates_nothing() {
 }
 
 #[tokio::test]
+async fn test_imp055_a_renamed_account_group_is_not_created_again() {
+    let core = started().await;
+    let accounts = &core.accounts;
+    let dir = folder();
+    write(
+        dir.path(),
+        "Courant.xml",
+        &export("Courant", &["01/01/2003"]),
+    );
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Non classé", &["Courant"])]),
+    );
+    core.run(dir.path()).await.unwrap();
+    let overview = accounts.accounts(&Default::default()).await.unwrap();
+    let group = overview
+        .account_groups
+        .iter()
+        .find(|g| g.name == "Non classé")
+        .unwrap()
+        .account_group_id
+        .clone();
+    accounts
+        .rename_account_group(&group, "Comptes courants")
+        .await
+        .unwrap();
+    let again = core.run(dir.path()).await.unwrap();
+    assert_eq!(again.account_groups_created, 0);
+    assert_eq!((again.created_open, again.already_there), (0, 1));
+    assert!(again.refused.is_empty());
+    let names: Vec<String> = accounts
+        .accounts(&Default::default())
+        .await
+        .unwrap()
+        .account_groups
+        .into_iter()
+        .map(|g| g.name)
+        .collect();
+    assert!(!names.iter().any(|n| n == "Non classé"));
+    // The accounts it lists stay where they are.
+    let overview = accounts.accounts(&Default::default()).await.unwrap();
+    let renamed = overview
+        .account_groups
+        .iter()
+        .find(|g| g.name == "Comptes courants")
+        .unwrap();
+    assert_eq!(renamed.accounts.len(), 1);
+    assert_eq!(renamed.accounts[0].name, "Courant");
+}
+
+#[tokio::test]
+async fn test_imp055_an_account_group_of_existing_accounts_is_neither_created_nor_refused() {
+    let core = started().await;
+    let dir = folder();
+    write(
+        dir.path(),
+        "Courant.xml",
+        &export("Courant", &["01/01/2003"]),
+    );
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Banques", &["Courant"])]),
+    );
+    core.run(dir.path()).await.unwrap();
+    // IMP-055 holds before IMP-090: a name too long refuses nothing here.
+    let long = "G".repeat(101);
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[(long.as_str(), &["Courant"])]),
+    );
+    let again = core.run(dir.path()).await.unwrap();
+    assert_eq!(again.account_groups_created, 0);
+    assert_eq!(again.already_there, 1);
+    assert!(again.refused.is_empty());
+}
+
+#[tokio::test]
+async fn test_imp055_an_account_group_listing_only_an_account_the_run_created_is_not_created() {
+    let core = started().await;
+    let dir = folder();
+    write(
+        dir.path(),
+        "Courant.xml",
+        &export("Courant", &["01/01/2003"]),
+    );
+    // The report lists Courant twice: the second group lists only an account that exists by
+    // then (IMP-060), so no empty group is created.
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Banques", &["Courant"]), ("Doublon", &["Courant"])]),
+    );
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(result.account_groups_created, 1);
+    assert_eq!((result.created_open, result.already_there), (1, 0));
+}
+
+#[tokio::test]
+async fn test_imp055_an_existing_account_whose_export_is_refused_is_not_counted() {
+    let core = started().await;
+    let dir = folder();
+    write(
+        dir.path(),
+        "Courant.xml",
+        &export("Courant", &["01/01/2003"]),
+    );
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Banques", &["Courant"])]),
+    );
+    core.run(dir.path()).await.unwrap();
+    write(dir.path(), "Courant.xml", "<EXTRAIT><OPERATIONS>");
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Renommé", &["Courant"])]),
+    );
+    let again = core.run(dir.path()).await.unwrap();
+    assert_eq!(again.account_groups_created, 0);
+    assert_eq!(again.already_there, 0);
+    assert_eq!(again.refused.len(), 1);
+}
+
+#[tokio::test]
+async fn test_imp055_an_account_group_listing_no_account_is_still_created() {
+    let core = started().await;
+    let dir = folder();
+    write(
+        dir.path(),
+        "Courant.xml",
+        &export("Courant", &["01/01/2003"]),
+    );
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Banques", &["Courant"]), ("Vide", &[])]),
+    );
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(result.account_groups_created, 2);
+}
+
+#[tokio::test]
+async fn test_imp055_an_account_group_with_a_new_account_is_still_created() {
+    let core = started().await;
+    let dir = folder();
+    write(
+        dir.path(),
+        "Courant.xml",
+        &export("Courant", &["01/01/2003"]),
+    );
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Banques", &["Courant"])]),
+    );
+    core.run(dir.path()).await.unwrap();
+    write(dir.path(), "Livret.xml", &export("Livret", &["01/01/2004"]));
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Épargne", &["Courant", "Livret"])]),
+    );
+    let again = core.run(dir.path()).await.unwrap();
+    assert_eq!(again.account_groups_created, 1);
+    assert_eq!((again.created_open, again.already_there), (1, 1));
+}
+
+#[tokio::test]
 async fn test_imp040_an_export_with_no_transaction_is_named_by_its_file_and_opens_today() {
     let core = started().await;
     let accounts = &core.accounts;

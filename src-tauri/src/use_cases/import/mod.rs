@@ -355,14 +355,38 @@ fn plan_accounts(
         .flat_map(|(_, export)| export.filed.iter().cloned())
         .collect();
 
-    // IMP-050, IMP-070: the report's account groups, then its accounts in its order; a name
-    // the report lists twice is taken once.
+    // IMP-050, IMP-055, IMP-070: the report's account groups, then its accounts in its order;
+    // a name the report lists twice is taken once.
     let mut listed_seen: HashSet<String> = HashSet::new();
     for ReportGroup {
         name,
         accounts: listed,
     } in report
     {
+        // IMP-055, before IMP-090: an account group that does not exist and whose listed
+        // accounts all exist is not created; its accounts stay where they are.
+        let missing = !groups.iter().any(|(_, n)| group_key(n) == group_key(&name));
+        if missing
+            && !listed.is_empty()
+            && listed.iter().all(|a| existing.contains(&name_key_of(a)))
+        {
+            for account in listed {
+                if !listed_seen.insert(name_key_of(&account)) {
+                    continue;
+                }
+                // As below: an account whose export was refused is not counted.
+                match position_of(&exports, &account) {
+                    Some(at) => {
+                        exports.remove(at);
+                        step();
+                    }
+                    None if refused_stems.contains(&name_key_of(&account)) => continue,
+                    None => {}
+                }
+                plan.result.already_there += 1;
+            }
+            continue;
+        }
         let group = match plan.group_named(&mut groups, &name) {
             Ok(group) => group,
             Err(reason) => {
