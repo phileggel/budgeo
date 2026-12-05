@@ -6,10 +6,12 @@ import { DragHandle } from "../../ui/DragHandle";
 import { MoreMark } from "../../ui/MoreMark";
 import { StatusBadge } from "../../ui/StatusBadge";
 
-/** One account of the list, its balances and markers, and its mouse gestures (ACV, UXC-350). */
+/** One account of the list, its balances and markers, and its mouse gestures (ACV, UXC-350);
+ * narrow, without Bank and Holders (ACV-560). */
 export function AccountRow({
   account,
   lists,
+  narrow,
   selected,
   menuOpen,
   dragged,
@@ -20,6 +22,7 @@ export function AccountRow({
 }: {
   account: AccountOverview;
   lists: AccountLists;
+  narrow: boolean;
   selected: boolean;
   menuOpen: boolean;
   dragged: boolean;
@@ -52,19 +55,22 @@ export function AccountRow({
       <td
         className={`border-b border-line pr-5 pl-2 ${selected ? "shadow-[inset_3px_0_0_var(--accent)]" : ""}`}
       >
-        <span className="flex items-center gap-2">
+        <span className="flex min-w-0 items-center gap-2">
           <DragHandle
             label={t("conventions.dragHandle")}
             selected={selected}
             onStart={onDragStart}
           />
-          <span>
-            {account.name}
+          <span className="flex min-w-0 items-center">
+            {/* ACV-570: a name too long for its column is cut, and shows whole on hover. */}
+            <span className="truncate" title={account.name}>
+              {account.name}
+            </span>
             {account.account_state === "closed" && (
-              <StatusBadge className="ml-2">{t("accounts.closed")}</StatusBadge>
+              <StatusBadge className="ml-2 shrink-0">{t("accounts.closed")}</StatusBadge>
             )}
             {account.left_out_of_totals && (
-              <StatusBadge className="ml-2">{t("accounts.leftOut")}</StatusBadge>
+              <StatusBadge className="ml-2 shrink-0">{t("accounts.leftOut")}</StatusBadge>
             )}
           </span>
         </span>
@@ -72,8 +78,16 @@ export function AccountRow({
       <td className="border-b border-line px-5 text-muted">
         {t(`accounts.types.${account.account_type}`)}
       </td>
-      <td className="border-b border-line px-5 text-muted">{bank}</td>
-      <td className="border-b border-line px-5 text-muted">{holders}</td>
+      {!narrow && (
+        <>
+          <td className="truncate border-b border-line px-5 text-muted" title={bank}>
+            {bank}
+          </td>
+          <td className="truncate border-b border-line px-5 text-muted" title={holders}>
+            {holders}
+          </td>
+        </>
+      )}
       <td className="border-b border-line px-5 text-right">
         <Amount cents={account.bank_balance} kind="balance" />
       </td>

@@ -23,7 +23,7 @@ export function DragHandle({
         event.stopPropagation();
         onStart(event);
       }}
-      className={`grid w-4 cursor-grab touch-none place-items-center text-muted select-none ${selected ? "" : "invisible group-hover:visible"}`}
+      className={`grid w-4 shrink-0 cursor-grab touch-none place-items-center text-muted select-none ${selected ? "" : "invisible group-hover:visible"}`}
     >
       ⠿
     </span>
