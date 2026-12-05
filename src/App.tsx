@@ -37,9 +37,11 @@ export function App() {
   // ADR-002: one listener marks stale what the core's changes touch, for every view.
   useChanges();
 
+  // #115: the window never scrolls; its one row is the window's height, and a view taller
+  // than it scrolls inside `main`, the navigation staying in place.
   return (
-    <div className="grid h-screen grid-cols-[240px_1fr] bg-surface text-text">
-      <aside className="flex flex-col border-r border-line bg-bg px-2 py-3.5">
+    <div className="grid h-screen grid-cols-[240px_1fr] grid-rows-[minmax(0,1fr)] bg-surface text-text">
+      <aside className="flex min-h-0 flex-col overflow-y-auto border-r border-line bg-bg px-2 py-3.5">
         <p className="px-2 pb-3 text-[15px] font-bold">{t("app.title")}</p>
         <Navigation shown={shown.view === "transactions" ? "accounts" : shown.view} onShow={show} />
         <div className="mt-auto flex flex-col gap-2 px-2 text-xs text-muted">
