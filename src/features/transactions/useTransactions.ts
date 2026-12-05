@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import type { AccountId } from "../../bindings";
 import { queryKeys } from "../shared/queries";
 import { transactionsGateway } from "./gateway";
@@ -20,6 +21,9 @@ export function useTransactions(accountId: AccountId): {
   state: TransactionsState;
   reload: () => Promise<void>;
 } {
+  const { t } = useTranslation();
+  const income = t("transactions.kindIncome");
+  const expense = t("transactions.kindExpense");
   const transactions = useQuery({
     queryKey: queryKeys.transactions.account(accountId),
     queryFn: () => transactionsGateway.getAccountTransactions(accountId),
@@ -55,9 +59,12 @@ export function useTransactions(accountId: AccountId): {
   const rows = useMemo(
     () =>
       transactions.data && payees.data && nodes.data && methods.data
-        ? transactionRows(transactions.data.transactions, payees.data, nodes.data, methods.data)
+        ? transactionRows(transactions.data.transactions, payees.data, nodes.data, methods.data, {
+            income,
+            expense,
+          })
         : null,
-    [transactions.data, payees.data, nodes.data, methods.data],
+    [transactions.data, payees.data, nodes.data, methods.data, income, expense],
   );
 
   let state: TransactionsState;

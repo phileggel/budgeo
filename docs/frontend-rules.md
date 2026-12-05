@@ -24,7 +24,8 @@ The rules of the React frontend (`src/`). Where code lives: [`ARCHITECTURE.md`](
   message. No view listens to the core's changes: `features/shared/useChanges.ts` is the one
   listener, and marks stale the readings the changes touch (ADR-002).
 - A presenter holds pure functions that turn backend data into what the view shows (amounts,
-  dates, labels): no state, no call.
+  dates, labels, the view's own sort and filters, which change nothing in the core): no state,
+  no call.
 - `features/shared/` is the one folder that is not a view: it holds what several views use.
   A feature imports another feature only through it.
 

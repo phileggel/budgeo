@@ -1,22 +1,6 @@
-import type {
-  CategoryId,
-  CategoryKind,
-  CategoryNode,
-  PayeeRefusal,
-  PayeeSummary,
-  PayeesError,
-} from "../../bindings";
+import type { PayeeRefusal, PayeeSummary, PayeesError } from "../../bindings";
 import { byName } from "../shared/lists";
-
-/** A text as PYV-180 compares it: a capital as its small letter, a letter without its accent. */
-function folded(text: string): string {
-  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-}
-
-/** Whether `name` holds `text`, anywhere in it, capitals and accents aside (PYV-180). */
-export function holds(name: string, text: string): boolean {
-  return folded(name).includes(folded(text));
-}
+import { holds } from "../shared/text";
 
 /** The payees the search shows, in the order of UXC-140 (PYV-110, PYV-180). */
 export function shownPayees(
@@ -25,34 +9,6 @@ export function shownPayees(
   language: string,
 ): PayeeSummary[] {
   return byName(payees, language).filter((payee) => holds(payee.name, text));
-}
-
-/** A category the field "Default category" offers, with its path (PYV-270). */
-export type CategoryChoice = { id: CategoryId; path: string };
-
-const KINDS: CategoryKind[] = ["income", "expense"];
-
-/**
- * Every category, of both kinds and at every level, in the order of the category tree (its
- * kinds, then each category before those it holds, by position), each with its path (PYV-270).
- */
-export function categoryChoices(
-  nodes: CategoryNode[],
-  kinds: Record<CategoryKind, string>,
-): CategoryChoice[] {
-  const choices: CategoryChoice[] = [];
-  const walk = (kind: CategoryKind, group: string | null, path: string) => {
-    const children = nodes
-      .filter((n) => n.kind === kind && (n.category_group_id ?? null) === group)
-      .sort((a, b) => a.position - b.position);
-    for (const child of children) {
-      const own = `${path} › ${child.name}`;
-      choices.push({ id: child.category_id, path: own });
-      walk(kind, child.category_id, own);
-    }
-  };
-  for (const kind of KINDS) walk(kind, null, kinds[kind]);
-  return choices;
 }
 
 /** The field of the payee dialog a value belongs to. */

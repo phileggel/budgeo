@@ -295,6 +295,24 @@
     "cleared": "Cleared",
     "reconciled": "Reconciled",
     "empty": "This account has no transaction yet.",
-    "shortcutSelect": "Choose a transaction"
+    "shortcutSelect": "Choose a transaction",
+    "kindIncome": "Income",
+    "kindExpense": "Expenses",
+    "entered": "Entered",
+    "filterFrom": "From date",
+    "filterTo": "To date",
+    "filterPayee": "Payee",
+    "filterCategory": "Category",
+    "filterMin": "Min",
+    "filterMax": "Max",
+    "shownOf_one": "{{shown}} of {{count}} transaction",
+    "shownOf_other": "{{shown}} of {{count}} transactions",
+    "clearFilters": "Clear filters",
+    "noMatch": "No transaction matches the filters.",
+    "shortcutFilter": "Filter",
+    "shortcutSort": "Sort by a column",
+    "filterMinAmount": "Minimum amount",
+    "filterMaxAmount": "Maximum amount",
+    "filterStatuses": "Transaction statuses"
   }
 }

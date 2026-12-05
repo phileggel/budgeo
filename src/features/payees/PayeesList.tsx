@@ -7,10 +7,12 @@ import { KeyTip } from "../../ui/KeyTip";
 import { Menu, type MenuEntry } from "../../ui/Menu";
 import { MoreMark } from "../../ui/MoreMark";
 import { SHELL_KEYS_ACT, type Shortcut, useShortcuts } from "../../ui/shortcuts";
+import { categoryChoices } from "../shared/categories";
 import { nextSelection } from "../shared/lists";
+import { holds } from "../shared/text";
 import { MergeDialog } from "./MergeDialog";
 import { PayeeDialog } from "./PayeeDialog";
-import { categoryChoices, holds, shownPayees } from "./presenter";
+import { shownPayees } from "./presenter";
 import { usePayeeWrites } from "./usePayees";
 
 type Open =

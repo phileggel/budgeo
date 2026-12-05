@@ -9,7 +9,14 @@ import {
   accountHeading,
   categoryLabel,
   dateFormatter,
+  type Filters,
+  nextSort,
+  readFilters,
+  START_FILTERS,
+  START_SORT,
+  shownRows,
   statusLabel,
+  type TransactionRow,
   transactionRows,
 } from "./presenter";
 
@@ -96,13 +103,16 @@ describe("transactions presenter (TRV-010)", () => {
       payees,
       nodes,
       methods,
+      { income: "Revenus", expense: "Dépenses" },
     );
     expect(rows).toEqual([
       {
         id: "t1",
+        order: 0,
         date: "2026-11-02",
         payee: "Marché couvert",
         category: "Logement › Énergie",
+        categoryPath: "Dépenses › Maison › Logement › Énergie",
         paymentMethod: "Carte",
         amount: -1_000,
         status: "entered",
@@ -110,9 +120,11 @@ describe("transactions presenter (TRV-010)", () => {
       },
       {
         id: "t2",
+        order: 1,
         date: "2026-11-02",
         payee: "",
         category: "",
+        categoryPath: "",
         paymentMethod: "",
         amount: 2_500,
         status: "reconciled",
@@ -156,5 +168,178 @@ describe("transactions presenter (TRV-010)", () => {
     expect(accountHeading(overview, "a1")).toEqual({ name: "Compte courant", group: "Courant" });
     expect(accountHeading(overview, "a9")).toBeNull();
     expect(accountHeading(undefined, "a1")).toBeNull();
+  });
+});
+
+// Invented data only, in transaction order (TRX-040).
+function row(
+  order: number,
+  date: string,
+  payee: string,
+  path: string,
+  paymentMethod: string,
+  amount: number,
+  status: TransactionRow["status"],
+): TransactionRow {
+  const levels = path.split(" › ").slice(1);
+  return {
+    id: `t${order}`,
+    order,
+    date,
+    payee,
+    category: levels.slice(-2).join(" › "),
+    categoryPath: path,
+    paymentMethod,
+    amount,
+    status,
+    balance: 0,
+  };
+}
+
+const rows: TransactionRow[] = [
+  row(0, "2026-11-02", "Employeur Durand", "Revenus › Salaires", "Virement", 254_000, "reconciled"),
+  row(
+    1,
+    "2026-11-05",
+    "Marché couvert",
+    "Dépenses › Alimentation › Courses",
+    "Carte",
+    -6_245,
+    "reconciled",
+  ),
+  row(2, "2026-11-12", "", "", "Chèque", -31_450, "cleared"),
+  row(
+    3,
+    "2026-11-28",
+    "Marché couvert",
+    "Dépenses › Alimentation › Courses",
+    "Carte",
+    -4_870,
+    "entered",
+  ),
+  row(
+    4,
+    "2026-11-28",
+    "Électricité du Sud",
+    "Dépenses › Logement › Énergie",
+    "Prélèvement",
+    -9_120,
+    "cleared",
+  ),
+];
+
+/** Whether a filter is set (TRV-160). */
+const isSet = (filters: Filters) => readFilters(filters).set;
+
+function shown(filters: Partial<Filters>, sort = START_SORT): string[] {
+  return shownRows(rows, { ...START_FILTERS, ...filters }, sort, "fr").map((r) => r.id);
+}
+
+describe("filters and sorts (TRV-140 to TRV-190)", () => {
+  it("TRV-140, TRV-150: no filter and the transaction order at the start", () => {
+    expect(shown({})).toEqual(["t0", "t1", "t2", "t3", "t4"]);
+    expect(isSet(START_FILTERS)).toBe(false);
+  });
+
+  it("TRV-160: dates admit the transactions between them, both included", () => {
+    expect(shown({ from: "2026-11-05", to: "2026-11-28" })).toEqual(["t1", "t2", "t3", "t4"]);
+    expect(shown({ to: "2026-11-05" })).toEqual(["t0", "t1"]);
+    expect(shown({ from: "2026-11-28", to: "2026-11-05" })).toEqual([]);
+  });
+
+  it("TRV-160: payee and category hold the text typed, capitals and accents aside", () => {
+    expect(shown({ payee: "MARCHE" })).toEqual(["t1", "t3"]);
+    expect(shown({ payee: " " })).toEqual(["t0", "t1", "t3", "t4"]);
+    // The category's path, its kind first (PYV-270); none is hidden while the filter holds text.
+    expect(shown({ category: "dépenses" })).toEqual(["t1", "t3", "t4"]);
+    expect(shown({ category: "aliment" })).toEqual(["t1", "t3"]);
+  });
+
+  it("TRV-160: amounts compare sizes, signs ignored, both included", () => {
+    expect(shown({ min: "62,45", max: "91.20" })).toEqual(["t1", "t4"]);
+    expect(shown({ min: "-62,45", max: "-91.20" })).toEqual(["t1", "t4"]);
+    expect(shown({ min: "300" })).toEqual(["t0", "t2"]);
+    expect(shown({ min: "100", max: "50" })).toEqual([]);
+  });
+
+  it("TRV-160: statuses admit the transactions whose status is ticked", () => {
+    expect(shown({ statuses: { entered: true, cleared: false, reconciled: false } })).toEqual([
+      "t3",
+    ]);
+    expect(
+      isSet({ ...START_FILTERS, statuses: { ...START_FILTERS.statuses, cleared: false } }),
+    ).toBe(true);
+  });
+
+  it("TRV-160, UXC-310 to UXC-330: a date or an amount that cannot be read says so and sets no filter", () => {
+    const filters = { ...START_FILTERS, from: "?", min: "douze", max: "1,234" };
+    expect(readFilters(filters).problems).toEqual({
+      from: "conventions.dateUnreadable",
+      min: "conventions.amountUnreadable",
+      max: "conventions.amountFraction",
+    });
+    expect(isSet(filters)).toBe(false);
+    expect(shown(filters)).toEqual(["t0", "t1", "t2", "t3", "t4"]);
+  });
+
+  it("TRV-130: a column sorts ascending, then descending; another column starts ascending", () => {
+    expect(nextSort(START_SORT, "date")).toEqual({ column: "date", descending: true });
+    expect(nextSort({ column: "date", descending: true }, "date")).toEqual(START_SORT);
+    expect(nextSort(START_SORT, "amount")).toEqual({ column: "amount", descending: false });
+  });
+
+  it("TRV-190: by date descending, the whole transaction order reversed", () => {
+    expect(shown({}, { column: "date", descending: true })).toEqual(["t4", "t3", "t2", "t1", "t0"]);
+  });
+
+  it("TRV-190: by payee, alphabetically, the empty last; equal rows keep their transaction order", () => {
+    expect(shown({}, { column: "payee", descending: false })).toEqual([
+      "t4",
+      "t0",
+      "t1",
+      "t3",
+      "t2",
+    ]);
+    expect(shown({}, { column: "payee", descending: true })).toEqual([
+      "t1",
+      "t3",
+      "t0",
+      "t4",
+      "t2",
+    ]);
+  });
+
+  it("TRV-190: by category, the text the row shows", () => {
+    expect(shown({}, { column: "category", descending: false })).toEqual([
+      "t1",
+      "t3",
+      "t4",
+      "t0",
+      "t2",
+    ]);
+  });
+
+  it("TRV-190: by amount, its sign counted; by status, entered, cleared, reconciled", () => {
+    expect(shown({}, { column: "amount", descending: false })).toEqual([
+      "t2",
+      "t4",
+      "t1",
+      "t3",
+      "t0",
+    ]);
+    expect(shown({}, { column: "status", descending: false })).toEqual([
+      "t3",
+      "t2",
+      "t4",
+      "t0",
+      "t1",
+    ]);
+    expect(shown({}, { column: "payment_method", descending: true })).toEqual([
+      "t0",
+      "t4",
+      "t2",
+      "t1",
+      "t3",
+    ]);
   });
 });

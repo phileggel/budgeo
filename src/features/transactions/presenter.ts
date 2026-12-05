@@ -3,19 +3,26 @@ import type {
   AccountsOverview,
   AccountTransaction,
   CategoryId,
+  CategoryKind,
   CategoryNode,
   PayeeSummary,
   PaymentMethodSummary,
   TransactionStatus,
 } from "../../bindings";
+import { categoryChoices } from "../shared/categories";
+import { holds, readAmount } from "../shared/text";
 
 /** A transaction as its row shows it (TRV-010): names in place of identities. */
 export type TransactionRow = {
   id: string;
+  /** Its place in the transaction order (TRX-040), from 0. */
+  order: number;
   /** `YYYY-MM-DD`, formatted when the row is drawn. */
   date: string;
   payee: string;
   category: string;
+  /** Its category's path, its kind first, as the category filter reads it (TRV-160, PYV-270). */
+  categoryPath: string;
   paymentMethod: string;
   amount: number;
   status: TransactionStatus;
@@ -65,12 +72,14 @@ export function transactionRows(
   payees: PayeeSummary[],
   nodes: CategoryNode[],
   methods: PaymentMethodSummary[],
+  kinds: Record<CategoryKind, string>,
 ): TransactionRow[] {
   const payeeNames = new Map(payees.map((payee) => [payee.payee_id, payee.name]));
   const byId = new Map(nodes.map((node) => [node.category_id, node]));
+  const paths = new Map(categoryChoices(nodes, kinds).map((choice) => [choice.id, choice.path]));
   const methodNames = new Map(methods.map((method) => [method.payment_method_id, method.name]));
   const categories = new Map<CategoryId, string>();
-  return transactions.map((transaction) => {
+  return transactions.map((transaction, order) => {
     const categoryId = transaction.category_id;
     let category = "";
     if (categoryId !== null) {
@@ -79,9 +88,11 @@ export function transactionRows(
     }
     return {
       id: transaction.transaction_id,
+      order,
       date: transaction.transaction_date,
       payee: (transaction.payee_id && payeeNames.get(transaction.payee_id)) || "",
       category,
+      categoryPath: (categoryId !== null && paths.get(categoryId)) || "",
       paymentMethod:
         (transaction.payment_method_id && methodNames.get(transaction.payment_method_id)) || "",
       amount: transaction.amount,
@@ -101,4 +112,145 @@ export function accountHeading(
     if (account) return { name: account.name, group: group.name };
   }
   return null;
+}
+
+/**
+ * What the filter bar holds (TRV-160), as typed: dates as `YYYY-MM-DD`, empty when none, or any
+ * other text when the date field cannot read what is typed; amounts as typed; the statuses
+ * ticked. They only narrow what the view shows: nothing reaches the core.
+ */
+export type Filters = {
+  from: string;
+  to: string;
+  payee: string;
+  category: string;
+  min: string;
+  max: string;
+  statuses: Record<TransactionStatus, boolean>;
+};
+
+/** TRV-140: no date, payee, category or amount; every transaction status ticked. */
+export const START_FILTERS: Filters = {
+  from: "",
+  to: "",
+  payee: "",
+  category: "",
+  min: "",
+  max: "",
+  statuses: { entered: true, cleared: true, reconciled: true },
+};
+
+/** The fields of the bar that read a date or an amount, and may not read it (TRV-160). */
+export type ReadField = "from" | "to" | "min" | "max";
+
+/**
+ * The filters as read (TRV-160): whether a transaction is shown, and the message key of each
+ * date or amount that cannot be read (UXC-310 to UXC-330), whose filter is then not set.
+ */
+export function readFilters(filters: Filters): {
+  admits: (row: TransactionRow) => boolean;
+  problems: Partial<Record<ReadField, string>>;
+  set: boolean;
+} {
+  const problems: Partial<Record<ReadField, string>> = {};
+  const date = (field: "from" | "to"): string | null => {
+    const text = filters[field];
+    if (text === "") return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+    problems[field] = "conventions.dateUnreadable";
+    return null;
+  };
+  const size = (field: "min" | "max"): number | null => {
+    const text = filters[field];
+    if (text.trim() === "") return null;
+    const read = readAmount(text);
+    if ("cents" in read) return Math.abs(read.cents);
+    problems[field] =
+      read.problem === "fraction" ? "conventions.amountFraction" : "conventions.amountUnreadable";
+    return null;
+  };
+  const from = date("from");
+  const to = date("to");
+  const min = size("min");
+  const max = size("max");
+  const { payee, category, statuses } = filters;
+  const set =
+    from !== null ||
+    to !== null ||
+    min !== null ||
+    max !== null ||
+    payee !== "" ||
+    category !== "" ||
+    !statuses.entered ||
+    !statuses.cleared ||
+    !statuses.reconciled;
+  const admits = (row: TransactionRow) =>
+    (from === null || row.date >= from) &&
+    (to === null || row.date <= to) &&
+    (payee === "" || (row.payee !== "" && holds(row.payee, payee))) &&
+    (category === "" || (row.categoryPath !== "" && holds(row.categoryPath, category))) &&
+    (min === null || Math.abs(row.amount) >= min) &&
+    (max === null || Math.abs(row.amount) <= max) &&
+    statuses[row.status];
+  return { admits, problems, set };
+}
+
+/** The columns that sort, in the order of Alt+1 to Alt+6 (TRV-190); the balance does not. */
+export const SORT_COLUMNS = [
+  "date",
+  "payee",
+  "category",
+  "payment_method",
+  "amount",
+  "status",
+] as const;
+export type SortColumn = (typeof SORT_COLUMNS)[number];
+export type Sort = { column: SortColumn; descending: boolean };
+
+/** TRV-150: by date, ascending, the transaction order. */
+export const START_SORT: Sort = { column: "date", descending: false };
+
+/** TRV-130: sorted by `column`, ascending, or descending when it is already ascending by it. */
+export function nextSort(sort: Sort, column: SortColumn): Sort {
+  return { column, descending: sort.column === column && !sort.descending };
+}
+
+const STATUS_ORDER: Record<TransactionStatus, number> = { entered: 0, cleared: 1, reconciled: 2 };
+
+/**
+ * The rows the filters admit, in the order of the sort (TRV-160, TRV-190), for the time the view
+ * shows them: it changes nothing in the core. By date, the transaction order, reversed whole
+ * when descending; by a text, alphabetically, the empty ones last in both directions; equal rows
+ * keep their transaction order, earliest first, in both directions.
+ */
+export function shownRows(
+  rows: TransactionRow[],
+  filters: Filters,
+  sort: Sort,
+  language: string,
+): TransactionRow[] {
+  const { admits } = readFilters(filters);
+  const shown = rows.filter(admits);
+  const { column, descending } = sort;
+  if (column === "date") return descending ? shown.reverse() : shown;
+  const direction = descending ? -1 : 1;
+  const byOrder = (a: TransactionRow, b: TransactionRow) => a.order - b.order;
+  if (column === "amount" || column === "status") {
+    const key =
+      column === "amount"
+        ? (r: TransactionRow) => r.amount
+        : (r: TransactionRow) => STATUS_ORDER[r.status];
+    return shown.sort((a, b) => direction * (key(a) - key(b)) || byOrder(a, b));
+  }
+  const text = {
+    payee: (r: TransactionRow) => r.payee,
+    category: (r: TransactionRow) => r.category,
+    payment_method: (r: TransactionRow) => r.paymentMethod,
+  }[column];
+  const collator = new Intl.Collator(language);
+  return shown.sort((a, b) => {
+    const [x, y] = [text(a), text(b)];
+    if (x === "" || y === "") return (x === "" ? 1 : 0) - (y === "" ? 1 : 0) || byOrder(a, b);
+    return direction * collator.compare(x, y) || byOrder(a, b);
+  });
 }

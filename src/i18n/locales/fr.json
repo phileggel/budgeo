@@ -295,6 +295,24 @@
     "cleared": "Pointée",
     "reconciled": "Rapprochée",
     "empty": "Ce compte n'a encore aucune transaction.",
-    "shortcutSelect": "Choisir une transaction"
+    "shortcutSelect": "Choisir une transaction",
+    "kindIncome": "Revenus",
+    "kindExpense": "Dépenses",
+    "entered": "Saisie",
+    "filterFrom": "Date de début",
+    "filterTo": "Date de fin",
+    "filterPayee": "Tiers",
+    "filterCategory": "Catégorie",
+    "filterMin": "Min",
+    "filterMax": "Max",
+    "shownOf_one": "{{shown}} sur {{count}} transaction",
+    "shownOf_other": "{{shown}} sur {{count}} transactions",
+    "clearFilters": "Effacer les filtres",
+    "noMatch": "Aucune transaction ne correspond aux filtres.",
+    "shortcutFilter": "Filtrer",
+    "shortcutSort": "Trier par une colonne",
+    "filterMinAmount": "Montant minimum",
+    "filterMaxAmount": "Montant maximum",
+    "filterStatuses": "Statuts des transactions"
   }
 }
