@@ -32,7 +32,11 @@ class Fake:
                 {"tagName": "v0.2.0", "isDraft": False, "createdAt": "1"},
                 {"tagName": "v0.3.0", "isDraft": True, "createdAt": "2"},
             ],
-            "view": {"assets": [{"name": name} for name in assets]},
+            "view": {
+                "name": "Budgeo 0.3.0",
+                "body": "## Added\n\n- The owner keeps the list of payment methods.",
+                "assets": [{"name": name} for name in assets],
+            },
             "run": runs,
         }
 
@@ -66,6 +70,20 @@ class PublishRelease(unittest.TestCase):
         code, _ = play(fake, "y")
         self.assertEqual(code, 0)
         self.assertTrue(fake.published())
+
+    def test_publish_release_draft_ready_shows_title_and_notes_before_asking(self):
+        fake = Fake()
+        said = []
+        asked_after = []
+        publish_release.main(
+            run=fake,
+            ask=lambda _: asked_after.append(list(said)) or "",
+            say=said.append,
+            terminal=lambda: True,
+        )
+        shown = "\n".join(asked_after[0])
+        self.assertIn("Budgeo 0.3.0", shown)
+        self.assertIn("- The owner keeps the list of payment methods.", shown)
 
     def test_publish_release_owner_says_no_publishes_nothing(self):
         fake = Fake()

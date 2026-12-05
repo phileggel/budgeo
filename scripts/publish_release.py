@@ -4,8 +4,9 @@
 The owner runs it as `just publish-release`; the agent never does (CLAUDE.md: never publish a
 release; `.claude/settings.json` denies the recipe). It finds the newest draft `v*` release,
 refuses unless the release workflow's run on its tag ended green and the draft holds the
-installer, its `.sig` and `latest.json` (what the updater reads, #49), shows the tag and asks;
-on a yes, it publishes the draft as the latest release.
+installer, its `.sig` and `latest.json` (what the updater reads, #49), shows the tag, the
+draft's title and its notes (the changelog section release.py writes, #108), and asks; on a
+yes, it publishes the draft as the latest release.
 
 It answers only a person at a terminal: with no terminal (an agent's shell), it publishes
 nothing.
@@ -83,7 +84,7 @@ def main(
         if tag is None:
             say("publish-release: no draft release to publish.")
             return 1
-        release = json.loads(run(["release", "view", tag, "--json", "assets"]))
+        release = json.loads(run(["release", "view", tag, "--json", "name,body,assets"]))
         assets = [a["name"] for a in release.get("assets", [])]
         commit = run(["api", f"repos/{{owner}}/{{repo}}/commits/{tag}", "--jq", ".sha"]).strip()
         fields = "headBranch,headSha,status,conclusion,createdAt"
@@ -98,6 +99,8 @@ def main(
         say(f"publish-release: {tag} is not published: " + "; ".join(reasons) + ".")
         return 1
     say(f"publish-release: {tag} is ready: " + ", ".join(sorted(assets)) + ".")
+    say(f"\n{release.get('name') or tag}\n")
+    say((release.get("body") or "(no notes)").strip() + "\n")
     try:
         answer = ask(f"Publish {tag} as the latest release? [y/N] ")
     except (EOFError, KeyboardInterrupt):
