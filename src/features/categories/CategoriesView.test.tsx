@@ -85,7 +85,7 @@ describe("view categories (CTV, #18)", () => {
     await shown();
     fireEvent.click(row("food"));
     press("ArrowRight");
-    expect(row("housing")).toBeInTheDocument();
+    expect(row("groceries")).toBeInTheDocument();
     press("ArrowLeft");
     expect(row("groceries")).toBeNull();
   });
@@ -216,7 +216,7 @@ describe("view categories (CTV, #18)", () => {
   it("CTV-060: Expand all unfolds every category group", async () => {
     await shown();
     fireEvent.click(screen.getByRole("button", { name: "Tout déplier" }));
-    expect(row("housing")).toBeInTheDocument();
+    expect(row("groceries")).toBeInTheDocument();
   });
 
   it("CTV-140: Escape in the dialog move-to moves nothing", async () => {
