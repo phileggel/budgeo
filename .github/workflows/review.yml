@@ -7,7 +7,14 @@ name: Review
 # deploy key (SPEC_DEPLOY_KEY). Sessions run on the owner's Claude subscription
 # (CLAUDE_CODE_OAUTH_TOKEN, minted with `claude setup-token`); without it the check fails
 # rather than pass a review that did not happen. A fork or Dependabot pull request gets no
-# secret, so its lanes fail closed: such a pull request is reviewed locally or by the owner.
+# secret, so its lanes fail closed; the agent rebases and pushes a Dependabot branch itself,
+# and CI then reviews it with the secrets. The action's `restrict_untrusted_prs` is off: on
+# by default since v1.0.292, it denied daneel's helper scripts on a Dependabot pull request,
+# whose author has no write access. The reviewer's Bash stays limited to daneel's helper
+# scripts (`branch.sh`, `review-path.sh`, from DANEEL_REF, not from the pull request) and
+# read-only git and file-listing commands, with `--output` denied (daneel#184); keep that tool
+# list free of any interpreter. A `.mcp.json` or `CLAUDE.local.md` the pull request brings is
+# removed, as the action's restriction did.
 # The `spec` lane never runs here: the spec lives in its own repository, never in the diff.
 
 on:
@@ -112,7 +119,7 @@ jobs:
 
       - name: Remove any report the pull request brings
         if: steps.gate.outputs.run == 'true'
-        run: rm -rf .review review-session.json
+        run: rm -rf .review review-session.json .mcp.json CLAUDE.local.md
 
       - name: Review a pull request once
         id: once
@@ -174,12 +181,14 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
+          restrict_untrusted_prs: "false"
           prompt: ${{ steps.prepare.outputs.prompt }}
           claude_args: |
             --model claude-sonnet-5-5
             --max-turns 80
             --add-dir ${{ env.TREE }}
             --allowedTools ${{ steps.prepare.outputs.tools }}
+            --disallowedTools "Bash(*--output*)"
 
       - name: Redact secrets from what leaves the runner
         # The secrets' exact values (every line of the deploy key included), then any
