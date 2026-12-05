@@ -39,6 +39,12 @@ pub(crate) fn name_key(name: &str) -> String {
     name.to_lowercase()
 }
 
+/// PAY-010's key of a name as typed: composed and without its leading and trailing blanks,
+/// as the book keeps it, then compared ignoring case.
+pub fn name_key_of(raw: &str) -> String {
+    name_key(composed(raw).trim_matches(char::is_whitespace))
+}
+
 /// PAY-030, as ACC-180 keeps a note: as the owner writes it, at most 2,000 characters; blank
 /// means none.
 pub(crate) fn clean_note(raw: Option<&str>) -> Result<Option<String>, Refusal> {

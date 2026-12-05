@@ -15,6 +15,25 @@ pub(crate) struct AccountExport {
     pub name: String,
     /// The transaction date of its earliest transaction; none when it holds no transaction.
     pub earliest: Option<NaiveDate>,
+    /// The transactions IMP-190 counts: those with a payee and one category, no split lines.
+    pub filed: Vec<FiledTransaction>,
+}
+
+/// A transaction's payee name and its one category's name (IMP-190).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct FiledTransaction {
+    pub payee: String,
+    pub category: String,
+}
+
+/// One payee of the payee export, in its order (IMP-170).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ExportPayee {
+    pub name: String,
+    /// None when its note is blank.
+    pub note: Option<String>,
+    /// The category code of its default category; none when it has none.
+    pub code: Option<String>,
 }
 
 /// Why an account export is refused (IMP-030).
@@ -62,6 +81,7 @@ pub(crate) fn read_account_export(stem: &str, text: &str) -> Result<AccountExpor
         return Ok(AccountExport {
             name: stem.to_owned(),
             earliest: None,
+            filed: Vec::new(),
         });
     }
     let guarded = text.replace('&', &AMPERSAND.to_string());
@@ -70,6 +90,11 @@ pub(crate) fn read_account_export(stem: &str, text: &str) -> Result<AccountExpor
     let mut path: Vec<String> = Vec::new();
     let mut name: Option<String> = None;
     let mut earliest: Option<NaiveDate> = None;
+    let mut filed: Vec<FiledTransaction> = Vec::new();
+    // The transaction being read: its payee, its split lines, and the last one's category.
+    let mut payee: Option<String> = None;
+    let mut lines = 0;
+    let mut category: Option<String> = None;
     let line_at = |position: u64| line_of(&guarded, position);
     loop {
         match reader.read_event() {
@@ -77,6 +102,11 @@ pub(crate) fn read_account_export(stem: &str, text: &str) -> Result<AccountExpor
                 let tag = element.name().as_ref().to_owned();
                 if path.is_empty() && tag != "EXTRAIT" {
                     return Err(ExportRefusal::NotAnAccountExport);
+                }
+                if tag == "OPERATIONS" {
+                    (payee, lines, category) = (None, 0, None);
+                } else if tag == "LIGNEVENTILATION" {
+                    lines += 1;
                 }
                 path.push(tag);
             }
@@ -86,7 +116,12 @@ pub(crate) fn read_account_export(stem: &str, text: &str) -> Result<AccountExpor
                 }
             }
             Ok(Event::End(_)) => {
-                path.pop();
+                if path.pop().as_deref() == Some("OPERATIONS")
+                    && lines == 1
+                    && let (Some(payee), Some(category)) = (payee.take(), category.take())
+                {
+                    filed.push(FiledTransaction { payee, category });
+                }
             }
             Ok(Event::Text(content)) => {
                 let value = content.as_ref().replace(AMPERSAND, "&");
@@ -97,7 +132,12 @@ pub(crate) fn read_account_export(stem: &str, text: &str) -> Result<AccountExpor
                             .zip(tail)
                             .all(|(a, b)| a == b)
                 };
-                if ends(&["OPERATIONS", "COMPTE", "LIBELLE"]) && name.is_none() {
+                let value_of = || Some(value.trim().to_owned()).filter(|v| !v.is_empty());
+                if ends(&["OPERATIONS", "TIERS"]) {
+                    payee = value_of();
+                } else if ends(&["LIGNEVENTILATION", "RUBRIQUE"]) {
+                    category = value_of();
+                } else if ends(&["OPERATIONS", "COMPTE", "LIBELLE"]) && name.is_none() {
                     name = Some(value.trim().to_owned());
                 } else if ends(&["OPERATIONS", "DATES", "OPERATION"])
                     && let Ok(date) = NaiveDate::parse_from_str(value.trim(), "%d/%m/%Y")
@@ -122,6 +162,7 @@ pub(crate) fn read_account_export(stem: &str, text: &str) -> Result<AccountExpor
     Ok(AccountExport {
         name: name.unwrap_or_else(|| stem.to_owned()),
         earliest,
+        filed,
     })
 }
 
@@ -259,15 +300,77 @@ fn is_page_number(content: &str) -> bool {
         .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
 }
 
+/// The payee export's payees, in its order; none when its text cannot be read (IMP-020): a
+/// quote left open, or a row whose fields are not as many as the first line's columns. Its
+/// fields are separated by `;`; a field in double quotes holds `;`, line breaks and `""`
+/// for a quote. A payee's name is the column `Lib`, its note `Rmq` (none without the column),
+/// its category code `Rub`.
+pub(crate) fn read_payee_export(text: &str) -> Option<Vec<ExportPayee>> {
+    let mut rows = csv_rows(text)?.into_iter();
+    let columns = rows.next()?;
+    let at = |name: &str| columns.iter().position(|c| c.trim() == name);
+    let (name, note, code) = (at("Lib")?, at("Rmq"), at("Rub")?);
+    let filled = |field: &str| Some(field.trim().to_owned()).filter(|f| !f.is_empty());
+    rows.filter(|row| !(row.len() == 1 && row[0].trim().is_empty()))
+        .map(|mut row| {
+            (row.len() == columns.len()).then(|| ExportPayee {
+                note: note
+                    .map(|at| std::mem::take(&mut row[at]))
+                    .filter(|n| !n.trim().is_empty()),
+                code: filled(&row[code]),
+                name: std::mem::take(&mut row[name]),
+            })
+        })
+        .collect()
+}
+
+/// The rows of a CSV text, each its fields; none when a quote is left open.
+fn csv_rows(text: &str) -> Option<Vec<Vec<String>>> {
+    let mut rows = Vec::new();
+    let mut row = Vec::new();
+    let mut field = String::new();
+    let mut quoted = false;
+    // Whether the row being read has begun: a row of one quoted empty field still counts.
+    let mut started = false;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        started = c != '\n';
+        match (quoted, c) {
+            (true, '"') if chars.peek() == Some(&'"') => {
+                chars.next();
+                field.push('"');
+            }
+            (true, '"') => quoted = false,
+            (true, c) => field.push(c),
+            (false, '"') if field.is_empty() => quoted = true,
+            (false, ';') => row.push(std::mem::take(&mut field)),
+            (false, '\r') if chars.peek() == Some(&'\n') => {}
+            (false, '\n') => {
+                row.push(std::mem::take(&mut field));
+                rows.push(std::mem::take(&mut row));
+            }
+            (false, c) => field.push(c),
+        }
+    }
+    if quoted {
+        return None;
+    }
+    if started || !field.is_empty() || !row.is_empty() {
+        row.push(field);
+        rows.push(row);
+    }
+    Some(rows)
+}
+
 /// Whether a text is the payee export: its first line names the columns `Code`, `Lib` and
-/// `Rub`, separated by `;`.
+/// `Rub`, separated by `;`, each in double quotes or not.
 pub(crate) fn is_payee_export(text: &str) -> bool {
     let columns: Vec<&str> = text
         .lines()
         .next()
         .unwrap_or_default()
         .split(';')
-        .map(str::trim)
+        .map(|column| column.trim().trim_matches('"'))
         .collect();
     ["Code", "Lib", "Rub"]
         .iter()
@@ -301,6 +404,7 @@ mod tests {
             Ok(AccountExport {
                 name: "Joint & co".to_owned(),
                 earliest: NaiveDate::from_ymd_opt(2015, 1, 2),
+                filed: Vec::new(),
             })
         );
     }
@@ -312,6 +416,7 @@ mod tests {
             Ok(AccountExport {
                 name: "Compte titres".to_owned(),
                 earliest: None,
+                filed: Vec::new(),
             })
         );
     }
@@ -396,6 +501,75 @@ mod tests {
         ));
         assert!(!is_payee_export("Nom;Adresse\r\n"));
         assert!(!is_payee_export(""));
+    }
+
+    #[test]
+    fn test_imp190_export_keeps_the_transactions_with_a_payee_and_one_category() {
+        let operation = |payee: &str, categories: &[&str]| {
+            let lines: String = categories
+                .iter()
+                .map(|c| format!("<LIGNEVENTILATION><RUBRIQUE>{c}</RUBRIQUE></LIGNEVENTILATION>"))
+                .collect();
+            format!(
+                "<OPERATIONS><COMPTE><LIBELLE>Courant</LIBELLE></COMPTE><TIERS>{payee}</TIERS>\
+                 <VENTILATION>{lines}</VENTILATION></OPERATIONS>"
+            )
+        };
+        let text = format!(
+            "<EXTRAIT>{}{}{}{}</EXTRAIT>",
+            operation("Durand & Fils", &["Loyer"]),
+            operation("Boulangerie", &["Courses", "Loisirs"]),
+            operation("", &["Courses"]),
+            operation("Boulangerie", &[]),
+        );
+        let export = read_account_export("x", &text).unwrap();
+        assert_eq!(
+            export.filed,
+            [FiledTransaction {
+                payee: "Durand & Fils".to_owned(),
+                category: "Loyer".to_owned(),
+            }]
+        );
+    }
+
+    #[test]
+    fn test_imp170_payee_export_gives_name_note_and_code_in_its_order() {
+        let text = "\"Code\";\"Lib\";\"Rub\";\"Rmq\"\r\n\"1\";\"Durand; Fils\";\"12\";\"Livre le \"\"mardi\"\"\r\nà midi\"\r\n\"2\";\"Boulangerie\";\"\";\"\"\r\n";
+        assert!(is_payee_export(text));
+        assert_eq!(
+            read_payee_export(text),
+            Some(vec![
+                ExportPayee {
+                    name: "Durand; Fils".to_owned(),
+                    note: Some("Livre le \"mardi\"\r\nà midi".to_owned()),
+                    code: Some("12".to_owned()),
+                },
+                ExportPayee {
+                    name: "Boulangerie".to_owned(),
+                    note: None,
+                    code: None,
+                },
+            ])
+        );
+    }
+
+    #[test]
+    fn test_imp170_payee_export_without_notes_and_a_last_row_without_its_line_break() {
+        assert_eq!(
+            read_payee_export("Code;Lib;Rub\r\n1;Boulangerie;\"\""),
+            Some(vec![ExportPayee {
+                name: "Boulangerie".to_owned(),
+                note: None,
+                code: None,
+            }])
+        );
+        assert_eq!(csv_rows("\"\""), Some(vec![vec![String::new()]]));
+    }
+
+    #[test]
+    fn test_imp020_payee_export_with_a_row_it_cannot_read_is_refused() {
+        assert_eq!(read_payee_export("Code;Lib;Rub;Rmq\r\n1;A;2\r\n"), None);
+        assert_eq!(read_payee_export("Code;Lib;Rub;Rmq\r\n1;\"A;2;\r\n"), None);
     }
 
     #[test]

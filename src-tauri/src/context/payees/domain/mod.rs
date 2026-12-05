@@ -5,4 +5,5 @@ mod rules;
 mod values;
 
 pub use book::{Outcome, Payee, PayeeBook, PayeeSummary, PayeeValues};
+pub use rules::name_key_of;
 pub use values::{DefaultCategoryId, Fact, PayeeId};

@@ -288,7 +288,7 @@ export type ImportProgress = {
 
 /**
  *  One thing the import refused: an account export by its file's name, or an account, an
- *  account group or a category by its name.
+ *  account group, a category or a payee by its name.
  */
 export type ImportRefusal = {
 	what: string,
@@ -296,8 +296,8 @@ export type ImportRefusal = {
 };
 
 /**
- *  Why an account export, an account, an account group or a category was refused (IMP-030,
- *  IMP-060, IMP-090, IMP-160).
+ *  Why an account export, an account, an account group, a category or a payee was refused
+ *  (IMP-030, IMP-060, IMP-090, IMP-160, IMP-180).
  */
 export type ImportRefusalReason = { code: "unreadable"; line: number } | 
 /**  The file could not be read at all. */
@@ -309,7 +309,11 @@ export type ImportRefusalReason = { code: "unreadable"; line: number } |
 /**  A category below level 4 (IMP-160). */
 { code: "too_deep" } | 
 /**  A category under a refused one (IMP-160). */
-{ code: "category_group_refused" };
+{ code: "category_group_refused" } | 
+/**  A payee of the export whose name an earlier one has (IMP-180). */
+{ code: "payee_name_repeated" } | 
+/**  A payee's note past 2,000 characters (IMP-180). */
+{ code: "note_too_long" };
 
 /**  The import result (IMP-130). */
 export type ImportResult = {
@@ -319,6 +323,9 @@ export type ImportResult = {
 	account_groups_created: number,
 	categories_created: number,
 	categories_already_there: number,
+	payees_created: number,
+	payees_created_with_category: number,
+	payees_already_there: number,
 	refused: ImportRefusal[],
 };
 

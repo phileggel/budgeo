@@ -12,12 +12,15 @@ use budgeo_lib::context::accounts::service::AccountsService;
 use budgeo_lib::context::categories::domain::{Fact as CategoriesFact, Kind, Place};
 use budgeo_lib::context::categories::repository::SqliteCategoriesRepository;
 use budgeo_lib::context::categories::service::CategoriesService;
+use budgeo_lib::context::payees::domain::Fact as PayeesFact;
+use budgeo_lib::context::payees::repository::SqlitePayeesRepository;
+use budgeo_lib::context::payees::service::PayeesService;
 use budgeo_lib::context::transactions::repository::SqliteTransactionsRepository;
 use budgeo_lib::context::transactions::service::TransactionsService;
 use budgeo_lib::unit_of_work::{Storage, UnitOfWork};
 use budgeo_lib::use_cases::first_start;
 use budgeo_lib::use_cases::import::{
-    ImportError, ImportProgress, ImportRefusalReason, ImportResult, import_former_software,
+    Domains, ImportError, ImportProgress, ImportRefusalReason, ImportResult, import_former_software,
 };
 use chrono::NaiveDate;
 use sqlx::SqlitePool;
@@ -28,6 +31,7 @@ use tempfile::TempDir;
 struct Core<A = SqliteAccountsRepository> {
     accounts: AccountsService<A>,
     categories: CategoriesService<SqliteCategoriesRepository>,
+    payees: PayeesService<SqlitePayeesRepository>,
     transactions: TransactionsService<SqliteTransactionsRepository>,
     storage: Storage,
 }
@@ -51,6 +55,7 @@ impl<A: AccountsRepository> Core<A> {
                 SqliteCategoriesRepository::new(pool.clone()),
                 bus.clone(),
             ),
+            payees: PayeesService::new(SqlitePayeesRepository::new(pool.clone()), bus.clone()),
             transactions: TransactionsService::new(
                 SqliteTransactionsRepository::new(pool.clone()),
                 bus.clone(),
@@ -77,16 +82,13 @@ impl<A: AccountsRepository> Core<A> {
         folder: &Path,
         progress: impl FnMut(ImportProgress),
     ) -> Result<ImportResult, ImportError> {
-        import_former_software(
-            &self.storage,
-            &self.accounts,
-            &self.categories,
-            folder,
-            Language::Fr,
-            today(),
-            progress,
-        )
-        .await
+        let domains = Domains {
+            storage: &self.storage,
+            accounts: &self.accounts,
+            categories: &self.categories,
+            payees: &self.payees,
+        };
+        import_former_software(domains, folder, Language::Fr, today(), progress).await
     }
 
     /// Every category's name, in the tree's order of the view (CAT-100).
@@ -191,6 +193,35 @@ fn category_report(categories: &[(u32, &str, &str)]) -> String {
 
 /// The payee export, its columns only.
 const PAYEE_EXPORT: &str = "Code;Lib;Abrev;Rub;Rmq\r\n";
+
+/// An account export whose transactions each have a payee and their categories' names: one
+/// category is a transaction filed under it, several are split lines.
+fn filed_export(account: &str, transactions: &[(&str, &[&str])]) -> String {
+    let mut xml = String::from("<?xml version=\"1.0\" encoding=\"iso-8859-1\"?>\n<EXTRAIT>\n");
+    for (i, (payee, categories)) in transactions.iter().enumerate() {
+        let lines: String = categories
+            .iter()
+            .map(|c| format!("<LIGNEVENTILATION><RUBRIQUE>{c}</RUBRIQUE></LIGNEVENTILATION>"))
+            .collect();
+        xml.push_str(&format!(
+            "<OPERATIONS><CODE>{i}</CODE><COMPTE><LIBELLE>{account}</LIBELLE></COMPTE><DATES><OPERATION>01/02/2020</OPERATION></DATES><TIERS>{payee}</TIERS><VENTILATION>{lines}</VENTILATION></OPERATIONS>\n"
+        ));
+    }
+    xml.push_str("</EXTRAIT>\n");
+    xml
+}
+
+/// The payee export: each payee's name, category code and note, quoted as the former
+/// software writes them.
+fn payee_export(payees: &[(&str, &str, &str)]) -> String {
+    let mut text = String::from(PAYEE_EXPORT);
+    for (i, (name, code, note)) in payees.iter().enumerate() {
+        text.push_str(&format!(
+            "\"{i}\";\"{name}\";\"\";\"{code}\";\"{note}\"\r\n"
+        ));
+    }
+    text
+}
 
 /// A folder that holds a category report with no category and a payee export: the files every
 /// import needs besides the account exports and the account group report (IMP-010).
@@ -1048,6 +1079,16 @@ async fn test_imp020_an_unusable_report_or_payee_export_refuses_the_folder() {
     // Another CSV file beside the payee export is not a second payee export.
     let other_csv = with("autre.csv", "Nom;Adresse\r\n");
     assert!(core.run(other_csv.path()).await.is_ok());
+    let open_quote = with("tiers.csv", "Code;Lib;Rub;Rmq\r\n1;\"Boulangerie;;\r\n");
+    let before = core.accounts.accounts(&Default::default()).await.unwrap();
+    assert_eq!(
+        core.run(open_quote.path()).await,
+        Err(ImportError::PayeeExportUnreadable)
+    );
+    assert_eq!(
+        core.accounts.accounts(&Default::default()).await.unwrap(),
+        before
+    );
     let unopened = with("tiers.csv", PAYEE_EXPORT);
     let payees = unopened.path().join("tiers.csv");
     std::fs::set_permissions(&payees, std::os::unix::fs::PermissionsExt::from_mode(0o000)).unwrap();
@@ -1094,4 +1135,227 @@ async fn test_imp120_the_import_records_category_created_and_no_other_category_f
             CategoriesFact::CategoryCreated
         ]
     );
+}
+
+/// A folder with one account, a category tree under expenses, and `payees`.
+fn payee_folder(transactions: &[(&str, &[&str])], payees: &[(&str, &str, &str)]) -> TempDir {
+    let dir = folder();
+    write(
+        dir.path(),
+        "Courant.xml",
+        &filed_export("Courant", transactions),
+    );
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Courant", &["Courant"])]),
+    );
+    write(
+        dir.path(),
+        "Liste des rubriques.txt",
+        &category_report(&[
+            (1, "Maison", "Dépense"),
+            (2, "Loyer", "Dépense"),
+            (1, "Courses", "Dépense"),
+        ]),
+    );
+    write(dir.path(), "tiers.csv", &payee_export(payees));
+    dir
+}
+
+impl Core {
+    /// Each payee by name: its default category's name and its note.
+    async fn payees_read(&self) -> Vec<(String, Option<String>, Option<String>)> {
+        let tree = self.categories.categories().await.unwrap();
+        let category = |id: &str| {
+            tree.iter()
+                .find(|c| c.category_id.0 == id)
+                .map(|c| c.name.clone())
+        };
+        let mut payees: Vec<_> = self
+            .payees
+            .payees(&Default::default())
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|p| {
+                let default = p.default_category_id.and_then(|id| category(&id.0));
+                (p.name, default, p.note)
+            })
+            .collect();
+        payees.sort();
+        payees
+    }
+}
+
+#[tokio::test]
+async fn test_imp170_payees_are_created_with_their_note_and_default_category() {
+    let core = started().await;
+    let dir = payee_folder(
+        &[
+            ("Agence", &["Loyer"]),
+            ("Agence", &["Loyer"]),
+            ("agence", &["Courses"]),
+            ("Boulangerie", &["Courses"]),
+            ("Marché", &["courses"]),
+        ],
+        &[
+            ("Agence", "7", "Bail signé"),
+            ("Boulangerie", "9", ""),
+            ("Marché", "9", ""),
+            ("Sans code", "", ""),
+        ],
+    );
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(
+        (
+            result.payees_created,
+            result.payees_created_with_category,
+            result.payees_already_there
+        ),
+        (4, 3, 0)
+    );
+    let some = |text: &str| Some(text.to_owned());
+    assert_eq!(
+        core.payees_read().await,
+        [
+            ("Agence".to_owned(), some("Loyer"), some("Bail signé")),
+            ("Boulangerie".to_owned(), some("Courses"), None),
+            ("Marché".to_owned(), some("Courses"), None),
+            ("Sans code".to_owned(), None, None),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn test_imp190_a_code_designates_no_category_without_a_single_most_counted_name() {
+    let core = started().await;
+    let dir = payee_folder(
+        &[
+            ("Égalité", &["Loyer"]),
+            ("Égalité", &["Courses"]),
+            ("Inconnu", &["Voyages"]),
+            ("Ventilé", &["Loyer", "Courses"]),
+        ],
+        &[
+            ("Égalité", "1", ""),
+            ("Sans opération", "2", ""),
+            ("Inconnu", "3", ""),
+            ("Ventilé", "4", ""),
+            ("Refusé", "5", ""),
+        ],
+    );
+    // IMP-060: the second export of "Courant" is refused, and its transactions not counted.
+    write(
+        dir.path(),
+        "Courant_copie.xml",
+        &filed_export("Courant", &[("Refusé", &["Loyer"])]),
+    );
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(
+        (result.payees_created, result.payees_created_with_category),
+        (5, 0)
+    );
+    assert!(
+        core.payees_read()
+            .await
+            .iter()
+            .all(|(_, default, _)| default.is_none())
+    );
+}
+
+#[tokio::test]
+async fn test_imp180_invalid_payees_are_refused_and_existing_ones_kept() {
+    let core = started().await;
+    core.payees
+        .create_payee(
+            budgeo_lib::context::payees::domain::PayeeValues {
+                name: "déjà là".to_owned(),
+                ..Default::default()
+            },
+            &Default::default(),
+        )
+        .await
+        .unwrap();
+    let long = "P".repeat(101);
+    let note = "n".repeat(2001);
+    let dir = payee_folder(
+        &[],
+        &[
+            ("Déjà là", "", ""),
+            ("Boulangerie", "", ""),
+            ("BOULANGERIE", "", ""),
+            ("DÉJÀ LÀ", "", ""),
+            ("   ", "", ""),
+            (&long, "", ""),
+            ("Bavard", "", &note),
+        ],
+    );
+    let first = core.run(dir.path()).await.unwrap();
+    let refused: Vec<(String, ImportRefusalReason)> = first
+        .refused
+        .into_iter()
+        .map(|r| (r.what, r.reason))
+        .collect();
+    assert_eq!(
+        refused,
+        [
+            (
+                "BOULANGERIE".to_owned(),
+                ImportRefusalReason::PayeeNameRepeated
+            ),
+            // Repeated even though it exists: not counted as already there (IMP-170).
+            ("DÉJÀ LÀ".to_owned(), ImportRefusalReason::PayeeNameRepeated),
+            ("   ".to_owned(), ImportRefusalReason::NameEmpty),
+            (long, ImportRefusalReason::NameTooLong),
+            ("Bavard".to_owned(), ImportRefusalReason::NoteTooLong),
+        ]
+    );
+    assert_eq!((first.payees_created, first.payees_already_there), (1, 1));
+    // IMP-110: running it again creates no payee.
+    let again = core.run(dir.path()).await.unwrap();
+    assert_eq!((again.payees_created, again.payees_already_there), (0, 2));
+    assert_eq!(core.payees_read().await.len(), 2);
+}
+
+#[tokio::test]
+async fn test_imp120_the_import_records_payee_created_and_no_other_payee_fact() {
+    let bus = ChangeBus::default();
+    let core = started_on(&bus).await;
+    let mut changes = bus.subscribe();
+    let dir = payee_folder(&[], &[("Agence", "", ""), ("Boulangerie", "", "")]);
+    core.run(dir.path()).await.unwrap();
+    let mut facts = Vec::new();
+    while let Ok(change) = changes.try_recv() {
+        if let Change::Payees { facts: more } = change {
+            facts.extend(more);
+        }
+    }
+    assert_eq!(facts, [PayeesFact::PayeeCreated, PayeesFact::PayeeCreated]);
+}
+
+/// A payee table that refuses every insertion: the import's last write fails (IMP-200).
+const PAYEES_UNWRITABLE: &str = "\
+    CREATE TRIGGER payee_insert_fails BEFORE INSERT ON payee \
+      BEGIN SELECT RAISE(ABORT, 'unwritable'); END;";
+
+#[tokio::test]
+async fn test_imp200_payees_that_cannot_be_written_undo_the_accounts_and_categories() {
+    let pool = database().await;
+    let bus = ChangeBus::default();
+    let core = Core::started(SqliteAccountsRepository::new(pool.clone()), &pool, &bus).await;
+    let accounts_before = core.accounts.accounts(&Default::default()).await.unwrap();
+    sqlx::raw_sql(PAYEES_UNWRITABLE)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut changes = bus.subscribe();
+    let dir = payee_folder(&[("Agence", &["Loyer"])], &[("Agence", "1", "")]);
+    assert_eq!(core.run(dir.path()).await, Err(ImportError::StorageFailure));
+    assert_eq!(
+        core.accounts.accounts(&Default::default()).await.unwrap(),
+        accounts_before
+    );
+    assert!(core.category_names().await.is_empty());
+    assert!(changes.try_recv().is_err());
 }

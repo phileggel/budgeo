@@ -1,6 +1,6 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-030, ACC-330 to ACC-360), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-160, IMP-200), `surfaces/frontend/import.md` (IMV-050, IMV-090, IMV-150), ADR-002, #86, #94, #84
+> Last updated by: `core/accounts.md` (ACC-030, ACC-330 to ACC-360), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-200), `surfaces/frontend/import.md` (IMV-050, IMV-090 to IMV-110, IMV-150), ADR-002, #86, #94, #84, #85
 
 ## Commands
 
@@ -66,11 +66,13 @@
   Budgeo started (an import that returned an `ImportResult`; one refused with an
   `ImportError` does not count), none when there was none, and makes it the import's folder again, so a
   folder chosen and left without importing is dropped (IMV-040, IMV-070). Both folders are
-  held until Budgeo closes. The import applies IMP-010 to IMP-160 through `create_account_group`'s,
-  `create_account`'s, `close_account`'s and `create_category`'s rules, and records their facts
-  and no other (IMP-120); `language` names the account group To sort as ACC-030 names the
+  held until Budgeo closes. The import applies IMP-010 to IMP-190 through `create_account_group`'s,
+  `create_account`'s, `close_account`'s, `create_category`'s and `create_payee`'s rules, and
+  records their facts and no other (IMP-120); a payee's default category is the category its
+  category code designates once the categories are planned (IMP-190); `language` names the account group To sort as ACC-030 names the
   first ones (IMP-080). Each account export gone through sends an `ImportProgress` (IMP-140).
-  It saves the accounts and the categories on one unit of work, then publishes their facts:
+  It saves the accounts, the categories and the payees on one unit of work, then publishes
+  their facts:
   a creation or a save that fails leaves nothing it created, publishes nothing, and returns
   `storage_failure`; Budgeo closing before the end leaves nothing saved (IMP-200). A folder
   that fails several of IMP-020's checks gives the first in this order: no account export,
@@ -85,13 +87,15 @@
   folder holds (IMP-140).
 - **`ImportResult`**: `created_open: u32`, `created_to_sort: u32`, `already_there: u32`,
   `account_groups_created: u32`, `categories_created: u32`, `categories_already_there: u32`,
-  `refused: Vec<ImportRefusal>` (IMP-130).
+  `payees_created: u32`, `payees_created_with_category: u32` (of those created),
+  `payees_already_there: u32`, `refused: Vec<ImportRefusal>` (IMP-130).
 - **`ImportRefusal`**: `what: String`, an account export by its file's name, or an account, an
-  account group or a category by its name; `reason: ImportRefusalReason`.
+  account group, a category or a payee by its name; `reason: ImportRefusalReason`.
 - **`ImportRefusalReason`**, by its `code`: `unreadable` with `line: u32`, `file_unreadable`,
   `not_an_account_export` (IMP-030), `name_repeated` (IMP-060), `name_empty`,
-  `name_too_long` (IMP-090, IMP-160), `account_group_refused` (IMP-090),
-  `category_name_repeated`, `too_deep`, `category_group_refused` (IMP-160).
+  `name_too_long` (IMP-090, IMP-160, IMP-180), `account_group_refused` (IMP-090),
+  `category_name_repeated`, `too_deep`, `category_group_refused` (IMP-160),
+  `payee_name_repeated`, `note_too_long` (IMP-180).
 - **`ImportError`**, by its `code`: `no_folder_chosen` (IMV-120), `folder_unreadable`,
   `no_account_export`, `no_account_group_report`, `several_account_group_reports`,
   `account_group_report_unreadable`, `no_category_report`, `several_category_reports`,
@@ -184,6 +188,10 @@ chooses. Every file is in Windows-1252, whatever an XML declaration says.
   A file that holds only blanks is the account with no transaction; it, and an `EXTRAIT` with
   no `OPERATIONS/COMPTE/LIBELLE` (whose transaction dates still count), take as the account's
   name the file's name without its extension, the export's own name of IMP-040.
+  A transaction's payee is the text of `OPERATIONS/TIERS`. Its
+  `OPERATIONS/VENTILATION/LIGNEVENTILATION`s each name a category in their `RUBRIQUE`: one
+  alone is the transaction's one category, with no split lines; two or more are its split
+  lines. IMP-190 counts a transaction with a payee and one category.
 - **Refused exports** (IMP-030): a file that cannot be opened is `file_unreadable`; one that
   cannot be parsed is `unreadable` at the line where parsing stopped; one with another root
   is `not_an_account_export`. When every `.xml` file has another root, the folder holds no
@@ -264,3 +272,8 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
   `categories_created` and `categories_already_there`; `creation_failed` gives way to
   `storage_failure`, from `core/import.md` (IMP-010, IMP-020, IMP-090, IMP-110 to IMP-160,
   IMP-200) and `surfaces/frontend/import.md` (IMV-050, IMV-150) (#84).
+- 2026-12-05 — the import also brings the payees, with their note and the default category
+  their category code designates: `payees_created`, `payees_created_with_category`,
+  `payees_already_there`, `payee_name_repeated`, `note_too_long`, and what an account export
+  gives IMP-190, from `core/import.md` (IMP-110 to IMP-130, IMP-170 to IMP-200) and
+  `surfaces/frontend/import.md` (IMV-100, IMV-110) (#85).

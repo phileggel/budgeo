@@ -1,6 +1,6 @@
-//! The import of the former software's account groups, accounts and category tree
-//! (`core/import.md`, IMP), through the accounts and categories contexts' public surfaces, on
-//! one unit of work. The exports' formats: `exports.rs`.
+//! The import of the former software's account groups, accounts, category tree and payees
+//! (`core/import.md`, IMP), through the accounts, categories and payees contexts' public
+//! surfaces, on one unit of work. The exports' formats: `exports.rs`.
 
 pub mod api;
 mod exports;
@@ -27,9 +27,17 @@ use crate::context::categories::domain::{
 use crate::context::categories::error::{CategoriesError, Refusal as CategoriesRefusal};
 use crate::context::categories::repository::CategoriesRepository;
 use crate::context::categories::service::CategoriesService;
+use crate::context::payees::domain::{
+    DefaultCategoryId, Fact as PayeesFact, PayeeBook, PayeeValues, name_key_of as payee_name_key,
+};
+use crate::context::payees::error::{PayeesError, Refusal as PayeesRefusal};
+use crate::context::payees::repository::PayeesRepository;
+use crate::context::payees::service::PayeesService;
 use crate::logging;
 use crate::unit_of_work::Storage;
-use exports::{AccountExport, ExportRefusal, ReportCategory, ReportGroup};
+use exports::{
+    AccountExport, ExportPayee, ExportRefusal, FiledTransaction, ReportCategory, ReportGroup,
+};
 
 /// Why the import was refused before it changed anything (IMP-020), or could not finish
 /// (IMP-200).
@@ -81,8 +89,8 @@ pub enum ImportError {
     StorageFailure,
 }
 
-/// Why an account export, an account, an account group or a category was refused (IMP-030,
-/// IMP-060, IMP-090, IMP-160).
+/// Why an account export, an account, an account group, a category or a payee was refused
+/// (IMP-030, IMP-060, IMP-090, IMP-160, IMP-180).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum ImportRefusalReason {
@@ -103,10 +111,14 @@ pub enum ImportRefusalReason {
     TooDeep,
     /// A category under a refused one (IMP-160).
     CategoryGroupRefused,
+    /// A payee of the export whose name an earlier one has (IMP-180).
+    PayeeNameRepeated,
+    /// A payee's note past 2,000 characters (IMP-180).
+    NoteTooLong,
 }
 
 /// One thing the import refused: an account export by its file's name, or an account, an
-/// account group or a category by its name.
+/// account group, a category or a payee by its name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 pub struct ImportRefusal {
     pub what: String,
@@ -122,6 +134,9 @@ pub struct ImportResult {
     pub account_groups_created: u32,
     pub categories_created: u32,
     pub categories_already_there: u32,
+    pub payees_created: u32,
+    pub payees_created_with_category: u32,
+    pub payees_already_there: u32,
     pub refused: Vec<ImportRefusal>,
 }
 
@@ -144,37 +159,72 @@ struct Folder {
     files: Vec<Read>,
     report: Vec<ReportGroup>,
     categories: Vec<ReportCategory>,
+    payees: Vec<ExportPayee>,
 }
 
-/// Imports the account groups, the accounts and the category tree of the folder's exports
-/// (IMP-010 to IMP-200): planned on the account book and the tree, then saved together on one
-/// unit of work, or not at all.
-pub async fn import_former_software<A: AccountsRepository, C: CategoriesRepository>(
-    storage: &Storage,
-    accounts: &AccountsService<A>,
-    categories: &CategoriesService<C>,
+/// What the import writes on: the storage and the services of the domains it brings.
+pub struct Domains<'a, A, C, P> {
+    pub storage: &'a Storage,
+    pub accounts: &'a AccountsService<A>,
+    pub categories: &'a CategoriesService<C>,
+    pub payees: &'a PayeesService<P>,
+}
+
+/// Imports the account groups, the accounts, the category tree and the payees of the folder's
+/// exports (IMP-010 to IMP-200): planned on the account book, the tree and the payees, then
+/// saved together on one unit of work, or not at all.
+pub async fn import_former_software<A, C, P>(
+    domains: Domains<'_, A, C, P>,
     folder: &Path,
     language: Language,
     today: NaiveDate,
     progress: impl FnMut(ImportProgress),
-) -> Result<ImportResult, ImportError> {
+) -> Result<ImportResult, ImportError>
+where
+    A: AccountsRepository,
+    C: CategoriesRepository,
+    P: PayeesRepository,
+{
     let Folder {
         files,
         report,
         categories: report_categories,
+        payees: export_payees,
     } = read_folder(folder)?;
     let mut result = ImportResult::default();
-    let accounts_change = accounts
+    let mut filed = Vec::new();
+    let accounts_change = domains
+        .accounts
         .stage_plan(|book| {
-            plan_accounts(book, files, report, language, today, progress, &mut result)
+            let (publications, counted) =
+                plan_accounts(book, files, report, language, today, progress, &mut result)?;
+            filed = counted;
+            Ok(publications)
         })
         .await
         .map_err(|error| failed("the accounts cannot be planned", &error))?;
-    let categories_change = categories
-        .stage_plan(|tree| plan_categories(tree, report_categories, &mut result))
+    let mut category_ids = HashMap::new();
+    let categories_change = domains
+        .categories
+        .stage_plan(|tree| {
+            let facts = plan_categories(tree, report_categories, &mut result)?;
+            category_ids = tree
+                .categories()
+                .iter()
+                .map(|c| (category_name_key(&c.name), c.id.clone()))
+                .collect();
+            Ok(facts)
+        })
         .await
         .map_err(|error| failed("the categories cannot be planned", &error))?;
-    let mut work = storage
+    let defaults = default_categories(&export_payees, &filed, &category_ids);
+    let payees_change = domains
+        .payees
+        .stage_plan(|book| plan_payees(book, export_payees, &defaults, &category_ids, &mut result))
+        .await
+        .map_err(|error| failed("the payees cannot be planned", &error))?;
+    let mut work = domains
+        .storage
         .begin()
         .await
         .map_err(|error| failed("the import cannot begin", &error))?;
@@ -186,11 +236,16 @@ pub async fn import_former_software<A: AccountsRepository, C: CategoriesReposito
         .save_in(&mut work)
         .await
         .map_err(|error| failed("the categories cannot be saved", &error))?;
+    payees_change
+        .save_in(&mut work)
+        .await
+        .map_err(|error| failed("the payees cannot be saved", &error))?;
     work.commit()
         .await
         .map_err(|error| failed("the import cannot be committed", &error))?;
     accounts_change.publish();
     categories_change.publish();
+    payees_change.publish();
     Ok(result)
 }
 
@@ -210,7 +265,7 @@ fn plan_accounts(
     today: NaiveDate,
     mut progress: impl FnMut(ImportProgress),
     result: &mut ImportResult,
-) -> Result<Publications, AccountsError> {
+) -> Result<(Publications, Vec<FiledTransaction>), AccountsError> {
     let mut plan = AccountsPlan {
         book,
         today,
@@ -267,6 +322,12 @@ fn plan_accounts(
         }
     }
 
+    // IMP-190: the transactions of the exports IMP-030 and IMP-060 do not refuse.
+    let filed: Vec<FiledTransaction> = exports
+        .iter()
+        .flat_map(|(_, export)| export.filed.iter().cloned())
+        .collect();
+
     // IMP-050, IMP-070: the report's account groups, then its accounts in its order; a name
     // the report lists twice is taken once.
     let mut listed_seen: HashSet<String> = HashSet::new();
@@ -302,6 +363,7 @@ fn plan_accounts(
                 None => AccountExport {
                     name: account,
                     earliest: None,
+                    filed: Vec::new(),
                 },
             };
             if plan.create(&export, &group, &mut existing).is_some() {
@@ -349,7 +411,7 @@ fn plan_accounts(
     if let Some(failure) = plan.failure {
         return Err(failure);
     }
-    Ok(plan.publications)
+    Ok((plan.publications, filed))
 }
 
 /// The account book as the import changes it, with its result and its facts.
@@ -561,6 +623,118 @@ fn position_of(exports: &[(String, AccountExport)], account: &str) -> Option<usi
         .position(|(_, e)| name_key_of(&e.name) == key)
 }
 
+/// IMP-190: the category each category code designates: the name its payees' transactions
+/// are filed under most, when a category has it after the import; none for a tie.
+fn default_categories(
+    payees: &[ExportPayee],
+    filed: &[FiledTransaction],
+    category_ids: &HashMap<String, CategoryId>,
+) -> HashMap<String, CategoryId> {
+    let mut codes_of: HashMap<String, Vec<&str>> = HashMap::new();
+    for payee in payees {
+        if let Some(code) = &payee.code {
+            codes_of
+                .entry(payee_name_key(&payee.name))
+                .or_default()
+                .push(code);
+        }
+    }
+    let mut counts: HashMap<&str, HashMap<String, u32>> = HashMap::new();
+    for transaction in filed {
+        for code in codes_of
+            .get(&payee_name_key(&transaction.payee))
+            .into_iter()
+            .flatten()
+        {
+            *counts
+                .entry(code)
+                .or_default()
+                .entry(category_name_key(&transaction.category))
+                .or_default() += 1;
+        }
+    }
+    counts
+        .into_iter()
+        .filter_map(|(code, names)| {
+            let most = names.values().max()?;
+            let mut first = names.iter().filter(|(_, count)| *count == most);
+            let (name, _) = first.next()?;
+            if first.next().is_some() {
+                return None;
+            }
+            Some((code.to_owned(), category_ids.get(name)?.clone()))
+        })
+        .collect()
+}
+
+/// IMP-170, IMP-180 on the payees: the export's payees matched by name, or created with their
+/// note and their default category, in its order; their facts.
+fn plan_payees(
+    book: &mut PayeeBook,
+    payees: Vec<ExportPayee>,
+    defaults: &HashMap<String, CategoryId>,
+    category_ids: &HashMap<String, CategoryId>,
+    result: &mut ImportResult,
+) -> Result<Vec<PayeesFact>, PayeesError> {
+    let existing: HashSet<String> = book
+        .payees()
+        .iter()
+        .map(|p| payee_name_key(&p.name))
+        .collect();
+    let categories: HashSet<DefaultCategoryId> = category_ids
+        .values()
+        .map(|id| DefaultCategoryId(id.0.clone()))
+        .collect();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut facts = Vec::new();
+    for ExportPayee { name, note, code } in payees {
+        let key = payee_name_key(&name);
+        if !seen.insert(key.clone()) {
+            result.refused.push(ImportRefusal {
+                what: name,
+                reason: ImportRefusalReason::PayeeNameRepeated,
+            });
+            continue;
+        }
+        if existing.contains(&key) {
+            result.payees_already_there += 1;
+            continue;
+        }
+        let default_category_id = code
+            .and_then(|code| defaults.get(&code))
+            .map(|id| DefaultCategoryId(id.0.clone()));
+        let with_category = default_category_id.is_some();
+        let values = PayeeValues {
+            name: name.clone(),
+            default_category_id,
+            note,
+        };
+        match book.create(values, &categories) {
+            Ok((_, created)) => {
+                facts.extend(created);
+                result.payees_created += 1;
+                if with_category {
+                    result.payees_created_with_category += 1;
+                }
+            }
+            Err(PayeesError::Refused { refusals }) => {
+                let reason = if refusals.contains(&PayeesRefusal::NameTooLong) {
+                    ImportRefusalReason::NameTooLong
+                } else if refusals.contains(&PayeesRefusal::NameEmpty) {
+                    ImportRefusalReason::NameEmpty
+                } else if refusals.contains(&PayeesRefusal::NoteTooLong) {
+                    ImportRefusalReason::NoteTooLong
+                } else {
+                    return Err(PayeesError::Refused { refusals });
+                };
+                result.refused.push(ImportRefusal { what: name, reason });
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(facts)
+}
+
 /// IMP-010, IMP-020: the folder's account exports, read, by file name, its one account group
 /// report and its one category report, read, and its one payee export, recognised.
 fn read_folder(folder: &Path) -> Result<Folder, ImportError> {
@@ -613,7 +787,7 @@ fn read_folder(folder: &Path) -> Result<Folder, ImportError> {
         [one] => exports::read_category_report(one).ok_or(ImportError::CategoryReportUnreadable)?,
         _ => return Err(ImportError::SeveralCategoryReports),
     };
-    payee_export(&csv)?;
+    let payees = payee_export(&csv)?;
     xml.sort();
     let files: Vec<Read> = xml
         .into_iter()
@@ -641,30 +815,35 @@ fn read_folder(folder: &Path) -> Result<Folder, ImportError> {
         files,
         report,
         categories,
+        payees,
     })
 }
 
-/// IMP-020: the folder's one payee export among its `.csv` files, known by its columns. With
-/// none: a CSV file that cannot be opened makes it unreadable, else one that is not it makes it
-/// not a payee export.
-fn payee_export(csv: &[PathBuf]) -> Result<(), ImportError> {
-    let mut found = 0;
+/// IMP-020: the payees of the folder's one payee export among its `.csv` files, known by its
+/// columns. With none: a CSV file that cannot be opened makes it unreadable, else one that is
+/// not it makes it not a payee export. Its content that cannot be read makes it unreadable.
+fn payee_export(csv: &[PathBuf]) -> Result<Vec<ExportPayee>, ImportError> {
+    let mut found = Vec::new();
     let mut unopened = false;
     for path in csv {
         match std::fs::read(path) {
-            Ok(bytes) if exports::is_payee_export(&exports::decode(&bytes)) => found += 1,
-            Ok(_) => {}
+            Ok(bytes) => {
+                let text = exports::decode(&bytes);
+                if exports::is_payee_export(&text) {
+                    found.push(text);
+                }
+            }
             Err(error) => {
                 tracing::warn!(target: logging::IMPORT, kind = ?error.kind(), "a CSV file of the folder cannot be read");
                 unopened = true;
             }
         }
     }
-    match (found, csv.is_empty(), unopened) {
-        (1, _, _) => Ok(()),
-        (0, true, _) => Err(ImportError::NoPayeeExport),
-        (0, false, true) => Err(ImportError::PayeeExportUnreadable),
-        (0, false, false) => Err(ImportError::NotAPayeeExport),
+    match (found.as_slice(), csv.is_empty(), unopened) {
+        ([one], _, _) => exports::read_payee_export(one).ok_or(ImportError::PayeeExportUnreadable),
+        ([], true, _) => Err(ImportError::NoPayeeExport),
+        ([], false, true) => Err(ImportError::PayeeExportUnreadable),
+        ([], false, false) => Err(ImportError::NotAPayeeExport),
         _ => Err(ImportError::SeveralPayeeExports),
     }
 }
