@@ -225,7 +225,14 @@
     "severalPayeeExports": "This folder holds more than one payee export.",
     "payeeExportUnreadable": "The payee export cannot be read.",
     "notAPayeeExport": "This is not a payee export.",
-    "couldNotFinish": "The import could not finish. Nothing was imported: try again."
+    "couldNotFinish": "The import could not finish. Nothing was imported: try again.",
+    "summaryPayees": "{{payees}}, {{withCategory}}, {{payeesThere}}.",
+    "payeesImported_one": "{{count}} payee imported",
+    "payeesImported_other": "{{count}} payees imported",
+    "withCategory_one": "{{count}} with a default category",
+    "withCategory_other": "{{count}} with a default category",
+    "payeeNameRepeated": "Another payee of the export has this name.",
+    "noteTooLong": "The note is longer than 2,000 characters."
   },
   "payees": {
     "title": "Payees",

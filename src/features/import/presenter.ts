@@ -60,6 +60,10 @@ export function refusalMessage(reason: ImportRefusalReason): [string] | [string,
       return ["import.tooDeep"];
     case "category_group_refused":
       return ["import.categoryGroupRefused"];
+    case "payee_name_repeated":
+      return ["import.payeeNameRepeated"];
+    case "note_too_long":
+      return ["import.noteTooLong"];
   }
 }
 
@@ -83,6 +87,14 @@ export function summaryLines(result: ImportResult): [string, Record<string, [str
       {
         categories: ["import.categoriesImported", result.categories_created],
         categoriesThere: ["import.categoriesAlreadyThere", result.categories_already_there],
+      },
+    ],
+    [
+      "import.summaryPayees",
+      {
+        payees: ["import.payeesImported", result.payees_created],
+        withCategory: ["import.withCategory", result.payees_created_with_category],
+        payeesThere: ["import.alreadyThere", result.payees_already_there],
       },
     ],
   ];

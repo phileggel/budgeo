@@ -35,12 +35,17 @@ const result: ImportResult = {
   account_groups_created: 1,
   categories_created: 5,
   categories_already_there: 1,
+  payees_created: 30,
+  payees_created_with_category: 12,
+  payees_already_there: 1,
   refused: [
     { what: "Abîmé.xml", reason: { code: "unreadable", line: 12 } },
     { what: "Cinquième niveau", reason: { code: "too_deep" } },
     { what: "Livret", reason: { code: "account_group_refused" } },
     { what: "Maison", reason: { code: "category_name_repeated" } },
     { what: "Loyer", reason: { code: "category_group_refused" } },
+    { what: "BOULANGERIE", reason: { code: "payee_name_repeated" } },
+    { what: "Bavard", reason: { code: "note_too_long" } },
   ],
 };
 
@@ -128,7 +133,12 @@ describe("the dialog import", () => {
       ),
     ).toBeVisible();
     expect(within(dialog).getByText("5 catégories importées, 1 déjà présente.")).toBeVisible();
-    expect(within(dialog).getByText("5 refusés")).toBeVisible();
+    expect(
+      within(dialog).getByText(
+        "30 tiers importés, 12 avec une catégorie par défaut, 1 déjà présent.",
+      ),
+    ).toBeVisible();
+    expect(within(dialog).getByText("7 refusés")).toBeVisible();
     expect(within(dialog).getByText("Illisible à la ligne 12.")).toBeVisible();
     expect(
       within(dialog).getByText("Une catégorie est au plus à quatre niveaux de profondeur."),
@@ -137,6 +147,8 @@ describe("the dialog import", () => {
       "Son groupe de comptes a été refusé.",
       "Une autre catégorie de la liste porte ce nom.",
       "La catégorie qui la contient a été refusée.",
+      "Un autre tiers de l'export porte ce nom.",
+      "La note dépasse 2 000 caractères.",
     ]) {
       expect(within(dialog).getByText(text)).toBeVisible();
     }

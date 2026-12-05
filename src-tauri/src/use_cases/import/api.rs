@@ -8,6 +8,7 @@ use tauri_plugin_dialog::DialogExt;
 use crate::context::accounts::api::Accounts;
 use crate::context::accounts::domain::Language;
 use crate::context::categories::api::Categories;
+use crate::context::payees::api::Payees;
 use crate::logging;
 use crate::unit_of_work::Storage;
 use crate::use_cases::import::folder::ImportFolder;
@@ -52,13 +53,14 @@ pub async fn choose_import_folder(
     Ok(Some(path.display().to_string()))
 }
 
-/// Imports the chosen folder's account groups, accounts and category tree (IMP-010 to
-/// IMP-200), sending how far it has gone on `on_progress` (IMV-080).
+/// Imports the chosen folder's account groups, accounts, category tree and payees (IMP-010
+/// to IMP-200), sending how far it has gone on `on_progress` (IMV-080).
 #[tauri::command(rename_all = "snake_case")]
 pub async fn import_former_software(
     storage: State<'_, Storage>,
     accounts: State<'_, Accounts>,
     categories: State<'_, Categories>,
+    payees: State<'_, Payees>,
     folder: State<'_, ImportFolder>,
     language: Language,
     on_progress: Channel<ImportProgress>,
@@ -67,18 +69,16 @@ pub async fn import_former_software(
         return Err(ImportError::NoFolderChosen);
     };
     let today = chrono::Local::now().date_naive();
-    let result = super::import_former_software(
-        &storage,
-        &accounts,
-        &categories,
-        &chosen,
-        language,
-        today,
-        |progress| {
-            // A progress the window no longer hears changes nothing to the import.
-            let _ = on_progress.send(progress);
-        },
-    )
+    let domains = super::Domains {
+        storage: &storage,
+        accounts: &accounts,
+        categories: &categories,
+        payees: &payees,
+    };
+    let result = super::import_former_software(domains, &chosen, language, today, |progress| {
+        // A progress the window no longer hears changes nothing to the import.
+        let _ = on_progress.send(progress);
+    })
     .await?;
     folder.imported(chosen);
     Ok(result)

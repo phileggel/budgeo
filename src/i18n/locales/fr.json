@@ -225,7 +225,14 @@
     "severalPayeeExports": "Ce dossier contient plusieurs exports des tiers.",
     "payeeExportUnreadable": "L'export des tiers ne peut pas être lu.",
     "notAPayeeExport": "Ce n'est pas un export des tiers.",
-    "couldNotFinish": "L'import n'a pas pu aboutir. Rien n'a été importé : réessayez."
+    "couldNotFinish": "L'import n'a pas pu aboutir. Rien n'a été importé : réessayez.",
+    "summaryPayees": "{{payees}}, {{withCategory}}, {{payeesThere}}.",
+    "payeesImported_one": "{{count}} tiers importé",
+    "payeesImported_other": "{{count}} tiers importés",
+    "withCategory_one": "{{count}} avec une catégorie par défaut",
+    "withCategory_other": "{{count}} avec une catégorie par défaut",
+    "payeeNameRepeated": "Un autre tiers de l'export porte ce nom.",
+    "noteTooLong": "La note dépasse 2 000 caractères."
   },
   "payees": {
     "title": "Tiers",

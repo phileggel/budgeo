@@ -90,6 +90,16 @@ impl<R: PayeesRepository> PayeesService<R> {
             .await
     }
 
+    /// Several creations in the book under the writing lock, unsaved: the use case `import`
+    /// saves them with its other domains' changes (IMP-200). `plan` applies the rules and gives
+    /// their facts; its error drops every creation.
+    pub async fn stage_plan(
+        &self,
+        plan: impl FnOnce(&mut PayeeBook) -> Result<Vec<Fact>, PayeesError>,
+    ) -> Result<PayeesChange<'_, R, ()>, PayeesError> {
+        self.stage(|book| Ok(((), plan(book)?))).await
+    }
+
     /// PAY-060, the payees alone, unsaved: the command `merge_payee` is the use case
     /// `payee_transactions`'s, which saves it with the transactions moved (TRX-070).
     pub async fn stage_merge(

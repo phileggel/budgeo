@@ -1,6 +1,6 @@
 # Payees contract
 
-> Last updated by: `core/payees.md` (PAY-060, PAY-070, PAY-090, PAY-110), `core/transactions.md` (TRX-070), `core/import.md` (IMP-020), #86, #94, #84
+> Last updated by: `core/payees.md` (PAY-060, PAY-070, PAY-090, PAY-110), `core/transactions.md` (TRX-070), `core/import.md` (IMP-020, IMP-170, IMP-190), #86, #94, #84, #85
 
 ## Commands
 
@@ -72,10 +72,17 @@ What the import (`core/import.md`, IMP; `use_cases/import/`, its command in the 
 contract) reads for the payees. In Windows-1252.
 
 - **Which file**: a file whose name ends in `.csv` (any case) whose first line names its
-  columns, separated by `;`, among them `Code`, `Lib` and `Rub` (IMP-020).
+  columns, separated by `;` and each in double quotes or not, among them `Code`, `Lib` and
+  `Rub` (IMP-020).
 - **Refused folders** (IMP-020): no `.csv` file is `no_payee_export`; several payee exports
   are `several_payee_exports`. With `.csv` files and no payee export among them, one that
   cannot be opened makes it `payee_export_unreadable`, else `not_a_payee_export`.
+- **Its rows**: each row after the first is a payee, in the export's order; a blank row is
+  none. A field in double quotes may hold `;` and line breaks, and `""` is a quote in it. A
+  payee's name is its `Lib`, its note its `Rmq` (blank, or no such column: none), and the
+  category code of its default category its `Rub` (blank: none) (IMP-170, IMP-190).
+- **Unreadable** (IMP-020, `payee_export_unreadable`): a quote left open, or a row whose
+  fields are not as many as the first line's columns.
 
 ## Events
 
@@ -106,3 +113,5 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
   From `core/payees.md` (PAY-060, PAY-110) and `core/transactions.md` (TRX-070) (#94).
 - 2026-12-05 — the former software's payee export, which the import requires, from
   `core/import.md` (IMP-020) (#84).
+- 2026-12-05 — what the import reads of the payee export's rows, from `core/import.md`
+  (IMP-020, IMP-170, IMP-190) (#85).
