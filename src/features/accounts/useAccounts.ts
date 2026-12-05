@@ -106,6 +106,25 @@ export type AccountSaveResult =
   | { saved: true; created?: string }
   | { saved: false; refusals: Partial<Record<AccountField, string>> | null };
 
+/**
+ * Checks an account's values as creating it (no id) or changing it would, saving nothing
+ * (UXC-190): the refusals mapped to their fields, none when the core refuses nothing or
+ * cannot be asked.
+ */
+export function useAccountCheck() {
+  return async (
+    id: string | undefined,
+    values: AccountValues,
+  ): Promise<Partial<Record<AccountField, string>>> => {
+    try {
+      await accountsGateway.checkAccount(id ?? null, values);
+      return {};
+    } catch (error) {
+      return accountRefusals(error as AccountsError) ?? {};
+    }
+  };
+}
+
 /** Creates or changes an account (ACV-040, ACV-060), its refusals mapped to their fields. */
 export function useAccountSave() {
   const create = useMutation({

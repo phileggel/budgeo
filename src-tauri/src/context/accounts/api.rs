@@ -130,6 +130,15 @@ pub async fn create_account(
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub async fn check_account(
+    accounts: State<'_, Accounts>,
+    account_id: Option<AccountId>,
+    account: AccountValues,
+) -> Result<(), AccountsError> {
+    accounts.check_account(account_id.as_ref(), account).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub async fn change_account(
     accounts: State<'_, Accounts>,
     account_id: AccountId,

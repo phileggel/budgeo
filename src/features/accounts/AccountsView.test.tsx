@@ -42,6 +42,7 @@ vi.mock("./gateway", () => ({
     renameHolder: vi.fn(),
     deleteHolder: vi.fn(),
     createAccount: vi.fn(),
+    checkAccount: vi.fn(),
     changeAccount: vi.fn(),
     reorderAccount: vi.fn(),
     closeAccount: vi.fn(),
@@ -270,6 +271,85 @@ describe("view accounts (ACV, UXC)", () => {
       expect(name).toHaveAccessibleDescription("Un autre compte porte déjà ce nom."),
     );
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("UXC-190: an unreadable value and a value the core refuses are marked together", async () => {
+    gateway.checkAccount.mockRejectedValue({ code: "refused", refusals: ["name_empty"] });
+    await shown();
+    press("n", { ctrlKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte" });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Solde d'ouverture" }), {
+      target: { value: "douze" },
+    });
+    press("Enter", { ctrlKey: true });
+    const name = within(dialog).getByRole("textbox", { name: "Nom" });
+    await waitFor(() => expect(name).toHaveAccessibleDescription("Saisissez un nom."));
+    const balance = within(dialog).getByRole("textbox", { name: "Solde d'ouverture" });
+    expect(balance).toHaveAccessibleDescription("Saisissez un montant, par exemple 1250,40.");
+    // UXC-190: the focus goes to the first refused field.
+    expect(name).toHaveFocus();
+    // The unreadable balance is sent as any value; the core saves nothing.
+    expect(gateway.checkAccount).toHaveBeenCalledWith(
+      null,
+      expect.objectContaining({ name: "", opening_balance: 0 }),
+    );
+    expect(gateway.createAccount).not.toHaveBeenCalled();
+  });
+
+  it("ACV-280, ACV-330, UXC-190: the core's refusals are marked together", async () => {
+    gateway.createAccount.mockRejectedValue({
+      code: "refused",
+      refusals: ["name_taken", "account_number_taken"],
+    });
+    await shown();
+    press("n", { ctrlKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte" });
+    const name = within(dialog).getByRole("textbox", { name: "Nom" });
+    fireEvent.change(name, { target: { value: "Compte joint" } });
+    press("Enter", { ctrlKey: true });
+    await waitFor(() =>
+      expect(name).toHaveAccessibleDescription("Un autre compte porte déjà ce nom."),
+    );
+    expect(
+      within(dialog).getByRole("textbox", { name: "Numéro de compte" }),
+    ).toHaveAccessibleDescription("Un autre compte a déjà ce numéro de compte.");
+    expect(name).toHaveFocus();
+    expect(gateway.checkAccount).not.toHaveBeenCalled();
+  });
+
+  it("UXC-190: an unreadable date is sent as the account's and marked", async () => {
+    gateway.checkAccount.mockResolvedValue(null);
+    await shown();
+    press("F2");
+    const dialog = await screen.findByRole("dialog", { name: "Modifier « Compte courant »" });
+    const date = within(dialog).getByLabelText("Date d'ouverture");
+    fireEvent.change(date, { target: { value: "" } });
+    press("Enter", { ctrlKey: true });
+    await waitFor(() => expect(date).toHaveAccessibleDescription("Saisissez une date valide."));
+    expect(gateway.checkAccount).toHaveBeenCalledWith(
+      "a1",
+      expect.objectContaining({ opening_date: "2026-11-28" }),
+    );
+    expect(gateway.changeAccount).not.toHaveBeenCalled();
+  });
+
+  it("UXC-190: an unreadable value is marked alone when the core refuses nothing else", async () => {
+    gateway.checkAccount.mockResolvedValue(null);
+    await shown();
+    press("F2");
+    const dialog = await screen.findByRole("dialog", { name: "Modifier « Compte courant »" });
+    const limit = within(dialog).getByRole("textbox", { name: "Découvert autorisé" });
+    fireEvent.change(limit, { target: { value: "-x" } });
+    press("Enter", { ctrlKey: true });
+    await waitFor(() =>
+      expect(limit).toHaveAccessibleDescription("Saisissez un montant, par exemple 1250,40."),
+    );
+    expect(gateway.checkAccount).toHaveBeenCalledWith(
+      "a1",
+      expect.objectContaining({ overdraft_limit: null }),
+    );
+    expect(within(dialog).getByRole("textbox", { name: "Nom" })).not.toHaveAccessibleDescription();
+    expect(gateway.changeAccount).not.toHaveBeenCalled();
   });
 
   it("UXC-020: Escape closes the account dialog and changes nothing", async () => {

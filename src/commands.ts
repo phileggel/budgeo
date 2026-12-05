@@ -71,6 +71,8 @@ export const commands = {
   deleteHolder: (holderId: HolderId): Promise<null> =>
     invoke("delete_holder", { holder_id: holderId }),
   createAccount: (account: NewAccount): Promise<AccountId> => invoke("create_account", { account }),
+  checkAccount: (accountId: AccountId | null, account: AccountValues): Promise<null> =>
+    invoke("check_account", { account_id: accountId, account }),
   changeAccount: (accountId: AccountId, account: AccountValues): Promise<null> =>
     invoke("change_account", { account_id: accountId, account }),
   reorderAccount: (accountId: AccountId, position: number): Promise<null> =>
