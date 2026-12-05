@@ -346,10 +346,10 @@ fn plan_accounts(
             }
         }
     }
-    match plan.failure {
-        Some(failure) => Err(failure),
-        None => Ok(plan.publications),
+    if let Some(failure) = plan.failure {
+        return Err(failure);
     }
+    Ok(plan.publications)
 }
 
 /// The account book as the import changes it, with its result and its facts.

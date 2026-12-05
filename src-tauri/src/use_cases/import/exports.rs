@@ -332,10 +332,9 @@ mod tests {
     fn test_imp010_report_gives_groups_and_accounts_across_pages() {
         let text = "  Dossier : X   Edition du 30/11/2026\r\n      Détail des soldes par classeur\r\n  En Euros\r\n     Non classé\r\n  Libellé     Solde réel\r\n  Compte  joint        1\u{a0}234,56\r\n  Total   1\u{a0}234,56\r\n\u{c}  Dossier : X  Edition du 30/11/2026\r\n     Epargne\r\n  Libellé   Solde réel\r\n  Livret A        -3,00\r\n  Total   -3,00\r\n";
         assert!(is_account_group_report(text));
-        let groups = read_account_group_report(text).unwrap();
         assert_eq!(
-            groups,
-            [
+            read_account_group_report(text),
+            Some(vec![
                 ReportGroup {
                     name: "Non classé".to_owned(),
                     accounts: vec!["Compte  joint".to_owned()],
@@ -344,7 +343,7 @@ mod tests {
                     name: "Epargne".to_owned(),
                     accounts: vec!["Livret A".to_owned()],
                 },
-            ]
+            ])
         );
     }
 
