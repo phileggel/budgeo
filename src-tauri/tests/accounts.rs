@@ -56,6 +56,16 @@ async fn test_acc030_first_start_after_everything_was_deleted_creates_nothing() 
 }
 
 #[tokio::test]
+async fn test_acc030_first_start_on_existing_data_is_noted_as_done() {
+    let (accounts, start) = service().await;
+    let (group, _) = accounts.create_account_group("Existant").await.unwrap();
+    start.run(&accounts, Language::Fr).await;
+    accounts.delete_account_group(&group).await.unwrap();
+    start.run(&accounts, Language::Fr).await;
+    assert!(accounts.lists().await.unwrap().account_groups.is_empty());
+}
+
+#[tokio::test]
 async fn test_acc150_account_created_is_stored_with_its_balances() {
     let (accounts, start) = service().await;
     start.run(&accounts, Language::Fr).await;

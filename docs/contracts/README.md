@@ -62,6 +62,12 @@ never states a business rule: it cites the spec's rule IDs.
 
 <each type: its fields, their meaning>
 
+## The <source>'s <file>
+
+<only for a file format a use case reads from outside, the heading naming where it comes
+from: which file it is, what is read in it and how, and what makes it refused. Give each
+refusal its error and rule ID>
+
 ## Events
 
 | Event            | Recorded when (rule) |

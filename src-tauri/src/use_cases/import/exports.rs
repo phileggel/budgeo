@@ -1,11 +1,13 @@
 //! Reading the former software's exports (`accounts-contract.md` § The former software's
-//! exports): an account export (XML, one per account) and the account group report
-//! (fixed-width text). Both are in Windows-1252, whatever their declaration says, and the XML
-//! leaves `&` unescaped.
+//! exports): an account export (XML, one per account), the account group report and the
+//! category report (fixed-width text), and the payee export (CSV). All are in Windows-1252,
+//! whatever their declaration says, and the XML leaves `&` unescaped.
 
 use chrono::NaiveDate;
 use quick_xml::Reader;
 use quick_xml::events::Event;
+
+use crate::context::categories::domain::Kind;
 
 /// What the import keeps of an account export (IMP-040, IMP-070).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +38,17 @@ pub(crate) struct ReportGroup {
 /// Stands in for `&` while the XML is read: the former software never escapes it.
 const AMPERSAND: char = '\u{e000}';
 const REPORT_TITLE: &str = "Détail des soldes par classeur";
+const CATEGORY_REPORT_TITLE: &str = "Liste des rubriques";
+
+/// One category of the category report, in the report's order (IMP-150).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ReportCategory {
+    /// 1 at the top of its kind, 2 under a category of level 1, and so on.
+    pub level: u32,
+    pub name: String,
+    /// The kind the report gives it.
+    pub kind: Kind,
+}
 
 /// A file of the former software as text.
 pub(crate) fn decode(bytes: &[u8]) -> String {
@@ -133,8 +146,10 @@ pub(crate) fn is_account_group_report(text: &str) -> bool {
 
 /// The account groups of the report, in its order, each with its accounts in its order. A
 /// page with no account group's name above its column headings goes on with the one before.
-pub(crate) fn read_account_group_report(text: &str) -> Vec<ReportGroup> {
+/// None when no page has column headings (IMP-020).
+pub(crate) fn read_account_group_report(text: &str) -> Option<Vec<ReportGroup>> {
     let mut groups: Vec<ReportGroup> = Vec::new();
+    let mut headed = false;
     for page in text.split('\u{c}') {
         let lines: Vec<&str> = page.lines().collect();
         let Some(heading) = lines
@@ -143,6 +158,7 @@ pub(crate) fn read_account_group_report(text: &str) -> Vec<ReportGroup> {
         else {
             continue;
         };
+        headed = true;
         let above = lines[..heading]
             .iter()
             .rev()
@@ -173,7 +189,89 @@ pub(crate) fn read_account_group_report(text: &str) -> Vec<ReportGroup> {
             }
         }
     }
-    groups
+    headed.then_some(groups)
+}
+
+/// Whether a text is the category report: a line reads its title.
+pub(crate) fn is_category_report(text: &str) -> bool {
+    text.lines()
+        .any(|line| line.trim() == CATEGORY_REPORT_TITLE)
+}
+
+/// The category report's categories, in its order; none when a line cannot be read (IMP-020).
+/// Each page's lines below its column headings (the line that starts with `Libellé`) are the
+/// tree, a deeper indentation one level down; the least indented lines are the two kinds
+/// (`DÉPENSES`, `REVENUS`), not categories. A line ends with its kind, `Dépense` or `Recette`,
+/// and starts with its name, up to its first run of two blanks.
+pub(crate) fn read_category_report(text: &str) -> Option<Vec<ReportCategory>> {
+    let mut rows: Vec<(usize, String, Kind)> = Vec::new();
+    let mut headed = false;
+    for page in text.split('\u{c}') {
+        let lines: Vec<&str> = page.lines().collect();
+        let Some(heading) = lines
+            .iter()
+            .position(|line| line.trim_start().starts_with("Libellé"))
+        else {
+            continue;
+        };
+        headed = true;
+        for line in &lines[heading + 1..] {
+            let content = line.trim();
+            if content.is_empty() || is_page_number(content) {
+                continue;
+            }
+            let indent = line.len() - line.trim_start().len();
+            let (name, rest) = content.split_once("  ").unwrap_or((content, ""));
+            let kind = rest.split_whitespace().find_map(|word| match word {
+                "Dépense" => Some(Kind::Expense),
+                "Recette" => Some(Kind::Income),
+                _ => None,
+            })?;
+            rows.push((indent, name.trim().to_owned(), kind));
+        }
+    }
+    if !headed {
+        return None;
+    }
+    let mut indents: Vec<usize> = rows.iter().map(|(indent, _, _)| *indent).collect();
+    indents.sort_unstable();
+    indents.dedup();
+    let mut categories = Vec::new();
+    let mut deepest = None;
+    for (indent, name, kind) in rows {
+        let level = u32::try_from(indents.iter().position(|i| *i == indent)?).ok()?;
+        // A kind first, and never more than one level down from the line above.
+        if level != 0 && deepest.is_none_or(|above: u32| level > above + 1) {
+            return None;
+        }
+        deepest = Some(level);
+        if level > 0 {
+            categories.push(ReportCategory { level, name, kind });
+        }
+    }
+    Some(categories)
+}
+
+/// A page's number at its foot.
+fn is_page_number(content: &str) -> bool {
+    content
+        .strip_prefix("Page ")
+        .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// Whether a text is the payee export: its first line names the columns `Code`, `Lib` and
+/// `Rub`, separated by `;`.
+pub(crate) fn is_payee_export(text: &str) -> bool {
+    let columns: Vec<&str> = text
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .split(';')
+        .map(str::trim)
+        .collect();
+    ["Code", "Lib", "Rub"]
+        .iter()
+        .all(|column| columns.contains(column))
 }
 
 /// An account's line of the report without its balance, the last column.
@@ -234,10 +332,9 @@ mod tests {
     fn test_imp010_report_gives_groups_and_accounts_across_pages() {
         let text = "  Dossier : X   Edition du 30/11/2026\r\n      Détail des soldes par classeur\r\n  En Euros\r\n     Non classé\r\n  Libellé     Solde réel\r\n  Compte  joint        1\u{a0}234,56\r\n  Total   1\u{a0}234,56\r\n\u{c}  Dossier : X  Edition du 30/11/2026\r\n     Epargne\r\n  Libellé   Solde réel\r\n  Livret A        -3,00\r\n  Total   -3,00\r\n";
         assert!(is_account_group_report(text));
-        let groups = read_account_group_report(text);
         assert_eq!(
-            groups,
-            [
+            read_account_group_report(text),
+            Some(vec![
                 ReportGroup {
                     name: "Non classé".to_owned(),
                     accounts: vec!["Compte  joint".to_owned()],
@@ -246,8 +343,59 @@ mod tests {
                     name: "Epargne".to_owned(),
                     accounts: vec!["Livret A".to_owned()],
                 },
-            ]
+            ])
         );
+    }
+
+    /// A category report as the former software prints it, on two pages (invented names).
+    const CATEGORY_REPORT: &str = "  Dossier : X   Edition du 04/12/2026\r\n             Liste des rubriques\r\n  Libellé        Abrév.      Catégorie  Affect.\r\n  DÉPENSES                    Dépense    Oui\r\n       Maison                 Dépense    Oui\r\n            Loyer  du mois    Dépense    Oui\r\n                 Charges      Dépense    Oui\r\n            Énergie           Dépense    Oui\r\n                         Page 1\r\n\u{c}  Dossier : X   Edition du 04/12/2026\r\n  Libellé     Abrév.   Catégorie  Affect.\r\n  REVENUS                Recette    Oui\r\n       Salaire           Recette    Oui\r\n                         Page 2\r\n";
+
+    #[test]
+    fn test_imp150_category_report_gives_the_tree_in_its_order_across_pages() {
+        assert!(is_category_report(CATEGORY_REPORT));
+        assert!(!is_account_group_report(CATEGORY_REPORT));
+        let category = |level, name: &str, kind| ReportCategory {
+            level,
+            name: name.to_owned(),
+            kind,
+        };
+        assert_eq!(
+            read_category_report(CATEGORY_REPORT),
+            Some(vec![
+                category(1, "Maison", Kind::Expense),
+                category(2, "Loyer", Kind::Expense),
+                category(3, "Charges", Kind::Expense),
+                category(2, "Énergie", Kind::Expense),
+                category(1, "Salaire", Kind::Income),
+            ])
+        );
+    }
+
+    #[test]
+    fn test_imp020_category_report_with_a_line_it_cannot_read_is_refused() {
+        let no_kind =
+            CATEGORY_REPORT.replace("Énergie           Dépense", "Énergie           ???????");
+        assert_eq!(read_category_report(&no_kind), None);
+        let no_heading = "             Liste des rubriques\r\n  DÉPENSES   Dépense\r\n";
+        assert_eq!(read_category_report(no_heading), None);
+        let skips_a_level = "  Libellé   Catégorie\r\n  DÉPENSES   Dépense\r\n            Loyer   Dépense\r\n       Maison   Dépense\r\n                 Charges   Dépense\r\n";
+        assert_eq!(read_category_report(skips_a_level), None);
+    }
+
+    #[test]
+    fn test_imp020_account_group_report_with_no_column_headings_is_refused() {
+        let text = "  Dossier : X\r\n      Détail des soldes par classeur\r\n  En Euros\r\n";
+        assert!(is_account_group_report(text));
+        assert_eq!(read_account_group_report(text), None);
+    }
+
+    #[test]
+    fn test_imp020_payee_export_is_known_by_its_columns() {
+        assert!(is_payee_export(
+            "Code;Lib;Abrev;Rub;Rmq\r\n1;Boulangerie;;12;\r\n"
+        ));
+        assert!(!is_payee_export("Nom;Adresse\r\n"));
+        assert!(!is_payee_export(""));
     }
 
     #[test]

@@ -6,7 +6,7 @@ import { Dialog } from "../../ui/Dialog";
 import { KeyTip } from "../../ui/KeyTip";
 import { useShortcuts } from "../../ui/shortcuts";
 import { TextField } from "../../ui/TextField";
-import { refusalMessage, summaryParts } from "./presenter";
+import { refusalMessage, summaryLines } from "./presenter";
 import { type ImportState, useImport } from "./useImport";
 
 /**
@@ -125,7 +125,7 @@ function ImportDialogView({
       actions={actions}
     >
       {state.kind === "done" ? (
-        <Result result={state.result} stopped={state.stopped} />
+        <Result result={state.result} />
       ) : (
         <div className="flex flex-col gap-3">
           <div className="flex items-start gap-2">
@@ -176,22 +176,22 @@ function Progress({ progress }: { progress: ImportProgress | null }) {
 }
 
 /** IMV-100, IMV-110: what the import brought, and each refusal with its reason. */
-function Result({ result, stopped }: { result: ImportResult; stopped: boolean }) {
+function Result({ result }: { result: ImportResult }) {
   const { t } = useTranslation();
-  const summary = t(
-    "import.summary",
-    Object.fromEntries(
-      Object.entries(summaryParts(result)).map(([part, [key, count]]) => [part, t(key, { count })]),
-    ),
-  );
   return (
     <div className="flex flex-col gap-3">
-      {stopped && (
-        <p role="alert" className="text-negative">
-          {t("conventions.changeFailed")}
-        </p>
-      )}
-      <p>{summary}</p>
+      <div>
+        {summaryLines(result).map(([line, parts]) => (
+          <p key={line}>
+            {t(
+              line,
+              Object.fromEntries(
+                Object.entries(parts).map(([part, [key, count]]) => [part, t(key, { count })]),
+              ),
+            )}
+          </p>
+        ))}
+      </div>
       {result.refused.length > 0 && (
         <div>
           <p className="mb-1 font-semibold text-negative">

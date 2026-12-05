@@ -3,5 +3,5 @@
 mod tree;
 mod values;
 
-pub use tree::{Category, CategoryNode, CategoryTree, Outcome, Place, Unrestorable};
+pub use tree::{Category, CategoryNode, CategoryTree, Outcome, Place, Unrestorable, name_key_of};
 pub use values::{CategoryId, Fact, Kind};

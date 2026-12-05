@@ -95,6 +95,13 @@ fn name_key(name: &str) -> String {
     name.to_lowercase()
 }
 
+/// CAT-010's key of a name as typed: composed and without its leading and trailing blanks,
+/// as the tree keeps it, then compared ignoring case.
+pub fn name_key_of(raw: &str) -> String {
+    let composed: String = raw.nfc().collect();
+    name_key(composed.trim_matches(char::is_whitespace))
+}
+
 /// Every category, under its two kinds.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CategoryTree {

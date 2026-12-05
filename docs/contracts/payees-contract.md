@@ -1,6 +1,6 @@
 # Payees contract
 
-> Last updated by: `core/payees.md` (PAY-060, PAY-070, PAY-090, PAY-110), `core/transactions.md` (TRX-070), #86, #94
+> Last updated by: `core/payees.md` (PAY-060, PAY-070, PAY-090, PAY-110), `core/transactions.md` (TRX-070), `core/import.md` (IMP-020), #86, #94, #84
 
 ## Commands
 
@@ -66,6 +66,17 @@
   its identity.
 - **`PayeeFact`** (`Fact` in the core): one of the event names below.
 
+## The former software's payee export
+
+What the import (`core/import.md`, IMP; `use_cases/import/`, its command in the accounts
+contract) reads for the payees. In Windows-1252.
+
+- **Which file**: a file whose name ends in `.csv` (any case) whose first line names its
+  columns, separated by `;`, among them `Code`, `Lib` and `Rub` (IMP-020).
+- **Refused folders** (IMP-020): no `.csv` file is `no_payee_export`; several payee exports
+  are `several_payee_exports`. With `.csv` files and no payee export among them, one that
+  cannot be opened makes it `payee_export_unreadable`, else `not_a_payee_export`.
+
 ## Events
 
 A fact is not stored: it names a change, in the tests and on the change bus (ADR-002).
@@ -93,3 +104,5 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
   merge whose payees cannot be written no longer tells the window that the transactions
   moved. `get_payees` keeps reading an unknown default category as none, for another reason.
   From `core/payees.md` (PAY-060, PAY-110) and `core/transactions.md` (TRX-070) (#94).
+- 2026-12-05 — the former software's payee export, which the import requires, from
+  `core/import.md` (IMP-020) (#84).

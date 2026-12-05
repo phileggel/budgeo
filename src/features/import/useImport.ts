@@ -3,21 +3,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ImportError, ImportProgress, ImportResult, Language } from "../../bindings";
 import { importGateway } from "./gateway";
-import { refusedFolderMessage } from "./presenter";
+import { failureMessage } from "./presenter";
 
 /** The dialog `import`'s states (IMV's mock): `failed` is `idle` with its message. */
 export type ImportState =
   | { kind: "idle"; error?: string }
   | { kind: "importing"; progress: ImportProgress | null }
-  | { kind: "done"; result: ImportResult; stopped: boolean };
-
-const nothing: ImportResult = {
-  created_open: 0,
-  created_to_sort: 0,
-  already_there: 0,
-  account_groups_created: 0,
-  refused: [],
-};
+  | { kind: "done"; result: ImportResult };
 
 /** The dialog `import`'s state, and its two actions: choose the folder, run the import. */
 export function useImport() {
@@ -68,7 +60,7 @@ export function useImport() {
     }
   }, []);
 
-  /** IMV-030, IMV-050, IMV-090, IMV-120: the import, then its result or its refusal. */
+  /** IMV-030, IMV-050, IMV-090, IMV-120, IMV-150: the import, then its result or its failure. */
   const run = useCallback(async () => {
     if (!folder) {
       setState({ kind: "idle", error: t("import.noFolder") });
@@ -78,13 +70,10 @@ export function useImport() {
     const language = i18n.language.startsWith("fr") ? "fr" : "en";
     try {
       const result = await importing(language);
-      if (shown.current) setState({ kind: "done", result, stopped: false });
+      if (shown.current) setState({ kind: "done", result });
     } catch (error) {
-      if (!shown.current) return;
-      const message = refusedFolderMessage(error as ImportError);
-      if (message) setState({ kind: "idle", error: t(message) });
-      // IMV-050: stopped before its end; what it created stays.
-      else setState({ kind: "done", result: nothing, stopped: true });
+      // IMV-050: a refused folder, or an import that could not finish, is `failed`.
+      if (shown.current) setState({ kind: "idle", error: t(failureMessage(error as ImportError)) });
     }
   }, [folder, i18n, t, importing]);
 
