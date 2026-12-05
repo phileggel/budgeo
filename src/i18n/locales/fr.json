@@ -166,6 +166,7 @@
     "tooDeep": "Une catégorie est au plus à quatre niveaux sous Revenus ou Dépenses.",
     "holdsCategories_one": "« {{name}} » ne peut pas être supprimée : elle contient 1 catégorie.",
     "holdsCategories_other": "« {{name}} » ne peut pas être supprimée : elle contient {{count}} catégories.",
+    "hasTransactions": "« {{name}} » ne peut pas être supprimée : des transactions y sont classées.",
     "otherKind": "Une catégorie reste sous Revenus ou sous Dépenses.",
     "rename": "Renommer",
     "moveUp": "Monter",

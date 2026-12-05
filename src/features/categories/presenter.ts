@@ -95,7 +95,7 @@ export function selfAndBelow(nodes: CategoryNode[], id: string): Set<string> {
   return out;
 }
 
-/** A refused change's message key and values (CTV-280 to CTV-310, UXC-280 otherwise). */
+/** A refused change's message key and values (CTV-280 to CTV-310, CTV-350, UXC-280 otherwise). */
 export function categoryFailure(
   error: CategoriesError,
   name: string,
@@ -117,6 +117,9 @@ export function categoryFailure(
         key: "categories.holdsCategories",
         values: { name, count: error.category_count },
       };
+    case "has_transactions":
+      // CTV-350: the message names the category, not the count.
+      return { key: "categories.hasTransactions", values: { name } };
     case "other_kind":
       return { key: "categories.otherKind" };
     case "inside_itself":

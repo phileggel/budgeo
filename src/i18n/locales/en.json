@@ -166,6 +166,7 @@
     "tooDeep": "A category is at most four levels below Income or Expenses.",
     "holdsCategories_one": "“{{name}}” cannot be deleted: it holds 1 category.",
     "holdsCategories_other": "“{{name}}” cannot be deleted: it holds {{count}} categories.",
+    "hasTransactions": "“{{name}}” cannot be deleted: transactions are filed under it.",
     "otherKind": "A category stays under Income or under Expenses.",
     "rename": "Rename",
     "moveUp": "Move up",

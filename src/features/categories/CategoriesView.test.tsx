@@ -173,6 +173,18 @@ describe("view categories (CTV, #18)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("elle contient 2 catégories");
   });
 
+  it("CTV-350, CAT-090: Delete on a category transactions are filed under says why it stays", async () => {
+    gateway.deleteCategory.mockRejectedValue({ code: "has_transactions", transaction_count: 4 });
+    await shown();
+    fireEvent.click(row("housing"));
+    press("Delete");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "« Logement » ne peut pas être supprimée : des transactions y sont classées.",
+    );
+    // CTV-350's state refused: the category stays.
+    expect(row("housing")).toBeInTheDocument();
+  });
+
   it("CTV-160, CTV-170: a right-click opens the category's menu; an entry does what its key does", async () => {
     await shown();
     fireEvent.contextMenu(row("housing"));
