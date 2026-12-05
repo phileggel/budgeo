@@ -7,7 +7,9 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::context::accounts::api::Accounts;
 use crate::context::accounts::domain::Language;
+use crate::context::categories::api::Categories;
 use crate::logging;
+use crate::unit_of_work::Storage;
 use crate::use_cases::import::folder::ImportFolder;
 use crate::use_cases::import::{ImportError, ImportProgress, ImportResult};
 
@@ -50,11 +52,13 @@ pub async fn choose_import_folder(
     Ok(Some(path.display().to_string()))
 }
 
-/// Imports the chosen folder's account groups and accounts (IMP-010 to IMP-140), sending how
-/// far it has gone on `on_progress` (IMV-080).
+/// Imports the chosen folder's account groups, accounts and category tree (IMP-010 to
+/// IMP-200), sending how far it has gone on `on_progress` (IMV-080).
 #[tauri::command(rename_all = "snake_case")]
 pub async fn import_former_software(
+    storage: State<'_, Storage>,
     accounts: State<'_, Accounts>,
+    categories: State<'_, Categories>,
     folder: State<'_, ImportFolder>,
     language: Language,
     on_progress: Channel<ImportProgress>,
@@ -63,10 +67,18 @@ pub async fn import_former_software(
         return Err(ImportError::NoFolderChosen);
     };
     let today = chrono::Local::now().date_naive();
-    let result = super::import_former_software(&accounts, &chosen, language, today, |progress| {
-        // A progress the window no longer hears changes nothing to the import.
-        let _ = on_progress.send(progress);
-    })
+    let result = super::import_former_software(
+        &storage,
+        &accounts,
+        &categories,
+        &chosen,
+        language,
+        today,
+        |progress| {
+            // A progress the window no longer hears changes nothing to the import.
+            let _ = on_progress.send(progress);
+        },
+    )
     .await?;
     folder.imported(chosen);
     Ok(result)

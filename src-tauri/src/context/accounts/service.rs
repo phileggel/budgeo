@@ -79,16 +79,39 @@ impl<R: AccountsRepository> AccountsService<R> {
             service: self,
             _writing: writing,
             write: None,
-            facts: vec![],
+            first_start: true,
+            publications: vec![],
         };
         if self.repository.first_start_done().await? {
             return Ok(change);
         }
         let before = self.repository.load().await?;
         let mut after = before.clone();
-        change.facts = after.first_start(language);
+        let facts = after.first_start(language);
+        change.publications.push((None, facts));
         change.write = Some((before, after));
         Ok(change)
+    }
+
+    /// Several writes on the account book under the writing lock, unsaved: the use case
+    /// `import` saves them with its other domains' changes (IMP-200). `plan` applies the rules
+    /// and gives each write's facts, in order, with the account they touch; its error drops
+    /// every write.
+    pub async fn stage_plan(
+        &self,
+        plan: impl FnOnce(&mut AccountBook) -> Result<Publications, AccountsError>,
+    ) -> Result<AccountsChange<'_, R>, AccountsError> {
+        let writing = self.writing.lock().await;
+        let before = self.repository.load().await?;
+        let mut after = before.clone();
+        let publications = plan(&mut after)?;
+        Ok(AccountsChange {
+            service: self,
+            _writing: writing,
+            write: Some((before, after)),
+            first_start: false,
+            publications,
+        })
     }
 
     /// ACC-060, ACC-330 to ACC-360, given the sums of each account's transactions (the use
@@ -189,35 +212,47 @@ impl<R: AccountsRepository> AccountsService<R> {
     }
 }
 
-/// ACC-030 admitted, not yet saved: the use case `first_start` saves it on its unit of work
-/// with the first payment methods, commits, then publishes it (`docs/backend-rules.md`
-/// § Contexts and use cases). It holds the accounts' writing lock until it is published or
-/// dropped; dropped, it saved nothing and publishes nothing.
+/// A change of the account book that its rules admitted, not yet saved: a use case saves it on
+/// its unit of work with the other domains' changes, commits, then publishes it
+/// (`docs/backend-rules.md` § Contexts and use cases). It holds the accounts' writing lock
+/// until it is published or dropped; dropped, it saved nothing and publishes nothing.
 pub struct AccountsChange<'a, R> {
     service: &'a AccountsService<R>,
     _writing: MutexGuard<'a, ()>,
     /// The account book as loaded and as changed; none when ACC-030 has already run.
     write: Option<(AccountBook, AccountBook)>,
-    facts: Vec<Fact>,
+    /// Whether the change is ACC-030, which is noted as done once saved.
+    first_start: bool,
+    publications: Publications,
 }
 
+/// Each write's facts, in order, with the account they touch; none for an account group.
+pub type Publications = Vec<(Option<AccountId>, Vec<Fact>)>;
+
 impl<R: AccountsRepository> AccountsChange<'_, R> {
-    /// Writes the change on `work`, and notes that ACC-030 has run.
+    /// Writes the change on `work`: ACC-030 always, as it is noted as done even when it
+    /// records no fact; any other change only when it records one.
     pub async fn save_in(&self, work: &mut UnitOfWork) -> Result<(), AccountsError> {
+        let records = self.publications.iter().any(|(_, facts)| !facts.is_empty());
         match &self.write {
-            Some((before, after)) => {
+            Some((before, after)) if self.first_start || records => {
                 self.service
                     .repository
-                    .save_in(work, before, after, true)
+                    .save_in(work, before, after, self.first_start)
                     .await
             }
-            None => Ok(()),
+            _ => Ok(()),
         }
     }
 
-    /// Once the change is saved: publishes its facts, which touch no account.
+    /// Once the change is saved: publishes each write's facts with the account they touch, in
+    /// order, and returns them all.
     pub fn publish(self) -> Vec<Fact> {
-        self.service.publish(None, &self.facts);
-        self.facts
+        let mut all = Vec::new();
+        for (account_id, facts) in self.publications {
+            self.service.publish(account_id, &facts);
+            all.extend(facts);
+        }
+        all
     }
 }

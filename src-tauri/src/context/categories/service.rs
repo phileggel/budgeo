@@ -74,6 +74,16 @@ impl<R: CategoriesRepository> CategoriesService<R> {
         self.change(|tree| tree.move_to(id, place)).await
     }
 
+    /// Several creations in the tree under the writing lock, unsaved: the use case `import`
+    /// saves them with its other domains' changes (IMP-200). `plan` applies the rules and gives
+    /// their facts; its error drops every creation.
+    pub async fn stage_plan(
+        &self,
+        plan: impl FnOnce(&mut CategoryTree) -> Result<Vec<Fact>, CategoriesError>,
+    ) -> Result<CategoriesChange<'_, R, ()>, CategoriesError> {
+        self.stage(|tree| Ok(((), plan(tree)?))).await
+    }
+
     /// CAT-090, the category alone, unsaved, given the number of transactions filed under it:
     /// the command `delete_category` is the use case `payee_categories`'s, which counts them and
     /// saves the deletion with the payees' default category cleared.

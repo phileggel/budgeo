@@ -1,5 +1,6 @@
-//! The import of the former software's account groups and accounts (`core/import.md`, IMP),
-//! through the accounts context's public surface. The exports' formats: `exports.rs`.
+//! The import of the former software's account groups, accounts and category tree
+//! (`core/import.md`, IMP), through the accounts and categories contexts' public surfaces, on
+//! one unit of work. The exports' formats: `exports.rs`.
 
 pub mod api;
 mod exports;
@@ -15,15 +16,23 @@ use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
 use crate::context::accounts::domain::{
-    AccountGroupId, AccountId, Language, NewAccount, name_key_of,
+    AccountBook, AccountGroupId, AccountId, Language, NewAccount, name_key_of,
 };
-use crate::context::accounts::error::{AccountsError, Refusal};
+use crate::context::accounts::error::{AccountsError, Refusal as AccountsRefusal};
 use crate::context::accounts::repository::AccountsRepository;
-use crate::context::accounts::service::AccountsService;
+use crate::context::accounts::service::{AccountsService, Publications};
+use crate::context::categories::domain::{
+    CategoryId, CategoryTree, Fact as CategoriesFact, Place, name_key_of as category_name_key,
+};
+use crate::context::categories::error::{CategoriesError, Refusal as CategoriesRefusal};
+use crate::context::categories::repository::CategoriesRepository;
+use crate::context::categories::service::CategoriesService;
 use crate::logging;
-use exports::{AccountExport, ExportRefusal, ReportGroup};
+use crate::unit_of_work::Storage;
+use exports::{AccountExport, ExportRefusal, ReportCategory, ReportGroup};
 
-/// Why the import was refused before it changed anything (IMP-020), or stopped (IMP-100).
+/// Why the import was refused before it changed anything (IMP-020), or could not finish
+/// (IMP-200).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type, thiserror::Error)]
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum ImportError {
@@ -39,16 +48,41 @@ pub enum ImportError {
     /// IMP-020.
     #[error("several account group reports")]
     SeveralAccountGroupReports,
+    /// The account group report has no column headings (IMP-020).
+    #[error("account group report unreadable")]
+    AccountGroupReportUnreadable,
+    /// IMP-020.
+    #[error("no category report")]
+    NoCategoryReport,
+    /// IMP-020.
+    #[error("several category reports")]
+    SeveralCategoryReports,
+    /// The category report holds a line the import cannot read (IMP-020).
+    #[error("category report unreadable")]
+    CategoryReportUnreadable,
+    /// IMP-020.
+    #[error("no payee export")]
+    NoPayeeExport,
+    /// IMP-020.
+    #[error("several payee exports")]
+    SeveralPayeeExports,
+    /// The payee export cannot be opened (IMP-020).
+    #[error("payee export unreadable")]
+    PayeeExportUnreadable,
+    /// The folder's one CSV file is not the payee export (IMP-020).
+    #[error("not a payee export")]
+    NotAPayeeExport,
     /// No folder was chosen before the import (IMV-120).
     #[error("no folder chosen")]
     NoFolderChosen,
-    /// The accounts could not be read; nothing was created (IMP-100).
+    /// A creation failed, or the stored data could not be read: nothing was imported
+    /// (IMP-200).
     #[error("storage failure")]
     StorageFailure,
 }
 
-/// Why an account export, an account or an account group was refused (IMP-030, IMP-060,
-/// IMP-090), or not created (IMP-100).
+/// Why an account export, an account, an account group or a category was refused (IMP-030,
+/// IMP-060, IMP-090, IMP-160).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum ImportRefusalReason {
@@ -61,11 +95,18 @@ pub enum ImportRefusalReason {
     NameRepeated,
     NameEmpty,
     NameTooLong,
-    CreationFailed,
+    /// An account of a refused account group (IMP-090).
+    AccountGroupRefused,
+    /// A category of the report whose name an earlier one has (IMP-160).
+    CategoryNameRepeated,
+    /// A category below level 4 (IMP-160).
+    TooDeep,
+    /// A category under a refused one (IMP-160).
+    CategoryGroupRefused,
 }
 
-/// One thing the import refused: an account export by its file's name, or an account or
-/// account group by its name.
+/// One thing the import refused: an account export by its file's name, or an account, an
+/// account group or a category by its name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 pub struct ImportRefusal {
     pub what: String,
@@ -79,6 +120,8 @@ pub struct ImportResult {
     pub created_to_sort: u32,
     pub already_there: u32,
     pub account_groups_created: u32,
+    pub categories_created: u32,
+    pub categories_already_there: u32,
     pub refused: Vec<ImportRefusal>,
 }
 
@@ -96,26 +139,93 @@ struct Read {
     export: Result<AccountExport, ExportRefusal>,
 }
 
-/// Imports the account groups and accounts of the folder's exports (IMP-010 to IMP-140).
-pub async fn import_former_software<R: AccountsRepository>(
-    accounts: &AccountsService<R>,
+/// What the import reads in its folder (IMP-010).
+struct Folder {
+    files: Vec<Read>,
+    report: Vec<ReportGroup>,
+    categories: Vec<ReportCategory>,
+}
+
+/// Imports the account groups, the accounts and the category tree of the folder's exports
+/// (IMP-010 to IMP-200): planned on the account book and the tree, then saved together on one
+/// unit of work, or not at all.
+pub async fn import_former_software<A: AccountsRepository, C: CategoriesRepository>(
+    storage: &Storage,
+    accounts: &AccountsService<A>,
+    categories: &CategoriesService<C>,
     folder: &Path,
     language: Language,
     today: NaiveDate,
-    mut progress: impl FnMut(ImportProgress),
+    progress: impl FnMut(ImportProgress),
 ) -> Result<ImportResult, ImportError> {
-    let (files, report) = read_folder(folder)?;
+    let Folder {
+        files,
+        report,
+        categories: report_categories,
+    } = read_folder(folder)?;
+    let mut result = ImportResult::default();
+    let accounts_change = accounts
+        .stage_plan(|book| {
+            plan_accounts(book, files, report, language, today, progress, &mut result)
+        })
+        .await
+        .map_err(|error| failed("the accounts cannot be planned", &error))?;
+    let categories_change = categories
+        .stage_plan(|tree| plan_categories(tree, report_categories, &mut result))
+        .await
+        .map_err(|error| failed("the categories cannot be planned", &error))?;
+    let mut work = storage
+        .begin()
+        .await
+        .map_err(|error| failed("the import cannot begin", &error))?;
+    accounts_change
+        .save_in(&mut work)
+        .await
+        .map_err(|error| failed("the accounts cannot be saved", &error))?;
+    categories_change
+        .save_in(&mut work)
+        .await
+        .map_err(|error| failed("the categories cannot be saved", &error))?;
+    work.commit()
+        .await
+        .map_err(|error| failed("the import cannot be committed", &error))?;
+    accounts_change.publish();
+    categories_change.publish();
+    Ok(result)
+}
+
+/// IMP-200: nothing was imported. The error's kind only: it holds no name or amount.
+fn failed(what: &'static str, error: &dyn std::fmt::Debug) -> ImportError {
+    tracing::error!(target: logging::IMPORT, error = ?error, "{what}");
+    ImportError::StorageFailure
+}
+
+/// IMP-030 to IMP-090, IMP-140 on the account book: each write's facts, in order, with the
+/// account they touch.
+fn plan_accounts(
+    book: &mut AccountBook,
+    files: Vec<Read>,
+    report: Vec<ReportGroup>,
+    language: Language,
+    today: NaiveDate,
+    mut progress: impl FnMut(ImportProgress),
+    result: &mut ImportResult,
+) -> Result<Publications, AccountsError> {
+    let mut plan = AccountsPlan {
+        book,
+        today,
+        result,
+        publications: Vec::new(),
+        failure: None,
+    };
     let count = u32::try_from(files.len()).unwrap_or(u32::MAX);
     let mut done = 0;
-    let mut step = |progress: &mut dyn FnMut(ImportProgress)| {
+    let mut step = || {
         done += 1;
         progress(ImportProgress { done, count });
     };
     // The import reads names and account groups only: no balance, so no transaction sums.
-    let overview = accounts.accounts(&HashMap::new()).await.map_err(|error| {
-        tracing::error!(target: logging::IMPORT, error = ?error, "the accounts cannot be read");
-        ImportError::StorageFailure
-    })?;
+    let overview = plan.book.overview(&HashMap::new());
     let mut groups: Vec<(AccountGroupId, String)> = overview
         .account_groups
         .iter()
@@ -126,14 +236,6 @@ pub async fn import_former_software<R: AccountsRepository>(
         .iter()
         .flat_map(|g| g.accounts.iter().map(|a| name_key_of(&a.name)))
         .collect();
-    let mut result = ImportResult::default();
-    // IMP-020: XML files none of which is an account export: the folder holds none.
-    if files
-        .iter()
-        .all(|read| read.export == Err(ExportRefusal::NotAnAccountExport))
-    {
-        return Err(ImportError::NoAccountExport);
-    }
 
     // IMP-030, IMP-060: the exports read, the refused and the repeated set aside.
     let mut exports: Vec<(String, AccountExport)> = Vec::new();
@@ -143,9 +245,9 @@ pub async fn import_former_software<R: AccountsRepository>(
         match read.export {
             Err(refusal) => {
                 refused_stems.insert(name_key_of(&read.stem));
-                result.refused.push(ImportRefusal {
-                    what: read.file,
-                    reason: match refusal {
+                plan.refuse(
+                    read.file,
+                    match refusal {
                         ExportRefusal::Unreadable { line } => {
                             ImportRefusalReason::Unreadable { line }
                         }
@@ -154,15 +256,12 @@ pub async fn import_former_software<R: AccountsRepository>(
                         }
                         ExportRefusal::FileUnreadable => ImportRefusalReason::FileUnreadable,
                     },
-                });
-                step(&mut progress);
+                );
+                step();
             }
             Ok(export) if !seen.insert(name_key_of(&export.name)) => {
-                result.refused.push(ImportRefusal {
-                    what: read.file,
-                    reason: ImportRefusalReason::NameRepeated,
-                });
-                step(&mut progress);
+                plan.refuse(read.file, ImportRefusalReason::NameRepeated);
+                step();
             }
             Ok(export) => exports.push((read.file, export)),
         }
@@ -176,22 +275,16 @@ pub async fn import_former_software<R: AccountsRepository>(
         accounts: listed,
     } in report
     {
-        let group = match group_named(accounts, &mut groups, &name, &mut result).await {
+        let group = match plan.group_named(&mut groups, &name) {
             Ok(group) => group,
             Err(reason) => {
-                result.refused.push(ImportRefusal {
-                    what: name,
-                    reason: reason.clone(),
-                });
+                plan.refuse(name, reason);
                 for account in listed {
                     if let Some(at) = position_of(&exports, &account) {
                         exports.remove(at);
-                        step(&mut progress);
+                        step();
                     }
-                    result.refused.push(ImportRefusal {
-                        what: account,
-                        reason: reason.clone(),
-                    });
+                    plan.refuse(account, ImportRefusalReason::AccountGroupRefused);
                 }
                 continue;
             }
@@ -202,7 +295,7 @@ pub async fn import_former_software<R: AccountsRepository>(
             }
             let export = match position_of(&exports, &account) {
                 Some(at) => {
-                    step(&mut progress);
+                    step();
                     exports.remove(at).1
                 }
                 None if refused_stems.contains(&name_key_of(&account)) => continue,
@@ -211,11 +304,8 @@ pub async fn import_former_software<R: AccountsRepository>(
                     earliest: None,
                 },
             };
-            if create(accounts, &export, &group, today, &mut existing, &mut result)
-                .await
-                .is_some()
-            {
-                result.created_open += 1;
+            if plan.create(&export, &group, &mut existing).is_some() {
+                plan.result.created_open += 1;
             }
         }
     }
@@ -224,45 +314,217 @@ pub async fn import_former_software<R: AccountsRepository>(
     exports.sort_by(|(_, a), (_, b)| alphabetical(&a.name, &b.name));
     let mut to_sort: Option<AccountGroupId> = None;
     for (_, export) in exports {
-        step(&mut progress);
+        step();
         if existing.contains(&name_key_of(&export.name)) {
-            result.already_there += 1;
+            plan.result.already_there += 1;
             continue;
         }
         let group = match &to_sort {
             Some(group) => group.clone(),
-            None => {
-                let name = to_sort_name(language);
-                match group_named(accounts, &mut groups, name, &mut result).await {
-                    Ok(group) => {
-                        to_sort = Some(group.clone());
-                        group
-                    }
-                    Err(reason) => {
-                        result.refused.push(ImportRefusal {
-                            what: export.name,
-                            reason,
-                        });
-                        continue;
-                    }
+            None => match plan.group_named(&mut groups, to_sort_name(language)) {
+                Ok(group) => {
+                    to_sort = Some(group.clone());
+                    group
                 }
-            }
+                Err(_) => {
+                    plan.refuse(export.name, ImportRefusalReason::AccountGroupRefused);
+                    continue;
+                }
+            },
         };
-        if let Some(id) = create(accounts, &export, &group, today, &mut existing, &mut result).await
-        {
-            match accounts.close_account(&id).await {
-                Ok(_) => result.created_to_sort += 1,
+        if let Some(id) = plan.create(&export, &group, &mut existing) {
+            match plan.book.close_account(&id) {
+                Ok(((), facts)) => {
+                    plan.publications.push((Some(id), facts));
+                    plan.result.created_to_sort += 1;
+                }
+                // An account just created is open: ACC-280 admits its closing. Were it refused,
+                // the import would stop (IMP-200).
                 Err(error) => {
-                    tracing::error!(target: logging::IMPORT, error = ?error, "an imported account cannot be closed");
-                    result.refused.push(ImportRefusal {
-                        what: export.name,
-                        reason: ImportRefusalReason::CreationFailed,
-                    });
+                    plan.failure.get_or_insert(error);
                 }
             }
         }
     }
-    Ok(result)
+    match plan.failure {
+        Some(failure) => Err(failure),
+        None => Ok(plan.publications),
+    }
+}
+
+/// The account book as the import changes it, with its result and its facts.
+struct AccountsPlan<'a> {
+    book: &'a mut AccountBook,
+    today: NaiveDate,
+    result: &'a mut ImportResult,
+    publications: Publications,
+    /// A creation that failed: the import stops (IMP-200).
+    failure: Option<AccountsError>,
+}
+
+impl AccountsPlan<'_> {
+    fn refuse(&mut self, what: String, reason: ImportRefusalReason) {
+        self.result.refused.push(ImportRefusal { what, reason });
+    }
+
+    /// The reason of a refused creation; a creation that failed is kept to stop the import.
+    fn reason(&mut self, error: AccountsError) -> ImportRefusalReason {
+        account_reason(error).unwrap_or_else(|failure| {
+            self.failure.get_or_insert(failure);
+            ImportRefusalReason::NameEmpty
+        })
+    }
+
+    /// IMP-050: the existing account group of that name, the first in position, or a new one.
+    fn group_named(
+        &mut self,
+        groups: &mut Vec<(AccountGroupId, String)>,
+        name: &str,
+    ) -> Result<AccountGroupId, ImportRefusalReason> {
+        let key = group_key(name);
+        if let Some((id, _)) = groups.iter().find(|(_, n)| group_key(n) == key) {
+            return Ok(id.clone());
+        }
+        let (id, facts) = match self.book.create_account_group(name) {
+            Ok(created) => created,
+            Err(error) => return Err(self.reason(error)),
+        };
+        self.publications.push((None, facts));
+        self.result.account_groups_created += 1;
+        groups.push((id.clone(), name.to_owned()));
+        Ok(id)
+    }
+
+    /// IMP-060, IMP-070: an account created in its group, or none when it is already there or
+    /// refused.
+    fn create(
+        &mut self,
+        export: &AccountExport,
+        group: &AccountGroupId,
+        existing: &mut HashSet<String>,
+    ) -> Option<AccountId> {
+        let key = name_key_of(&export.name);
+        if existing.contains(&key) {
+            self.result.already_there += 1;
+            return None;
+        }
+        let account = NewAccount {
+            name: export.name.clone(),
+            account_group_id: group.clone(),
+            holder_ids: vec![],
+            opening_date: Some(export.earliest.unwrap_or(self.today)),
+            ..NewAccount::default()
+        };
+        match self.book.create_account(account, self.today) {
+            Ok((id, facts)) => {
+                existing.insert(key);
+                self.publications.push((Some(id.clone()), facts));
+                Some(id)
+            }
+            Err(error) => {
+                let reason = self.reason(error);
+                self.refuse(export.name.clone(), reason);
+                None
+            }
+        }
+    }
+}
+
+/// IMP-090: a name ACC-020 refuses gives its reason. Any other refusal is a creation that
+/// failed, which stops the import (IMP-200).
+fn account_reason(error: AccountsError) -> Result<ImportRefusalReason, AccountsError> {
+    match &error {
+        AccountsError::Refused { refusals } if refusals.contains(&AccountsRefusal::NameTooLong) => {
+            Ok(ImportRefusalReason::NameTooLong)
+        }
+        AccountsError::Refused { refusals } if refusals.contains(&AccountsRefusal::NameEmpty) => {
+            Ok(ImportRefusalReason::NameEmpty)
+        }
+        _ => Err(error),
+    }
+}
+
+/// IMP-150, IMP-160 on the category tree: the report's categories matched by name, or created
+/// at their place, in its order; their facts.
+fn plan_categories(
+    tree: &mut CategoryTree,
+    report: Vec<ReportCategory>,
+    result: &mut ImportResult,
+) -> Result<Vec<CategoriesFact>, CategoriesError> {
+    let mut existing: HashMap<String, CategoryId> = tree
+        .categories()
+        .iter()
+        .map(|c| (category_name_key(&c.name), c.id.clone()))
+        .collect();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut facts = Vec::new();
+    // The category each level above holds; none when it was refused.
+    let mut above: Vec<Option<CategoryId>> = Vec::new();
+    for ReportCategory { level, name, kind } in report {
+        above.truncate(usize::try_from(level.saturating_sub(1)).unwrap_or(usize::MAX));
+        // IMP-160: every category of the report counts as one before the next, refused or not.
+        let key = category_name_key(&name);
+        let repeated = !seen.insert(key.clone());
+        let place = match above.last() {
+            None => Place::Top { kind },
+            Some(Some(group)) => Place::Under {
+                category_id: group.clone(),
+            },
+            Some(None) => {
+                result.refused.push(ImportRefusal {
+                    what: name,
+                    reason: ImportRefusalReason::CategoryGroupRefused,
+                });
+                above.push(None);
+                continue;
+            }
+        };
+        if repeated {
+            result.refused.push(ImportRefusal {
+                what: name,
+                reason: ImportRefusalReason::CategoryNameRepeated,
+            });
+            above.push(None);
+            continue;
+        }
+        if let Some(id) = existing.get(&key) {
+            result.categories_already_there += 1;
+            above.push(Some(id.clone()));
+            continue;
+        }
+        let refused = |reason| ImportRefusal {
+            what: name.clone(),
+            reason,
+        };
+        match tree.create(&name, &place) {
+            Ok((id, created)) => {
+                facts.extend(created);
+                result.categories_created += 1;
+                existing.insert(key, id.clone());
+                above.push(Some(id));
+            }
+            Err(CategoriesError::TooDeep) => {
+                result.refused.push(refused(ImportRefusalReason::TooDeep));
+                above.push(None);
+            }
+            Err(CategoriesError::Refused { refusals })
+                if refusals.contains(&CategoriesRefusal::NameTooLong) =>
+            {
+                result
+                    .refused
+                    .push(refused(ImportRefusalReason::NameTooLong));
+                above.push(None);
+            }
+            Err(CategoriesError::Refused { refusals })
+                if refusals.contains(&CategoriesRefusal::NameEmpty) =>
+            {
+                result.refused.push(refused(ImportRefusalReason::NameEmpty));
+                above.push(None);
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(facts)
 }
 
 /// UXC-140's alphabetical order: letters first, an accented letter beside its letter, case
@@ -299,92 +561,16 @@ fn position_of(exports: &[(String, AccountExport)], account: &str) -> Option<usi
         .position(|(_, e)| name_key_of(&e.name) == key)
 }
 
-/// IMP-050: the existing account group of that name, the first in position, or a new one.
-async fn group_named<R: AccountsRepository>(
-    accounts: &AccountsService<R>,
-    groups: &mut Vec<(AccountGroupId, String)>,
-    name: &str,
-    result: &mut ImportResult,
-) -> Result<AccountGroupId, ImportRefusalReason> {
-    let key = group_key(name);
-    if let Some((id, _)) = groups.iter().find(|(_, n)| group_key(n) == key) {
-        return Ok(id.clone());
-    }
-    match accounts.create_account_group(name).await {
-        Ok((id, _)) => {
-            result.account_groups_created += 1;
-            groups.push((id.clone(), name.to_owned()));
-            Ok(id)
-        }
-        Err(error) => Err(reason_of(&error)),
-    }
-}
-
-/// IMP-060, IMP-070: an account created in its group, or none when it is already there or
-/// refused.
-async fn create<R: AccountsRepository>(
-    accounts: &AccountsService<R>,
-    export: &AccountExport,
-    group: &AccountGroupId,
-    today: NaiveDate,
-    existing: &mut HashSet<String>,
-    result: &mut ImportResult,
-) -> Option<AccountId> {
-    let key = name_key_of(&export.name);
-    if existing.contains(&key) {
-        result.already_there += 1;
-        return None;
-    }
-    let account = NewAccount {
-        name: export.name.clone(),
-        account_group_id: group.clone(),
-        holder_ids: vec![],
-        opening_date: Some(export.earliest.unwrap_or(today)),
-        ..NewAccount::default()
-    };
-    match accounts.create_account(account, today).await {
-        Ok((id, _)) => {
-            existing.insert(key);
-            Some(id)
-        }
-        Err(error) => {
-            result.refused.push(ImportRefusal {
-                what: export.name.clone(),
-                reason: reason_of(&error),
-            });
-            None
-        }
-    }
-}
-
-/// IMP-090: a name ACC-020 refuses gives its reason; any other failure is a creation that
-/// failed (IMP-100).
-fn reason_of(error: &AccountsError) -> ImportRefusalReason {
-    match error {
-        AccountsError::Refused { refusals } if refusals.contains(&Refusal::NameEmpty) => {
-            ImportRefusalReason::NameEmpty
-        }
-        AccountsError::Refused { refusals } if refusals.contains(&Refusal::NameTooLong) => {
-            ImportRefusalReason::NameTooLong
-        }
-        // The repository logged it where it failed.
-        AccountsError::StorageFailure => ImportRefusalReason::CreationFailed,
-        _ => {
-            // The error's kind only: an `AccountsError` holds no name or amount.
-            tracing::warn!(target: logging::IMPORT, error = ?error, "an account or an account group is not created");
-            ImportRefusalReason::CreationFailed
-        }
-    }
-}
-
-/// IMP-010, IMP-020: the folder's account exports, read, by file name, and its one account
-/// group report.
-fn read_folder(folder: &Path) -> Result<(Vec<Read>, Vec<ReportGroup>), ImportError> {
+/// IMP-010, IMP-020: the folder's account exports, read, by file name, its one account group
+/// report and its one category report, read, and its one payee export, recognised.
+fn read_folder(folder: &Path) -> Result<Folder, ImportError> {
     // backend-rules: a path from outside is canonicalised, and read only where it points.
     let folder = std::fs::canonicalize(folder).map_err(unreadable_folder)?;
     let entries = std::fs::read_dir(&folder).map_err(unreadable_folder)?;
     let mut xml: Vec<PathBuf> = Vec::new();
+    let mut csv: Vec<PathBuf> = Vec::new();
     let mut reports: Vec<String> = Vec::new();
+    let mut category_reports: Vec<String> = Vec::new();
     for entry in entries {
         let path = entry.map_err(unreadable_folder)?.path();
         if !path.is_file() {
@@ -396,11 +582,14 @@ fn read_folder(folder: &Path) -> Result<(Vec<Read>, Vec<ReportGroup>), ImportErr
             .unwrap_or_default();
         match extension.as_str() {
             "xml" => xml.push(path),
+            "csv" => csv.push(path),
             "txt" => match std::fs::read(&path) {
                 Ok(bytes) => {
                     let text = exports::decode(&bytes);
                     if exports::is_account_group_report(&text) {
                         reports.push(text);
+                    } else if exports::is_category_report(&text) {
+                        category_reports.push(text);
                     }
                 }
                 Err(error) => {
@@ -415,11 +604,18 @@ fn read_folder(folder: &Path) -> Result<(Vec<Read>, Vec<ReportGroup>), ImportErr
     }
     let report = match reports.as_slice() {
         [] => return Err(ImportError::NoAccountGroupReport),
-        [one] => exports::read_account_group_report(one),
+        [one] => exports::read_account_group_report(one)
+            .ok_or(ImportError::AccountGroupReportUnreadable)?,
         _ => return Err(ImportError::SeveralAccountGroupReports),
     };
+    let categories = match category_reports.as_slice() {
+        [] => return Err(ImportError::NoCategoryReport),
+        [one] => exports::read_category_report(one).ok_or(ImportError::CategoryReportUnreadable)?,
+        _ => return Err(ImportError::SeveralCategoryReports),
+    };
+    payee_export(&csv)?;
     xml.sort();
-    let files = xml
+    let files: Vec<Read> = xml
         .into_iter()
         .map(|path| {
             let file = name_of(&path, Path::file_name);
@@ -434,7 +630,43 @@ fn read_folder(folder: &Path) -> Result<(Vec<Read>, Vec<ReportGroup>), ImportErr
             Read { file, stem, export }
         })
         .collect();
-    Ok((files, report))
+    // IMP-020: XML files none of which is an account export: the folder holds none.
+    if files
+        .iter()
+        .all(|read| read.export == Err(ExportRefusal::NotAnAccountExport))
+    {
+        return Err(ImportError::NoAccountExport);
+    }
+    Ok(Folder {
+        files,
+        report,
+        categories,
+    })
+}
+
+/// IMP-020: the folder's one payee export among its `.csv` files, known by its columns. With
+/// none: a CSV file that cannot be opened makes it unreadable, else one that is not it makes it
+/// not a payee export.
+fn payee_export(csv: &[PathBuf]) -> Result<(), ImportError> {
+    let mut found = 0;
+    let mut unopened = false;
+    for path in csv {
+        match std::fs::read(path) {
+            Ok(bytes) if exports::is_payee_export(&exports::decode(&bytes)) => found += 1,
+            Ok(_) => {}
+            Err(error) => {
+                tracing::warn!(target: logging::IMPORT, kind = ?error.kind(), "a CSV file of the folder cannot be read");
+                unopened = true;
+            }
+        }
+    }
+    match (found, csv.is_empty(), unopened) {
+        (1, _, _) => Ok(()),
+        (0, true, _) => Err(ImportError::NoPayeeExport),
+        (0, false, true) => Err(ImportError::PayeeExportUnreadable),
+        (0, false, false) => Err(ImportError::NotAPayeeExport),
+        _ => Err(ImportError::SeveralPayeeExports),
+    }
 }
 
 /// IMP-020: the folder cannot be read; the log says why, never where (the path names the

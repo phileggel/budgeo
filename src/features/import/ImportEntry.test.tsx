@@ -33,7 +33,15 @@ const result: ImportResult = {
   created_to_sort: 1,
   already_there: 0,
   account_groups_created: 1,
-  refused: [{ what: "Abîmé.xml", reason: { code: "unreadable", line: 12 } }],
+  categories_created: 5,
+  categories_already_there: 1,
+  refused: [
+    { what: "Abîmé.xml", reason: { code: "unreadable", line: 12 } },
+    { what: "Cinquième niveau", reason: { code: "too_deep" } },
+    { what: "Livret", reason: { code: "account_group_refused" } },
+    { what: "Maison", reason: { code: "category_name_repeated" } },
+    { what: "Loyer", reason: { code: "category_group_refused" } },
+  ],
 };
 
 function press(key: string, init: KeyboardEventInit = {}) {
@@ -119,8 +127,19 @@ describe("the dialog import", () => {
         "2 comptes importés, 1 groupe de comptes créé, 1 compte mis dans À classer et clôturé, 0 déjà présent.",
       ),
     ).toBeVisible();
-    expect(within(dialog).getByText("1 refusé")).toBeVisible();
+    expect(within(dialog).getByText("5 catégories importées, 1 déjà présente.")).toBeVisible();
+    expect(within(dialog).getByText("5 refusés")).toBeVisible();
     expect(within(dialog).getByText("Illisible à la ligne 12.")).toBeVisible();
+    expect(
+      within(dialog).getByText("Une catégorie est au plus à quatre niveaux de profondeur."),
+    ).toBeVisible();
+    for (const text of [
+      "Son groupe de comptes a été refusé.",
+      "Une autre catégorie de la liste porte ce nom.",
+      "La catégorie qui la contient a été refusée.",
+    ]) {
+      expect(within(dialog).getByText(text)).toBeVisible();
+    }
     fireEvent.click(within(dialog).getByRole("button", { name: "Terminé" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
@@ -170,6 +189,14 @@ describe("the dialog import, its other paths", () => {
       "several_account_group_reports",
       "Ce dossier contient plusieurs états des soldes par classeur.",
     ],
+    ["account_group_report_unreadable", "L'état des soldes par classeur ne peut pas être lu."],
+    ["no_category_report", "Ce dossier ne contient pas la liste des rubriques."],
+    ["several_category_reports", "Ce dossier contient plusieurs listes des rubriques."],
+    ["category_report_unreadable", "La liste des rubriques ne peut pas être lue."],
+    ["no_payee_export", "Ce dossier ne contient pas l'export des tiers."],
+    ["several_payee_exports", "Ce dossier contient plusieurs exports des tiers."],
+    ["payee_export_unreadable", "L'export des tiers ne peut pas être lu."],
+    ["not_a_payee_export", "Ce n'est pas un export des tiers."],
   ] as const)("IMV-090: %s says why under the field", async (code, text) => {
     gateway.getImportFolder.mockResolvedValue(folder);
     gateway.importFormerSoftware.mockRejectedValue({ code });
@@ -183,7 +210,7 @@ describe("the dialog import, its other paths", () => {
     expect(await within(dialog).findByText(text)).toBeVisible();
   });
 
-  it("IMV-050: an import stopped before its end shows the result so far and the failure", async () => {
+  it("IMV-050, IMV-150: an import that cannot finish says nothing was imported", async () => {
     gateway.getImportFolder.mockResolvedValue(folder);
     gateway.importFormerSoftware.mockRejectedValue({ code: "storage_failure" });
     const dialog = await opened();
@@ -194,9 +221,11 @@ describe("the dialog import, its other paths", () => {
     );
     press("Enter", { ctrlKey: true });
     expect(
-      await within(dialog).findByText("La modification n'a pas pu être enregistrée."),
+      await within(dialog).findByText(
+        "L'import n'a pas pu aboutir. Rien n'a été importé : réessayez.",
+      ),
     ).toBeVisible();
-    expect(within(dialog).getByRole("button", { name: "Terminé" })).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Importer" })).toBeVisible();
   });
 
   it("IMV-060: Enter, or Escape, in done leaves the dialog", async () => {

@@ -1,6 +1,6 @@
 # Categories contract
 
-> Last updated by: `core/categories.md` (CAT-040, CAT-070, CAT-080, CAT-090), ADR-002, #86, #94
+> Last updated by: `core/categories.md` (CAT-040, CAT-070, CAT-080, CAT-090), `core/import.md` (IMP-020, IMP-150), ADR-002, #86, #94, #84
 
 ## Commands
 
@@ -68,6 +68,25 @@
   again, and no account's transactions, which hold a category by its identity.
 - **`CategoryFact`** (`Fact` in the core): one of the event names below.
 
+## The former software's category report
+
+What the import (`core/import.md`, IMP; `use_cases/import/`, its command in the accounts
+contract) reads for the category tree. In Windows-1252.
+
+- **Which file**: a file whose name ends in `.txt` (any case) holding a line that reads
+  `Liste des rubriques`; a `.txt` file that cannot be opened is not one (IMP-020).
+- **Its lines**: its pages are separated by a form feed. On a page, the lines below the column
+  headings (the line that starts with `Libellé`) are the tree, except blank lines and the
+  page's number (`Page` and digits). A line starts with the category's name, up to its first
+  run of two blanks, and holds its kind's word: `Dépense` (expense) or `Recette` (income).
+- **Its tree**: the report's distinct indentations, from the least, are the levels: the least
+  indented lines are the two kinds (`DÉPENSES`, `REVENUS`), not categories; the next are
+  level 1, and so on. A category of level 1 goes at the top of the kind its own line's word
+  gives; a deeper one under the category above it (IMP-150).
+- **Unreadable** (IMP-020, `category_report_unreadable`): no page has column headings, a line
+  holds no kind's word, the first line is not a kind, or a line is more than one level below
+  the one above it.
+
 ## Events
 
 A fact is not stored: it names a change, in the tests and on the change bus (ADR-002).
@@ -94,3 +113,5 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
 - 2026-11-30 — what the categories' facts make the window read again, from ADR-002 (#86).
 - 2026-12-04 — `delete_category` saves the category and its payees together or not at all,
   from `core/categories.md` (CAT-090) (#94).
+- 2026-12-05 — the former software's category report, read by the import, from
+  `core/import.md` (IMP-020, IMP-150) (#84).

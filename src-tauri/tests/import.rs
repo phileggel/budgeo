@@ -9,61 +9,105 @@ use budgeo_lib::context::accounts::error::AccountsError;
 use budgeo_lib::context::accounts::repository::AccountsRepository;
 use budgeo_lib::context::accounts::repository::SqliteAccountsRepository;
 use budgeo_lib::context::accounts::service::AccountsService;
+use budgeo_lib::context::categories::domain::{Fact as CategoriesFact, Kind, Place};
+use budgeo_lib::context::categories::repository::SqliteCategoriesRepository;
+use budgeo_lib::context::categories::service::CategoriesService;
 use budgeo_lib::context::transactions::repository::SqliteTransactionsRepository;
 use budgeo_lib::context::transactions::service::TransactionsService;
 use budgeo_lib::unit_of_work::{Storage, UnitOfWork};
 use budgeo_lib::use_cases::first_start;
 use budgeo_lib::use_cases::import::{
-    ImportError, ImportProgress, ImportRefusalReason, import_former_software,
+    ImportError, ImportProgress, ImportRefusalReason, ImportResult, import_former_software,
 };
 use chrono::NaiveDate;
 use sqlx::SqlitePool;
 use sqlx::sqlite::SqlitePoolOptions;
 use tempfile::TempDir;
 
-async fn service_on(bus: &ChangeBus) -> (AccountsService<SqliteAccountsRepository>, FirstStart) {
+/// The services the import uses, on one database, as the application starts them.
+struct Core<A = SqliteAccountsRepository> {
+    accounts: AccountsService<A>,
+    categories: CategoriesService<SqliteCategoriesRepository>,
+    transactions: TransactionsService<SqliteTransactionsRepository>,
+    storage: Storage,
+}
+
+async fn database() -> SqlitePool {
     let pool = SqlitePoolOptions::new()
         .max_connections(1)
         .connect("sqlite::memory:")
         .await
         .unwrap();
     sqlx::migrate!("./migrations").run(&pool).await.unwrap();
-    (
-        AccountsService::new(SqliteAccountsRepository::new(pool.clone()), bus.clone()),
-        FirstStart::on(&pool, bus),
-    )
+    pool
 }
 
-/// What the use case `first_start` needs besides the accounts: the transactions and the storage
-/// on the same database.
-struct FirstStart {
-    transactions: TransactionsService<SqliteTransactionsRepository>,
-    storage: Storage,
-}
-
-impl FirstStart {
-    fn on(pool: &SqlitePool, bus: &ChangeBus) -> Self {
-        Self {
+impl<A: AccountsRepository> Core<A> {
+    /// The services on `pool`, Budgeo started (ACC-030, TRX-010) in French.
+    async fn started(accounts: A, pool: &SqlitePool, bus: &ChangeBus) -> Self {
+        let core = Self {
+            accounts: AccountsService::new(accounts, bus.clone()),
+            categories: CategoriesService::new(
+                SqliteCategoriesRepository::new(pool.clone()),
+                bus.clone(),
+            ),
             transactions: TransactionsService::new(
                 SqliteTransactionsRepository::new(pool.clone()),
                 bus.clone(),
             ),
             storage: Storage::new(pool.clone()),
-        }
+        };
+        first_start::prepare_first_start(
+            &core.storage,
+            &core.accounts,
+            &core.transactions,
+            Language::Fr,
+        )
+        .await
+        .unwrap();
+        core
     }
 
-    /// ACC-030 and TRX-010, as the window runs them when Budgeo starts.
-    async fn run<A: AccountsRepository>(&self, accounts: &AccountsService<A>, language: Language) {
-        first_start::prepare_first_start(&self.storage, accounts, &self.transactions, language)
+    async fn run(&self, folder: &Path) -> Result<ImportResult, ImportError> {
+        self.run_with(folder, |_| {}).await
+    }
+
+    async fn run_with(
+        &self,
+        folder: &Path,
+        progress: impl FnMut(ImportProgress),
+    ) -> Result<ImportResult, ImportError> {
+        import_former_software(
+            &self.storage,
+            &self.accounts,
+            &self.categories,
+            folder,
+            Language::Fr,
+            today(),
+            progress,
+        )
+        .await
+    }
+
+    /// Every category's name, in the tree's order of the view (CAT-100).
+    async fn category_names(&self) -> Vec<String> {
+        self.categories
+            .categories()
             .await
-            .unwrap();
+            .unwrap()
+            .into_iter()
+            .map(|c| c.name)
+            .collect()
     }
 }
 
-async fn started() -> AccountsService<SqliteAccountsRepository> {
-    let (accounts, start) = service_on(&ChangeBus::default()).await;
-    start.run(&accounts, Language::Fr).await;
-    accounts
+async fn started_on(bus: &ChangeBus) -> Core {
+    let pool = database().await;
+    Core::started(SqliteAccountsRepository::new(pool.clone()), &pool, bus).await
+}
+
+async fn started() -> Core {
+    started_on(&ChangeBus::default()).await
 }
 
 fn today() -> NaiveDate {
@@ -121,20 +165,46 @@ fn report(groups: &[(&str, &[&str])]) -> String {
     text
 }
 
-fn folder() -> TempDir {
-    tempfile::tempdir().unwrap()
+/// The category report: a tree under the two kinds, each category with its level from 1 and
+/// its kind's word (`Dépense`, `Recette`).
+fn category_report(categories: &[(u32, &str, &str)]) -> String {
+    let mut text = String::from(
+        "  Dossier : Exemple                     Edition du 04/12/2026\r\n                 Liste des rubriques\r\n  Libellé                          Abrév.   Catégorie  Affect.\r\n",
+    );
+    let mut kind = "";
+    for (level, name, of) in categories {
+        if *level == 1 && *of != kind {
+            kind = of;
+            let root = if *of == "Dépense" {
+                "DÉPENSES"
+            } else {
+                "REVENUS"
+            };
+            text.push_str(&format!("  {root:<40}  {of}    Oui\r\n"));
+        }
+        let indent = " ".repeat(2 + 5 * *level as usize);
+        text.push_str(&format!("{indent}{name:<40}  {of}    Oui\r\n"));
+    }
+    text.push_str("                                         Page 1\r\n");
+    text
 }
 
-async fn run(
-    accounts: &AccountsService<SqliteAccountsRepository>,
-    folder: &Path,
-) -> Result<budgeo_lib::use_cases::import::ImportResult, ImportError> {
-    import_former_software(accounts, folder, Language::Fr, today(), |_| {}).await
+/// The payee export, its columns only.
+const PAYEE_EXPORT: &str = "Code;Lib;Abrev;Rub;Rmq\r\n";
+
+/// A folder that holds a category report with no category and a payee export: the files every
+/// import needs besides the account exports and the account group report (IMP-010).
+fn folder() -> TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), "Liste des rubriques.txt", &category_report(&[]));
+    write(dir.path(), "tiers.csv", PAYEE_EXPORT);
+    dir
 }
 
 #[tokio::test]
 async fn test_imp070_listed_accounts_are_created_open_in_their_group_with_no_holder() {
-    let accounts = started().await;
+    let core = started().await;
+    let accounts = &core.accounts;
     let dir = folder();
     write(
         dir.path(),
@@ -150,7 +220,7 @@ async fn test_imp070_listed_accounts_are_created_open_in_their_group_with_no_hol
             ("Epargne court terme", &["Livret"]),
         ]),
     );
-    let result = run(&accounts, dir.path()).await.unwrap();
+    let result = core.run(dir.path()).await.unwrap();
     assert_eq!(
         (
             result.created_open,
@@ -182,7 +252,8 @@ async fn test_imp070_listed_accounts_are_created_open_in_their_group_with_no_hol
 
 #[tokio::test]
 async fn test_imp080_unlisted_accounts_are_closed_in_to_sort_by_name() {
-    let accounts = started().await;
+    let core = started().await;
+    let accounts = &core.accounts;
     let dir = folder();
     write(dir.path(), "Zèbre.xml", &export("Zèbre", &["01/01/2001"]));
     write(dir.path(), "Ancien.xml", &export("Ancien", &["01/01/2002"]));
@@ -196,7 +267,7 @@ async fn test_imp080_unlisted_accounts_are_closed_in_to_sort_by_name() {
         "classeurs.txt",
         &report(&[("Courant", &["Courant"])]),
     );
-    let result = run(&accounts, dir.path()).await.unwrap();
+    let result = core.run(dir.path()).await.unwrap();
     assert_eq!((result.created_open, result.created_to_sort), (1, 2));
     let overview = accounts.accounts(&Default::default()).await.unwrap();
     let to_sort = overview
@@ -216,7 +287,8 @@ async fn test_imp080_unlisted_accounts_are_closed_in_to_sort_by_name() {
 
 #[tokio::test]
 async fn test_imp110_running_again_creates_nothing() {
-    let accounts = started().await;
+    let core = started().await;
+    let accounts = &core.accounts;
     let dir = folder();
     write(
         dir.path(),
@@ -229,9 +301,9 @@ async fn test_imp110_running_again_creates_nothing() {
         "classeurs.txt",
         &report(&[("Banques", &["Courant"])]),
     );
-    run(&accounts, dir.path()).await.unwrap();
+    core.run(dir.path()).await.unwrap();
     let before = accounts.accounts(&Default::default()).await.unwrap();
-    let again = run(&accounts, dir.path()).await.unwrap();
+    let again = core.run(dir.path()).await.unwrap();
     assert_eq!(
         (
             again.created_open,
@@ -249,7 +321,8 @@ async fn test_imp110_running_again_creates_nothing() {
 
 #[tokio::test]
 async fn test_imp040_an_export_with_no_transaction_is_named_by_its_file_and_opens_today() {
-    let accounts = started().await;
+    let core = started().await;
+    let accounts = &core.accounts;
     let dir = folder();
     write(dir.path(), "Compte titres.xml", "");
     write(
@@ -257,7 +330,7 @@ async fn test_imp040_an_export_with_no_transaction_is_named_by_its_file_and_open
         "classeurs.txt",
         &report(&[("Courant", &["Compte titres"])]),
     );
-    let result = run(&accounts, dir.path()).await.unwrap();
+    let result = core.run(dir.path()).await.unwrap();
     assert_eq!(result.created_open, 1);
     let overview = accounts.accounts(&Default::default()).await.unwrap();
     let account = &overview.account_groups[0].accounts[0];
@@ -269,7 +342,8 @@ async fn test_imp040_an_export_with_no_transaction_is_named_by_its_file_and_open
 
 #[tokio::test]
 async fn test_imp030_an_unreadable_export_is_refused_and_the_others_imported() {
-    let accounts = started().await;
+    let core = started().await;
+    let accounts = &core.accounts;
     let dir = folder();
     write(
         dir.path(),
@@ -291,7 +365,7 @@ async fn test_imp030_an_unreadable_export_is_refused_and_the_others_imported() {
         "classeurs.txt",
         &report(&[("Courant", &["Courant", "Abîmé"])]),
     );
-    let result = run(&accounts, dir.path()).await.unwrap();
+    let result = core.run(dir.path()).await.unwrap();
     assert_eq!(result.created_open, 1);
     let reasons: Vec<_> = result
         .refused
@@ -316,7 +390,7 @@ async fn test_imp030_an_unreadable_export_is_refused_and_the_others_imported() {
 
 #[tokio::test]
 async fn test_imp060_the_second_export_with_the_same_name_is_refused() {
-    let accounts = started().await;
+    let core = started().await;
     let dir = folder();
     write(dir.path(), "a.xml", &export("Courant", &["01/01/2003"]));
     write(dir.path(), "b.xml", &export("COURANT", &["01/01/2004"]));
@@ -325,7 +399,7 @@ async fn test_imp060_the_second_export_with_the_same_name_is_refused() {
         "classeurs.txt",
         &report(&[("Courant", &["Courant"])]),
     );
-    let result = run(&accounts, dir.path()).await.unwrap();
+    let result = core.run(dir.path()).await.unwrap();
     assert_eq!(result.created_open, 1);
     assert_eq!(result.refused.len(), 1);
     assert_eq!(result.refused[0].what, "b.xml");
@@ -334,25 +408,23 @@ async fn test_imp060_the_second_export_with_the_same_name_is_refused() {
 
 #[tokio::test]
 async fn test_imp090_a_name_too_long_is_refused() {
-    let accounts = started().await;
+    let core = started().await;
     let dir = folder();
     let long = "L".repeat(101);
     write(dir.path(), "long.xml", &export(&long, &["01/01/2003"]));
     write(dir.path(), "classeurs.txt", &report(&[("Courant", &[])]));
-    let result = run(&accounts, dir.path()).await.unwrap();
+    let result = core.run(dir.path()).await.unwrap();
     assert_eq!(result.created_to_sort, 0);
     assert_eq!(result.refused[0].reason, ImportRefusalReason::NameTooLong);
 }
 
 #[tokio::test]
 async fn test_imp020_a_folder_it_cannot_use_is_refused_and_nothing_changes() {
-    let accounts = started().await;
+    let core = started().await;
+    let accounts = &core.accounts;
     let before = accounts.accounts(&Default::default()).await.unwrap();
     let missing = folder().path().join("absent");
-    assert_eq!(
-        run(&accounts, &missing).await,
-        Err(ImportError::FolderUnreadable)
-    );
+    assert_eq!(core.run(&missing).await, Err(ImportError::FolderUnreadable));
 
     let no_export = folder();
     write(
@@ -361,7 +433,7 @@ async fn test_imp020_a_folder_it_cannot_use_is_refused_and_nothing_changes() {
         &report(&[("Courant", &[])]),
     );
     assert_eq!(
-        run(&accounts, no_export.path()).await,
+        core.run(no_export.path()).await,
         Err(ImportError::NoAccountExport)
     );
 
@@ -373,7 +445,7 @@ async fn test_imp020_a_folder_it_cannot_use_is_refused_and_nothing_changes() {
     );
     write(no_report.path(), "notes.txt", "Rien à voir.");
     assert_eq!(
-        run(&accounts, no_report.path()).await,
+        core.run(no_report.path()).await,
         Err(ImportError::NoAccountGroupReport)
     );
 
@@ -386,7 +458,7 @@ async fn test_imp020_a_folder_it_cannot_use_is_refused_and_nothing_changes() {
     write(two.path(), "a.txt", &report(&[("Courant", &[])]));
     write(two.path(), "b.txt", &report(&[("Courant", &[])]));
     assert_eq!(
-        run(&accounts, two.path()).await,
+        core.run(two.path()).await,
         Err(ImportError::SeveralAccountGroupReports)
     );
     assert_eq!(
@@ -398,8 +470,7 @@ async fn test_imp020_a_folder_it_cannot_use_is_refused_and_nothing_changes() {
 #[tokio::test]
 async fn test_imp120_the_import_records_only_creations_and_closings() {
     let bus = ChangeBus::default();
-    let (accounts, start) = service_on(&bus).await;
-    start.run(&accounts, Language::Fr).await;
+    let core = started_on(&bus).await;
     let mut changes = bus.subscribe();
     let dir = folder();
     write(
@@ -413,7 +484,7 @@ async fn test_imp120_the_import_records_only_creations_and_closings() {
         "classeurs.txt",
         &report(&[("Banques", &["Courant"])]),
     );
-    run(&accounts, dir.path()).await.unwrap();
+    core.run(dir.path()).await.unwrap();
     let mut facts = Vec::new();
     while let Ok(Change::Accounts { facts: more, .. }) = changes.try_recv() {
         facts.extend(more);
@@ -430,28 +501,23 @@ async fn test_imp120_the_import_records_only_creations_and_closings() {
 
 #[tokio::test]
 async fn test_imp140_the_import_says_how_far_it_has_gone() {
-    let accounts = started().await;
+    let core = started().await;
     let dir = folder();
     write(dir.path(), "a.xml", &export("A", &["01/01/2003"]));
     write(dir.path(), "b.xml", &export("B", &["01/01/2003"]));
     write(dir.path(), "classeurs.txt", &report(&[("Courant", &["A"])]));
     let mut seen = Vec::new();
-    import_former_software(
-        &accounts,
-        dir.path(),
-        Language::Fr,
-        today(),
-        |p: ImportProgress| seen.push((p.done, p.count)),
-    )
-    .await
-    .unwrap();
+    core.run_with(dir.path(), |p: ImportProgress| seen.push((p.done, p.count)))
+        .await
+        .unwrap();
     assert_eq!(seen.last(), Some(&(2, 2)));
     assert!(seen.windows(2).all(|w| w[0].0 <= w[1].0));
 }
 
 #[tokio::test]
 async fn test_imp020_xml_files_none_of_which_is_an_account_export_are_refused() {
-    let accounts = started().await;
+    let core = started().await;
+    let accounts = &core.accounts;
     let before = accounts.accounts(&Default::default()).await.unwrap();
     let dir = folder();
     write(
@@ -465,7 +531,7 @@ async fn test_imp020_xml_files_none_of_which_is_an_account_export_are_refused() 
         &report(&[("Courant", &["Courant"])]),
     );
     assert_eq!(
-        run(&accounts, dir.path()).await,
+        core.run(dir.path()).await,
         Err(ImportError::NoAccountExport)
     );
     assert_eq!(
@@ -476,7 +542,8 @@ async fn test_imp020_xml_files_none_of_which_is_an_account_export_are_refused() 
 
 #[tokio::test]
 async fn test_imp080_to_sort_follows_the_alphabet_an_accented_letter_beside_its_letter() {
-    let accounts = started().await;
+    let core = started().await;
+    let accounts = &core.accounts;
     let dir = folder();
     for name in ["Zèbre", "Épargne", "Ancien", "Fonds"] {
         write(
@@ -486,7 +553,7 @@ async fn test_imp080_to_sort_follows_the_alphabet_an_accented_letter_beside_its_
         );
     }
     write(dir.path(), "classeurs.txt", &report(&[("Courant", &[])]));
-    run(&accounts, dir.path()).await.unwrap();
+    core.run(dir.path()).await.unwrap();
     let overview = accounts.accounts(&Default::default()).await.unwrap();
     let to_sort = overview
         .account_groups
@@ -499,7 +566,7 @@ async fn test_imp080_to_sort_follows_the_alphabet_an_accented_letter_beside_its_
 
 #[tokio::test]
 async fn test_imp090_a_refused_account_group_refuses_its_accounts() {
-    let accounts = started().await;
+    let core = started().await;
     let dir = folder();
     let long = "G".repeat(101);
     write(
@@ -512,7 +579,7 @@ async fn test_imp090_a_refused_account_group_refuses_its_accounts() {
         "classeurs.txt",
         &report(&[(long.as_str(), &["Courant"])]),
     );
-    let result = run(&accounts, dir.path()).await.unwrap();
+    let result = core.run(dir.path()).await.unwrap();
     let reasons: Vec<_> = result
         .refused
         .iter()
@@ -522,7 +589,7 @@ async fn test_imp090_a_refused_account_group_refuses_its_accounts() {
         reasons,
         [
             (long.as_str(), ImportRefusalReason::NameTooLong),
-            ("Courant", ImportRefusalReason::NameTooLong),
+            ("Courant", ImportRefusalReason::AccountGroupRefused),
         ]
     );
     assert_eq!((result.created_open, result.created_to_sort), (0, 0));
@@ -530,7 +597,8 @@ async fn test_imp090_a_refused_account_group_refuses_its_accounts() {
 
 #[tokio::test]
 async fn test_imp040_a_listed_account_with_no_export_is_created_with_no_transaction() {
-    let accounts = started().await;
+    let core = started().await;
+    let accounts = &core.accounts;
     let dir = folder();
     write(
         dir.path(),
@@ -542,7 +610,7 @@ async fn test_imp040_a_listed_account_with_no_export_is_created_with_no_transact
         "classeurs.txt",
         &report(&[("Courant", &["courant", "Sans export"])]),
     );
-    let result = run(&accounts, dir.path()).await.unwrap();
+    let result = core.run(dir.path()).await.unwrap();
     assert_eq!(result.created_open, 2);
     let overview = accounts.accounts(&Default::default()).await.unwrap();
     let created: Vec<_> = overview.account_groups[0]
@@ -558,7 +626,7 @@ async fn test_imp040_a_listed_account_with_no_export_is_created_with_no_transact
 #[tokio::test]
 async fn test_imp030_an_export_that_cannot_be_read_at_all_is_refused() {
     use std::os::unix::fs::PermissionsExt;
-    let accounts = started().await;
+    let core = started().await;
     let dir = folder();
     write(
         dir.path(),
@@ -576,7 +644,7 @@ async fn test_imp030_an_export_that_cannot_be_read_at_all_is_refused() {
         "classeurs.txt",
         &report(&[("Courant", &["Courant", "Fermé"])]),
     );
-    let result = run(&accounts, dir.path()).await.unwrap();
+    let result = core.run(dir.path()).await.unwrap();
     assert_eq!(result.created_open, 1);
     assert_eq!(result.refused[0].what, "Fermé.xml");
     assert_eq!(
@@ -586,10 +654,19 @@ async fn test_imp030_an_export_that_cannot_be_read_at_all_is_refused() {
 }
 
 /// A repository whose writes fail once they hold an account of that name: a creation that
-/// fails (IMP-100).
+/// fails (IMP-200).
 struct Failing {
     inner: SqliteAccountsRepository,
     name: &'static str,
+}
+
+impl Failing {
+    fn holds(&self, book: &AccountBook) -> bool {
+        book.overview(&Default::default())
+            .account_groups
+            .iter()
+            .any(|g| g.accounts.iter().any(|a| a.name == self.name))
+    }
 }
 
 impl AccountsRepository for Failing {
@@ -603,18 +680,12 @@ impl AccountsRepository for Failing {
         after: &AccountBook,
         first_start: bool,
     ) -> Result<(), AccountsError> {
-        let holds = after
-            .overview(&Default::default())
-            .account_groups
-            .iter()
-            .any(|g| g.accounts.iter().any(|a| a.name == self.name));
-        if holds {
+        if self.holds(after) {
             return Err(AccountsError::StorageFailure);
         }
         self.inner.save(before, after, first_start).await
     }
 
-    /// The import writes through `save`: on the caller's unit of work, nothing fails.
     async fn save_in(
         &self,
         work: &mut UnitOfWork,
@@ -622,6 +693,9 @@ impl AccountsRepository for Failing {
         after: &AccountBook,
         first_start: bool,
     ) -> Result<(), AccountsError> {
+        if self.holds(after) {
+            return Err(AccountsError::StorageFailure);
+        }
         self.inner.save_in(work, before, after, first_start).await
     }
 
@@ -631,37 +705,393 @@ impl AccountsRepository for Failing {
 }
 
 #[tokio::test]
-async fn test_imp100_a_creation_that_fails_leaves_the_others() {
-    let pool = SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
-        .await
-        .unwrap();
-    sqlx::migrate!("./migrations").run(&pool).await.unwrap();
-    let repository = Failing {
+async fn test_imp200_a_creation_that_fails_undoes_the_whole_import() {
+    let pool = database().await;
+    let failing = Failing {
         inner: SqliteAccountsRepository::new(pool.clone()),
         name: "Défaillant",
     };
     let bus = ChangeBus::default();
-    let accounts = AccountsService::new(repository, bus.clone());
-    FirstStart::on(&pool, &bus)
-        .run(&accounts, Language::Fr)
-        .await;
+    let core = Core::started(failing, &pool, &bus).await;
+    let accounts_before = core.accounts.accounts(&Default::default()).await.unwrap();
+    let mut changes = bus.subscribe();
     let dir = folder();
     write(dir.path(), "a.xml", &export("Défaillant", &["01/01/2003"]));
     write(dir.path(), "b.xml", &export("Courant", &["01/01/2003"]));
     write(
         dir.path(),
         "classeurs.txt",
-        &report(&[("Courant", &["Défaillant", "Courant"])]),
+        &report(&[("Nouveau classeur", &["Défaillant", "Courant"])]),
     );
-    let result = import_former_software(&accounts, dir.path(), Language::Fr, today(), |_| {})
+    write(
+        dir.path(),
+        "Liste des rubriques.txt",
+        &category_report(&[(1, "Maison", "Dépense")]),
+    );
+    assert_eq!(core.run(dir.path()).await, Err(ImportError::StorageFailure));
+    assert_eq!(
+        core.accounts.accounts(&Default::default()).await.unwrap(),
+        accounts_before
+    );
+    assert!(core.category_names().await.is_empty());
+    assert!(changes.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn test_imp150_categories_are_created_at_their_place_in_the_report_order() {
+    let core = started().await;
+    let dir = folder();
+    write(
+        dir.path(),
+        "Courant.xml",
+        &export("Courant", &["01/01/2003"]),
+    );
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Courant", &["Courant"])]),
+    );
+    write(
+        dir.path(),
+        "Liste des rubriques.txt",
+        &category_report(&[
+            (1, "Maison", "Dépense"),
+            (2, "Loyer", "Dépense"),
+            (3, "Charges", "Dépense"),
+            (2, "Énergie", "Recette"),
+            (1, "Salaire", "Recette"),
+        ]),
+    );
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(
+        (result.categories_created, result.categories_already_there),
+        (5, 0)
+    );
+    let tree = core.categories.categories().await.unwrap();
+    let node = |name: &str| tree.iter().find(|c| c.name == name).unwrap().clone();
+    let id = |name: &str| Some(node(name).category_id);
+    assert_eq!(
+        (node("Maison").level, node("Maison").kind),
+        (1, Kind::Expense)
+    );
+    assert_eq!(node("Loyer").category_group_id, id("Maison"));
+    assert_eq!(
+        (node("Charges").level, node("Charges").category_group_id),
+        (3, id("Loyer"))
+    );
+    // Under an expense, "Énergie" is an expense, whatever the report says (CAT-020).
+    assert_eq!(node("Énergie").kind, Kind::Expense);
+    assert_eq!((node("Énergie").position, node("Loyer").position), (2, 1));
+    assert_eq!(
+        (node("Salaire").level, node("Salaire").kind),
+        (1, Kind::Income)
+    );
+}
+
+#[tokio::test]
+async fn test_imp110_existing_categories_are_kept_and_counted_already_there() {
+    let core = started().await;
+    let (house, _) = core
+        .categories
+        .create_category(
+            "maison",
+            &Place::Top {
+                kind: Kind::Expense,
+            },
+        )
         .await
         .unwrap();
-    assert_eq!(result.created_open, 1);
-    assert_eq!(result.refused[0].what, "Défaillant");
+    let dir = folder();
+    write(
+        dir.path(),
+        "Courant.xml",
+        &export("Courant", &["01/01/2003"]),
+    );
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Courant", &["Courant"])]),
+    );
+    write(
+        dir.path(),
+        "Liste des rubriques.txt",
+        &category_report(&[(1, "Maison", "Dépense"), (2, "Loyer", "Dépense")]),
+    );
+    let first = core.run(dir.path()).await.unwrap();
     assert_eq!(
-        result.refused[0].reason,
-        ImportRefusalReason::CreationFailed
+        (first.categories_created, first.categories_already_there),
+        (1, 1)
+    );
+    let tree = core.categories.categories().await.unwrap();
+    let rent = tree.iter().find(|c| c.name == "Loyer").unwrap();
+    assert_eq!(rent.category_group_id, Some(house));
+    let again = core.run(dir.path()).await.unwrap();
+    assert_eq!(
+        (again.categories_created, again.categories_already_there),
+        (0, 2)
+    );
+    assert_eq!(core.category_names().await.len(), 2);
+}
+
+#[tokio::test]
+async fn test_imp160_invalid_categories_are_refused_with_those_under_them() {
+    let core = started().await;
+    let dir = folder();
+    write(
+        dir.path(),
+        "Courant.xml",
+        &export("Courant", &["01/01/2003"]),
+    );
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Courant", &["Courant"])]),
+    );
+    let long = "L".repeat(101);
+    write(
+        dir.path(),
+        "Liste des rubriques.txt",
+        &category_report(&[
+            (1, "Maison", "Dépense"),
+            (2, "Un", "Dépense"),
+            (3, "Deux", "Dépense"),
+            (4, "Trois", "Dépense"),
+            (5, "Quatre", "Dépense"),
+            (6, "Cinq", "Dépense"),
+            (1, "maison", "Recette"),
+            (2, "Sous maison", "Recette"),
+            (1, &long, "Recette"),
+            (2, "Prime", "Recette"),
+            (1, "Salaire", "Recette"),
+            (1, "Prime", "Recette"),
+        ]),
+    );
+    let result = core.run(dir.path()).await.unwrap();
+    let refused: Vec<(String, ImportRefusalReason)> = result
+        .refused
+        .into_iter()
+        .map(|r| (r.what, r.reason))
+        .collect();
+    assert_eq!(
+        refused,
+        vec![
+            ("Quatre".to_owned(), ImportRefusalReason::TooDeep),
+            ("Cinq".to_owned(), ImportRefusalReason::CategoryGroupRefused),
+            (
+                "maison".to_owned(),
+                ImportRefusalReason::CategoryNameRepeated
+            ),
+            (
+                "Sous maison".to_owned(),
+                ImportRefusalReason::CategoryGroupRefused
+            ),
+            (long, ImportRefusalReason::NameTooLong),
+            (
+                "Prime".to_owned(),
+                ImportRefusalReason::CategoryGroupRefused
+            ),
+            (
+                "Prime".to_owned(),
+                ImportRefusalReason::CategoryNameRepeated
+            ),
+        ]
+    );
+    assert_eq!(
+        (result.categories_created, result.categories_already_there),
+        (5, 0)
+    );
+}
+
+#[tokio::test]
+async fn test_imp020_a_folder_without_its_category_report_or_payee_export_is_refused() {
+    let core = started().await;
+    let with = |name: &str, text: &str| {
+        let dir = folder();
+        write(
+            dir.path(),
+            "Courant.xml",
+            &export("Courant", &["01/01/2003"]),
+        );
+        write(
+            dir.path(),
+            "classeurs.txt",
+            &report(&[("Courant", &["Courant"])]),
+        );
+        write(dir.path(), name, text);
+        dir
+    };
+    let no_report = with("autre.txt", "rien");
+    std::fs::remove_file(no_report.path().join("Liste des rubriques.txt")).unwrap();
+    assert_eq!(
+        core.run(no_report.path()).await,
+        Err(ImportError::NoCategoryReport)
+    );
+    let two_reports = with("copie.txt", &category_report(&[]));
+    assert_eq!(
+        core.run(two_reports.path()).await,
+        Err(ImportError::SeveralCategoryReports)
+    );
+    let unreadable = with(
+        "Liste des rubriques.txt",
+        "  Liste des rubriques\r\n  Libellé\r\n  DÉPENSES\r\n",
+    );
+    assert_eq!(
+        core.run(unreadable.path()).await,
+        Err(ImportError::CategoryReportUnreadable)
+    );
+    let no_payees = with("autre.txt", "rien");
+    std::fs::remove_file(no_payees.path().join("tiers.csv")).unwrap();
+    assert_eq!(
+        core.run(no_payees.path()).await,
+        Err(ImportError::NoPayeeExport)
+    );
+    let two_payees = with("copie.csv", PAYEE_EXPORT);
+    assert_eq!(
+        core.run(two_payees.path()).await,
+        Err(ImportError::SeveralPayeeExports)
+    );
+    let other_csv = with("tiers.csv", "Nom;Adresse\r\n");
+    assert_eq!(
+        core.run(other_csv.path()).await,
+        Err(ImportError::NotAPayeeExport)
+    );
+    assert!(core.category_names().await.is_empty());
+    assert_eq!(
+        core.accounts
+            .accounts(&Default::default())
+            .await
+            .unwrap()
+            .account_groups[0]
+            .accounts
+            .len(),
+        0
+    );
+}
+
+/// A category table that refuses every insertion: the import's last write fails (IMP-200).
+const CATEGORIES_UNWRITABLE: &str = "\
+    CREATE TRIGGER category_insert_fails BEFORE INSERT ON category \
+      BEGIN SELECT RAISE(ABORT, 'unwritable'); END;";
+
+#[tokio::test]
+async fn test_imp200_categories_that_cannot_be_written_undo_the_accounts_too() {
+    let pool = database().await;
+    let bus = ChangeBus::default();
+    let core = Core::started(SqliteAccountsRepository::new(pool.clone()), &pool, &bus).await;
+    let accounts_before = core.accounts.accounts(&Default::default()).await.unwrap();
+    sqlx::raw_sql(CATEGORIES_UNWRITABLE)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut changes = bus.subscribe();
+    let dir = folder();
+    write(dir.path(), "a.xml", &export("Courant", &["01/01/2003"]));
+    write(dir.path(), "b.xml", &export("Ancien", &["01/01/2001"]));
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Nouveau classeur", &["Courant"])]),
+    );
+    write(
+        dir.path(),
+        "Liste des rubriques.txt",
+        &category_report(&[(1, "Maison", "Dépense")]),
+    );
+    assert_eq!(core.run(dir.path()).await, Err(ImportError::StorageFailure));
+    assert_eq!(
+        core.accounts.accounts(&Default::default()).await.unwrap(),
+        accounts_before
+    );
+    assert!(changes.try_recv().is_err());
+    // IMP-200: running it again brings everything.
+    sqlx::raw_sql("DROP TRIGGER category_insert_fails")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(
+        (
+            result.created_open,
+            result.created_to_sort,
+            result.categories_created
+        ),
+        (1, 1, 1)
+    );
+}
+
+#[tokio::test]
+async fn test_imp020_an_unusable_report_or_payee_export_refuses_the_folder() {
+    let core = started().await;
+    let with = |name: &str, text: &str| {
+        let dir = folder();
+        write(
+            dir.path(),
+            "Courant.xml",
+            &export("Courant", &["01/01/2003"]),
+        );
+        write(
+            dir.path(),
+            "classeurs.txt",
+            &report(&[("Courant", &["Courant"])]),
+        );
+        write(dir.path(), name, text);
+        dir
+    };
+    let no_headings = with(
+        "classeurs.txt",
+        "  Dossier : Exemple\r\n      Détail des soldes par classeur\r\n  En Euros\r\n",
+    );
+    assert_eq!(
+        core.run(no_headings.path()).await,
+        Err(ImportError::AccountGroupReportUnreadable)
+    );
+    // Another CSV file beside the payee export is not a second payee export.
+    let other_csv = with("autre.csv", "Nom;Adresse\r\n");
+    assert!(core.run(other_csv.path()).await.is_ok());
+    let unopened = with("tiers.csv", PAYEE_EXPORT);
+    let payees = unopened.path().join("tiers.csv");
+    std::fs::set_permissions(&payees, std::os::unix::fs::PermissionsExt::from_mode(0o000)).unwrap();
+    if std::fs::read(&payees).is_err() {
+        assert_eq!(
+            core.run(unopened.path()).await,
+            Err(ImportError::PayeeExportUnreadable)
+        );
+    }
+}
+
+#[tokio::test]
+async fn test_imp120_the_import_records_category_created_and_no_other_category_fact() {
+    let bus = ChangeBus::default();
+    let core = started_on(&bus).await;
+    let mut changes = bus.subscribe();
+    let dir = folder();
+    write(
+        dir.path(),
+        "Courant.xml",
+        &export("Courant", &["01/01/2003"]),
+    );
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Courant", &["Courant"])]),
+    );
+    write(
+        dir.path(),
+        "Liste des rubriques.txt",
+        &category_report(&[(1, "Maison", "Dépense"), (2, "Loyer", "Dépense")]),
+    );
+    core.run(dir.path()).await.unwrap();
+    let mut facts = Vec::new();
+    while let Ok(change) = changes.try_recv() {
+        if let Change::Categories { facts: more } = change {
+            facts.extend(more);
+        }
+    }
+    assert_eq!(
+        facts,
+        [
+            CategoriesFact::CategoryCreated,
+            CategoriesFact::CategoryCreated
+        ]
     );
 }

@@ -1,7 +1,10 @@
 import type { ImportError, ImportRefusalReason, ImportResult } from "../../bindings";
 
-/** IMV-090, IMV-120: the message of a folder the import refused; null for any other failure. */
-export function refusedFolderMessage(error: ImportError): string | null {
+/**
+ * IMV-090, IMV-120, IMV-150: the message of an import refused or that could not finish. A
+ * failure that is not an `ImportError` reaches the view as `storage_failure` (the gateway).
+ */
+export function failureMessage(error: ImportError): string {
   switch (error.code) {
     case "folder_unreadable":
       return "import.folderUnreadable";
@@ -11,10 +14,26 @@ export function refusedFolderMessage(error: ImportError): string | null {
       return "import.noAccountGroupReport";
     case "several_account_group_reports":
       return "import.severalAccountGroupReports";
+    case "account_group_report_unreadable":
+      return "import.accountGroupReportUnreadable";
+    case "no_category_report":
+      return "import.noCategoryReport";
+    case "several_category_reports":
+      return "import.severalCategoryReports";
+    case "category_report_unreadable":
+      return "import.categoryReportUnreadable";
+    case "no_payee_export":
+      return "import.noPayeeExport";
+    case "several_payee_exports":
+      return "import.severalPayeeExports";
+    case "payee_export_unreadable":
+      return "import.payeeExportUnreadable";
+    case "not_a_payee_export":
+      return "import.notAPayeeExport";
     case "no_folder_chosen":
       return "import.noFolder";
-    default:
-      return null;
+    case "storage_failure":
+      return "import.couldNotFinish";
   }
 }
 
@@ -33,17 +52,38 @@ export function refusalMessage(reason: ImportRefusalReason): [string] | [string,
       return ["import.nameEmpty"];
     case "name_too_long":
       return ["import.nameTooLong"];
-    case "creation_failed":
-      return ["conventions.changeFailed"];
+    case "account_group_refused":
+      return ["import.accountGroupRefused"];
+    case "category_name_repeated":
+      return ["import.categoryNameRepeated"];
+    case "too_deep":
+      return ["import.tooDeep"];
+    case "category_group_refused":
+      return ["import.categoryGroupRefused"];
   }
 }
 
-/** IMV-100: what the import brought, each part's translation key with its count. */
-export function summaryParts(result: ImportResult): Record<string, [string, number]> {
-  return {
-    imported: ["import.imported", result.created_open],
-    groups: ["import.groupsCreated", result.account_groups_created],
-    sorted: ["import.sorted", result.created_to_sort],
-    there: ["import.alreadyThere", result.already_there],
-  };
+/**
+ * IMV-100: what the import brought, one line per kind of item: the line's translation key,
+ * and each part's translation key with its count.
+ */
+export function summaryLines(result: ImportResult): [string, Record<string, [string, number]>][] {
+  return [
+    [
+      "import.summary",
+      {
+        imported: ["import.imported", result.created_open],
+        groups: ["import.groupsCreated", result.account_groups_created],
+        sorted: ["import.sorted", result.created_to_sort],
+        there: ["import.alreadyThere", result.already_there],
+      },
+    ],
+    [
+      "import.summaryCategories",
+      {
+        categories: ["import.categoriesImported", result.categories_created],
+        categoriesThere: ["import.categoriesAlreadyThere", result.categories_already_there],
+      },
+    ],
+  ];
 }

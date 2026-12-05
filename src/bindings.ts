@@ -243,7 +243,10 @@ export type HolderSummary = {
 	account_count: number,
 };
 
-/**  Why the import was refused before it changed anything (IMP-020), or stopped (IMP-100). */
+/**
+ *  Why the import was refused before it changed anything (IMP-020), or could not finish
+ *  (IMP-200).
+ */
 export type ImportError = 
 /**  The folder does not exist or cannot be read (IMP-020). */
 { code: "folder_unreadable" } | 
@@ -253,9 +256,28 @@ export type ImportError =
 { code: "no_account_group_report" } | 
 /**  IMP-020. */
 { code: "several_account_group_reports" } | 
+/**  The account group report has no column headings (IMP-020). */
+{ code: "account_group_report_unreadable" } | 
+/**  IMP-020. */
+{ code: "no_category_report" } | 
+/**  IMP-020. */
+{ code: "several_category_reports" } | 
+/**  The category report holds a line the import cannot read (IMP-020). */
+{ code: "category_report_unreadable" } | 
+/**  IMP-020. */
+{ code: "no_payee_export" } | 
+/**  IMP-020. */
+{ code: "several_payee_exports" } | 
+/**  The payee export cannot be opened (IMP-020). */
+{ code: "payee_export_unreadable" } | 
+/**  The folder's one CSV file is not the payee export (IMP-020). */
+{ code: "not_a_payee_export" } | 
 /**  No folder was chosen before the import (IMV-120). */
 { code: "no_folder_chosen" } | 
-/**  The accounts could not be read; nothing was created (IMP-100). */
+/**
+ *  A creation failed, or the stored data could not be read: nothing was imported
+ *  (IMP-200).
+ */
 { code: "storage_failure" };
 
 /**  How far the import has gone: account exports gone through, of how many (IMP-140). */
@@ -265,8 +287,8 @@ export type ImportProgress = {
 };
 
 /**
- *  One thing the import refused: an account export by its file's name, or an account or
- *  account group by its name.
+ *  One thing the import refused: an account export by its file's name, or an account, an
+ *  account group or a category by its name.
  */
 export type ImportRefusal = {
 	what: string,
@@ -274,12 +296,20 @@ export type ImportRefusal = {
 };
 
 /**
- *  Why an account export, an account or an account group was refused (IMP-030, IMP-060,
- *  IMP-090), or not created (IMP-100).
+ *  Why an account export, an account, an account group or a category was refused (IMP-030,
+ *  IMP-060, IMP-090, IMP-160).
  */
 export type ImportRefusalReason = { code: "unreadable"; line: number } | 
 /**  The file could not be read at all. */
-{ code: "file_unreadable" } | { code: "not_an_account_export" } | { code: "name_repeated" } | { code: "name_empty" } | { code: "name_too_long" } | { code: "creation_failed" };
+{ code: "file_unreadable" } | { code: "not_an_account_export" } | { code: "name_repeated" } | { code: "name_empty" } | { code: "name_too_long" } | 
+/**  An account of a refused account group (IMP-090). */
+{ code: "account_group_refused" } | 
+/**  A category of the report whose name an earlier one has (IMP-160). */
+{ code: "category_name_repeated" } | 
+/**  A category below level 4 (IMP-160). */
+{ code: "too_deep" } | 
+/**  A category under a refused one (IMP-160). */
+{ code: "category_group_refused" };
 
 /**  The import result (IMP-130). */
 export type ImportResult = {
@@ -287,6 +317,8 @@ export type ImportResult = {
 	created_to_sort: number,
 	already_there: number,
 	account_groups_created: number,
+	categories_created: number,
+	categories_already_there: number,
 	refused: ImportRefusal[],
 };
 
