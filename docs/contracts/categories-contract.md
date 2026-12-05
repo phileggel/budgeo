@@ -82,7 +82,7 @@ contract) reads for the category tree. In Windows-1252.
 - **Its tree**: the report's distinct indentations, from the least, are the levels: the least
   indented lines are the two kinds (`DÉPENSES`, `REVENUS`), not categories; the next are
   level 1, and so on. A category of level 1 goes at the top of the kind its own line's word
-  gives; a deeper one under the category above it (IMP-150).
+  gives; a deeper one under the nearest category above it one level up (IMP-150).
 - **Unreadable** (IMP-020, `category_report_unreadable`): no page has column headings, a line
   holds no kind's word, the first line is not a kind, or a line is more than one level below
   the one above it.
@@ -115,3 +115,5 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
   from `core/categories.md` (CAT-090) (#94).
 - 2026-12-05 — the former software's category report, read by the import, from
   `core/import.md` (IMP-020, IMP-150) (#84).
+- 2026-12-05 — the category report's tree: a deeper category goes under the nearest category
+  above it one level up, from `core/import.md` (IMP-150).

@@ -1210,7 +1210,7 @@ async fn test_imp170_payees_are_created_with_their_note_and_default_category() {
     assert_eq!(
         (
             result.payees_created,
-            result.payees_created_with_category,
+            result.payees_created_with_default_category,
             result.payees_already_there
         ),
         (4, 3, 0)
@@ -1253,7 +1253,10 @@ async fn test_imp190_a_code_designates_no_category_without_a_single_most_counted
     );
     let result = core.run(dir.path()).await.unwrap();
     assert_eq!(
-        (result.payees_created, result.payees_created_with_category),
+        (
+            result.payees_created,
+            result.payees_created_with_default_category
+        ),
         (5, 0)
     );
     assert!(

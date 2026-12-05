@@ -135,7 +135,7 @@ pub struct ImportResult {
     pub categories_created: u32,
     pub categories_already_there: u32,
     pub payees_created: u32,
-    pub payees_created_with_category: u32,
+    pub payees_created_with_default_category: u32,
     pub payees_already_there: u32,
     pub refused: Vec<ImportRefusal>,
 }
@@ -703,7 +703,7 @@ fn plan_payees(
         let default_category_id = code
             .and_then(|code| defaults.get(&code))
             .map(|id| DefaultCategoryId(id.0.clone()));
-        let with_category = default_category_id.is_some();
+        let with_default_category = default_category_id.is_some();
         let values = PayeeValues {
             name: name.clone(),
             default_category_id,
@@ -713,8 +713,8 @@ fn plan_payees(
             Ok((_, created)) => {
                 facts.extend(created);
                 result.payees_created += 1;
-                if with_category {
-                    result.payees_created_with_category += 1;
+                if with_default_category {
+                    result.payees_created_with_default_category += 1;
                 }
             }
             Err(PayeesError::Refused { refusals }) => {

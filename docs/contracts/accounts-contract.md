@@ -87,7 +87,7 @@
   folder holds (IMP-140).
 - **`ImportResult`**: `created_open: u32`, `created_to_sort: u32`, `already_there: u32`,
   `account_groups_created: u32`, `categories_created: u32`, `categories_already_there: u32`,
-  `payees_created: u32`, `payees_created_with_category: u32` (of those created),
+  `payees_created: u32`, `payees_created_with_default_category: u32` (of those created),
   `payees_already_there: u32`, `refused: Vec<ImportRefusal>` (IMP-130).
 - **`ImportRefusal`**: `what: String`, an account export by its file's name, or an account, an
   account group, a category or a payee by its name; `reason: ImportRefusalReason`.
@@ -101,9 +101,7 @@
   `account_group_report_unreadable`, `no_category_report`, `several_category_reports`,
   `category_report_unreadable`, `no_payee_export`, `several_payee_exports`,
   `payee_export_unreadable`, `not_a_payee_export` (IMP-020); `storage_failure`: the stored data
-  could not be read or written, and nothing was imported (IMP-200). The two reports are known
-  by their title, so a text file that is not one is neither: IMP-020's "is not one" is then
-  the report missing.
+  could not be read or written, and nothing was imported (IMP-200).
 - **`AccountGroupId`, `BankId`, `HolderId`, `AccountId`**: `struct AccountGroupId(String)`,
   `struct BankId(String)`, `struct HolderId(String)`, `struct AccountId(String)`, each an
   identity the core makes (a UUID), never reused; a `string` in TypeScript.
@@ -277,3 +275,5 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
   `payees_already_there`, `payee_name_repeated`, `note_too_long`, and what an account export
   gives IMP-190, from `core/import.md` (IMP-110 to IMP-130, IMP-170 to IMP-200) and
   `surfaces/frontend/import.md` (IMV-100, IMV-110) (#85).
+- 2026-12-05 — `payees_created_with_category` renamed `payees_created_with_default_category`,
+  as the glossary names it, from `core/import.md` (IMP-130).
