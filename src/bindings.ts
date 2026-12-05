@@ -280,6 +280,9 @@ export type ImportError =
  */
 { code: "storage_failure" };
 
+/**  Where a refused category or payee is: its line in its file, from 1 (IMP-135). */
+export type ImportLine = { file: "category_report"; line: number } | { file: "payee_export"; line: number };
+
 /**  How far the import has gone: account exports gone through, of how many (IMP-140). */
 export type ImportProgress = {
 	done: number,
@@ -288,10 +291,12 @@ export type ImportProgress = {
 
 /**
  *  One thing the import refused: an account export by its file's name, or an account, an
- *  account group, a category or a payee by its name.
+ *  account group, a category or a payee by its name, as read; a category or a payee whose name
+ *  is empty also by its line (IMP-135).
  */
 export type ImportRefusal = {
 	what: string,
+	at: ImportLine | null,
 	reason: ImportRefusalReason,
 };
 
