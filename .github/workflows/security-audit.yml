@@ -1,6 +1,8 @@
 name: Security audit
 
-# The known vulnerabilities of the npm and Cargo dependencies, weekly (#39). A failure opens a
+# The known vulnerabilities of the npm and Cargo dependencies, weekly (#39), by the shared
+# workflow of phileggel/tauri-ci: it pins cargo-audit and raises it for every project, so the
+# unpinned install of #55 no longer applies (owner's decision of 2026-12-05). A failure opens a
 # `security` issue, or comments on the one already open. GITHUB_TOKEN cannot add it to the
 # Project: /flow:plan-batch lists open issues not on the Project, so the next batch plans it.
 
@@ -9,8 +11,7 @@ on:
     - cron: "17 6 * * 1"
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: security-audit
@@ -18,46 +19,27 @@ concurrency:
 
 jobs:
   audit:
-    name: Audit
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    uses: phileggel/tauri-ci/.github/workflows/security-audit.yml@9dd0788730195cfc522fca5271216c3df14f9eb5 # v0.4.1
     permissions:
       contents: read
+
+  report:
+    name: Open or update the security issue
+    needs: audit
+    # The audit job failed: an audit found a vulnerability or could not run. The run stays
+    # red through the audit job itself.
+    if: failure()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
       issues: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      - name: Install the Rust toolchain of rust-toolchain.toml
-        run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: src-tauri
-          shared-key: security-audit
-      - name: Install cargo-audit
-        # A prebuilt binary at its latest version: nothing compiles, and no version pin is
-        # left behind for nobody to raise (#55). The action itself is pinned by its SHA.
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
-        with:
-          tool: cargo-audit
-      - name: Audit the npm dependencies
-        id: npm
-        continue-on-error: true
-        run: npm audit --audit-level=low --omit=dev
-      - name: Audit the Cargo dependencies
-        id: cargo
-        continue-on-error: true
-        run: cargo audit --file src-tauri/Cargo.lock
       - name: Open or update the security issue
-        if: steps.npm.outcome == 'failure' || steps.cargo.outcome == 'failure'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          NPM: ${{ steps.npm.outcome }}
-          CARGO: ${{ steps.cargo.outcome }}
+          NPM: ${{ needs.audit.outputs.npm || 'did not run' }}
+          CARGO: ${{ needs.audit.outputs.cargo || 'did not run' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
@@ -98,4 +80,3 @@ jobs:
           else
             gh issue create --title "$title" --label security --label task --label size:S --body-file "$body_file"
           fi
-          exit 1
