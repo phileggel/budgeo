@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { App } from "./App";
 import { shellGateway } from "./features/shell/gateway";
 import { renderWithCache } from "./test-support";
@@ -245,7 +245,8 @@ describe("App (#37: the window reads through the shell's gateway)", () => {
     vi.mocked(shellGateway.checkForNewerVersion).mockResolvedValue({ version: "0.3.0" });
     renderWithCache(<App />);
     expect(await screen.findByRole("button", { name: "Installer" })).toBeInTheDocument();
-    expect(navigationOpen()).toBe(true);
+    // The update state reaches the shell once the foot has drawn it.
+    await waitFor(() => expect(navigationOpen()).toBe(true));
     ctrlB();
     expect(navigationOpen()).toBe(true);
     const close = screen.getByRole("button", { name: "Fermer la navigation" });
