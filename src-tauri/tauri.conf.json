@@ -1,6 +1,6 @@
 {
   "productName": "Budgeo",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "identifier": "com.phileggel.budgeo",
   "build": {
     "beforeDevCommand": "npm run dev",
