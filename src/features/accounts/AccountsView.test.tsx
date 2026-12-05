@@ -456,6 +456,50 @@ describe("view accounts (ACV, UXC)", () => {
     ).toBeInTheDocument();
   });
 
+  it("ACV-560: a view under 1,050 pixels hides Bank and Holders; its keys act as in list", async () => {
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1_049);
+    try {
+      await shown();
+      expect(screen.queryByRole("columnheader", { name: "Banque" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("columnheader", { name: "Titulaires" })).not.toBeInTheDocument();
+      expect(screen.getByRole("columnheader", { name: "Type" })).toBeInTheDocument();
+      // Each row loses the same two cells: name, type, both balances, menu.
+      const row = screen.getByRole("row", { name: /Compte courant/ });
+      expect(within(row).getAllByRole("cell")).toHaveLength(5);
+      expect(within(row).queryByText("Moi")).not.toBeInTheDocument();
+      // ACV-560: closed-shown is drawn as list-narrow too.
+      press("h", { ctrlKey: true });
+      const closed = await screen.findByRole("row", { name: /Ancien compte/ });
+      expect(within(closed).getAllByRole("cell")).toHaveLength(5);
+      // ACV-560: every key of list acts as in it.
+      press("ArrowDown");
+      expect(screen.getByRole("row", { name: /Compte joint/ })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    } finally {
+      width.mockRestore();
+    }
+  });
+
+  it("ACV-560: a view of 1,050 pixels shows every column", async () => {
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1_050);
+    try {
+      await shown();
+      expect(screen.getByRole("columnheader", { name: "Banque" })).toBeInTheDocument();
+      expect(screen.getByRole("columnheader", { name: "Titulaires" })).toBeInTheDocument();
+    } finally {
+      width.mockRestore();
+    }
+  });
+
+  it("ACV-570: an account's name is cut to its column and shows whole on hover", async () => {
+    await shown();
+    const name = screen.getByText("Compte courant");
+    expect(name).toHaveClass("truncate");
+    expect(name).toHaveAttribute("title", "Compte courant");
+  });
+
   it("ADR-002: the view reads again when the core's changes touch the accounts", async () => {
     let changed: (changes: Changes) => void = () => {};
     vi.mocked(sharedGateway.onChanges).mockImplementation(async (onChanges) => {

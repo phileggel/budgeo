@@ -10,12 +10,16 @@ import { Menu, type MenuEntry } from "../../ui/Menu";
 import { useShortcuts } from "../../ui/shortcuts";
 import { droppedPosition, useDragReorder } from "../../ui/useDragReorder";
 import { nextSelection } from "../shared/lists";
+import { useElementSize } from "../shared/useElementSize";
 import { AccountDialog } from "./AccountDialog";
 import { AccountRow } from "./AccountRow";
 import { CloseDialog } from "./CloseDialog";
 import { ListsDialog } from "./ListsDialog";
 import { isClosed, shownAccounts, shownGroups } from "./presenter";
 import { useAccountWrites } from "./useAccounts";
+
+/** ACV-560: under this width, in pixels, the view is narrow. */
+const NARROW = 1_050;
 
 /** The controls Enter acts on by itself. */
 const CONTROLS = "button, a, input, select, textarea";
@@ -53,6 +57,13 @@ export function AccountsList({
   const [message, setMessage] = useState<string | null>(null);
   const pending = useRef<string | null>(null);
   const table = useRef<HTMLTableSectionElement>(null);
+  const view = useRef<HTMLElement>(null);
+  // ACV-560: a narrow view draws the list as list-narrow, Bank and Holders hidden. A view
+  // not yet measured (width 0) is not narrow.
+  const { width } = useElementSize(view);
+  const narrow = width > 0 && width < NARROW;
+  /** The table's columns: Bank and Holders are the two a narrow view hides. */
+  const columns = narrow ? 5 : 7;
 
   const groups = useMemo(() => shownGroups(overview, showClosed), [overview, showClosed]);
   const shown = useMemo(() => shownAccounts(groups), [groups]);
@@ -281,14 +292,14 @@ export function AccountsList({
   /** The drop line, between two rows of the dragged account's group (UXC-460). */
   const line = (
     <tr aria-hidden id="accounts-drop-line">
-      <td colSpan={7} className="relative h-0 p-0">
+      <td colSpan={columns} className="relative h-0 p-0">
         <div className="absolute -top-px right-0 left-2 h-0.5 bg-accent" />
       </td>
     </tr>
   );
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col">
+    <section ref={view} className="flex min-h-0 flex-1 flex-col">
       <header className="flex items-end justify-between border-b border-line px-5 pt-4 pb-3">
         <h1 className="text-xl font-semibold">{t("accounts.title")}</h1>
         {allAccounts.length > 0 && (
@@ -335,21 +346,27 @@ export function AccountsList({
               />
             </KeyTip>
           </div>
-          <table className="w-full border-collapse select-none">
+          <table className="w-full table-fixed border-collapse select-none">
             <thead>
               <tr className="text-left text-small font-semibold tracking-wider text-muted uppercase">
                 <th className="border-b border-line-strong px-5 py-1.5">
                   {t("accounts.columnAccount")}
                 </th>
-                <th className="w-[170px] border-b border-line-strong px-5">
+                <th
+                  className={`${narrow ? "w-[120px]" : "w-[170px]"} border-b border-line-strong px-5`}
+                >
                   {t("accounts.columnType")}
                 </th>
-                <th className="w-[150px] border-b border-line-strong px-5">
-                  {t("accounts.columnBank")}
-                </th>
-                <th className="w-[130px] border-b border-line-strong px-5">
-                  {t("accounts.columnHolders")}
-                </th>
+                {!narrow && (
+                  <>
+                    <th className="w-[150px] border-b border-line-strong px-5">
+                      {t("accounts.columnBank")}
+                    </th>
+                    <th className="w-[130px] border-b border-line-strong px-5">
+                      {t("accounts.columnHolders")}
+                    </th>
+                  </>
+                )}
                 <th className="w-[150px] border-b border-line-strong px-5 text-right">
                   {t("accounts.columnBankBalance")}
                 </th>
@@ -365,7 +382,7 @@ export function AccountsList({
                 return (
                   <Fragment key={group.account_group_id}>
                     <tr className="bg-bg text-small font-semibold tracking-wider text-muted uppercase">
-                      <td colSpan={4} className="h-row border-b border-line px-5">
+                      <td colSpan={columns - 3} className="h-row border-b border-line px-5">
                         {group.name}
                       </td>
                       <td className="border-b border-line px-5 text-right normal-case">
@@ -382,6 +399,7 @@ export function AccountsList({
                         <AccountRow
                           account={account}
                           lists={lists}
+                          narrow={narrow}
                           selected={account.account_id === effective}
                           menuOpen={
                             open?.kind === "menu" && open.account.account_id === account.account_id

@@ -4,6 +4,7 @@ import { Amount } from "../../ui/Amount";
 import { useDialogOpen } from "../../ui/Dialog";
 import { StatusBadge } from "../../ui/StatusBadge";
 import { nextSelection } from "../shared/lists";
+import { useElementSize } from "../shared/useElementSize";
 import {
   dateFormatter,
   type Sort,
@@ -54,7 +55,6 @@ export function TransactionsList({
   const scroller = useRef<HTMLDivElement>(null);
   const [top, setTop] = useState(0);
   const shownTop = useRef(0);
-  const [height, setHeight] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const formatDate = useMemo(() => dateFormatter(i18n.language), [i18n.language]);
 
@@ -76,16 +76,7 @@ export function TransactionsList({
   const index = effective === null ? -1 : (indexOf.get(effective) ?? -1);
 
   // The list's height, as the window's size changes.
-  useLayoutEffect(() => {
-    const element = scroller.current;
-    if (!element) return;
-    const measure = () => setHeight(element.clientHeight);
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
+  const { height } = useElementSize(scroller);
 
   const view = height || UNMEASURED * ROW;
   const scrollTo = useCallback((next: number) => {
