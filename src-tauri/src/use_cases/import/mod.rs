@@ -47,7 +47,7 @@ use crate::logging;
 use crate::unit_of_work::Storage;
 use exports::{
     AccountExport, ExportPayee, ExportRefusal, ExportTransaction, FiledTransaction, ReportCategory,
-    ReportGroup,
+    ReportGroup, under_a_cent,
 };
 
 /// Why the import was refused before it changed anything (IMP-020), or could not finish
@@ -402,25 +402,43 @@ struct LineOf<'a> {
     note: Option<&'a str>,
 }
 
-/// IMP-290: the transaction lines of a transaction of an account export. A transaction with no
-/// part has one line of its amount, with no category and no note; one with one part of its
-/// amount has that part. Until #139 brings the lines of the others (several parts, or parts
-/// that do not add up to the amount), each of them has one line of its amount, with no
-/// category and no note.
+/// IMP-290, IMP-295: the transaction lines of a transaction of an account export: one for each
+/// part, in their order, or one of its amount, with no category and no note, for a transaction
+/// with no part. When the parts do not add up to the amount, the last one takes a difference
+/// under a cent, and a line with no category and no note is added for a larger one.
 fn export_lines(transaction: &ExportTransaction) -> Vec<LineOf<'_>> {
     let amount = transaction.amount.unwrap_or_default();
-    match transaction.parts.as_slice() {
-        [part] if part.amount == transaction.amount => vec![LineOf {
+    let mut lines: Vec<LineOf<'_>> = transaction
+        .parts
+        .iter()
+        .map(|part| LineOf {
             category: part.category.as_deref(),
-            amount,
+            amount: part.amount.unwrap_or_default(),
             note: part.note.as_deref(),
-        }],
-        _ => vec![LineOf {
+        })
+        .collect();
+    let given: i128 = lines.iter().map(|line| i128::from(line.amount)).sum();
+    let difference = i128::from(amount) - given;
+    // Defensive: the amounts are capped at 2^53 (`units_of`), so only a thousand parts or more
+    // could pass `i64`; their lines are then left as they are, and TRX-230 refuses them.
+    let Ok(difference) = i64::try_from(difference) else {
+        return lines;
+    };
+    match lines.last_mut() {
+        None => lines.push(LineOf {
             category: None,
             amount,
             note: None,
-        }],
+        }),
+        Some(_) if difference == 0 => {}
+        Some(last) if under_a_cent(i128::from(difference)) => last.amount += difference,
+        Some(_) => lines.push(LineOf {
+            category: None,
+            amount: difference,
+            note: None,
+        }),
     }
+    lines
 }
 
 /// IMP-280 on the category tree, after the report's categories: a category that a transaction
@@ -1272,4 +1290,61 @@ fn name_of<'a>(path: &'a Path, part: fn(&'a Path) -> Option<&'a std::ffi::OsStr>
     part(path)
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::use_cases::import::exports::ExportPart;
+
+    fn of(amount: i64, parts: &[(&str, i64)]) -> ExportTransaction {
+        ExportTransaction {
+            amount: Some(amount),
+            parts: parts
+                .iter()
+                .map(|(category, amount)| ExportPart {
+                    category: Some((*category).to_owned()),
+                    amount: Some(*amount),
+                    note: None,
+                })
+                .collect(),
+            ..ExportTransaction::default()
+        }
+    }
+
+    fn amounts(transaction: &ExportTransaction) -> Vec<(Option<&str>, i64)> {
+        export_lines(transaction)
+            .into_iter()
+            .map(|line| (line.category, line.amount))
+            .collect()
+    }
+
+    #[test]
+    fn test_imp295_a_difference_of_999_goes_to_the_last_line_and_1000_is_added() {
+        let under = of(
+            -10_000_000,
+            &[("Courses", -4_000_000), ("Livres", -5_999_001)],
+        );
+        assert_eq!(
+            amounts(&under),
+            [(Some("Courses"), -4_000_000), (Some("Livres"), -6_000_000)]
+        );
+        let above = of(1_000_000, &[("Remboursement", 999_999)]);
+        assert_eq!(amounts(&above), [(Some("Remboursement"), 1_000_000)]);
+        let cent = of(-10_000_000, &[("Courses", -9_999_000)]);
+        assert_eq!(
+            amounts(&cent),
+            [(Some("Courses"), -9_999_000), (None, -1_000)]
+        );
+    }
+
+    #[test]
+    fn test_imp290_imp295_a_part_of_the_other_sign_is_kept_and_no_part_gives_one_line() {
+        let refund = of(-5_000_000, &[("Courses", -6_200_000), ("Avoir", 1_200_000)]);
+        assert_eq!(
+            amounts(&refund),
+            [(Some("Courses"), -6_200_000), (Some("Avoir"), 1_200_000)]
+        );
+        assert_eq!(amounts(&of(0, &[])), [(None, 0)]);
+    }
 }

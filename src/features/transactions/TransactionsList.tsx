@@ -9,6 +9,7 @@ import {
   dateFormatter,
   type Sort,
   type SortColumn,
+  type SplitLine,
   statusLabel,
   type TransactionRow,
 } from "./presenter";
@@ -35,9 +36,13 @@ const HEADINGS: { label: string; column: SortColumn | null; right?: boolean }[] 
   { label: "transactions.columnBalance", column: null, right: true },
 ];
 
+/** A row of the list: a transaction, or one of a split transaction's lines under it (TRV-250). */
+type Item = { row: TransactionRow; line?: SplitLine; lineIndex?: number };
+
 /**
  * The transactions shown, in the order given, the last one in transaction order selected and
- * shown when none is (TRV-040, TRV-210). A heading's click sorts by its column (TRV-130). Only
+ * shown when none is (TRV-040, TRV-210). A split transaction's lines follow it and are not
+ * items of the list (TRV-250, TRV-260). A heading's click sorts by its column (TRV-130). Only
  * the rows in view are drawn, so that 10,000 transactions open and move as fast as a few
  * (TRV-060, TRV-070); the heights of the rows not drawn are the list's only inline styles.
  */
@@ -59,6 +64,19 @@ export function TransactionsList({
   const formatDate = useMemo(() => dateFormatter(i18n.language), [i18n.language]);
 
   const ids = useMemo(() => rows.map((row) => row.id), [rows]);
+  // Every row drawn, each transaction followed by its lines, and where each transaction's is.
+  const { items, starts } = useMemo(() => {
+    const items: Item[] = [];
+    const starts: number[] = [];
+    for (const row of rows) {
+      starts.push(items.length);
+      items.push({ row });
+      row.lines.forEach((line, lineIndex) => {
+        items.push({ row, line, lineIndex });
+      });
+    }
+    return { items, starts };
+  }, [rows]);
   const indexOf = useMemo(() => new Map(ids.map((id, index) => [id, index])), [ids]);
   const previous = useRef<string[]>(ids);
 
@@ -85,14 +103,18 @@ export function TransactionsList({
     if (scroller.current) scroller.current.scrollTop = next;
   }, []);
 
-  // The selection is shown (TRV-040, TRV-070, UXC-085): the list scrolls as little as it takes, below
-  // the heading row that stays at its top.
+  // The selection is shown with its lines (TRV-040, TRV-070, TRV-260, UXC-085): the list scrolls
+  // as little as it takes, below the heading row that stays at its top; a split transaction
+  // taller than the list shows its own row first.
+  const selectedLines = index < 0 ? 0 : (rows[index]?.lines.length ?? 0);
+  const selectedStart = index < 0 ? -1 : starts[index];
   useLayoutEffect(() => {
-    if (index < 0) return;
-    const rowTop = index * ROW;
+    if (selectedStart < 0) return;
+    const rowTop = selectedStart * ROW;
+    const bottom = rowTop + (2 + selectedLines) * ROW;
     if (rowTop < shownTop.current) scrollTo(rowTop);
-    else if (rowTop + 2 * ROW > shownTop.current + view) scrollTo(rowTop + 2 * ROW - view);
-  }, [index, view, scrollTo]);
+    else if (bottom > shownTop.current + view) scrollTo(Math.min(rowTop, bottom - view));
+  }, [selectedStart, selectedLines, view, scrollTo]);
 
   // UXC-080: Up and Down move the selection, and stop at the first and the last.
   useEffect(() => {
@@ -110,7 +132,7 @@ export function TransactionsList({
   }, [dialogOpen, index, ids]);
 
   const first = Math.max(0, Math.floor(top / ROW) - OVERSCAN);
-  const last = Math.min(rows.length, Math.ceil((top + view) / ROW) + OVERSCAN);
+  const last = Math.min(items.length, Math.ceil((top + view) / ROW) + OVERSCAN);
   const select = useCallback((id: string) => setSelected(id), []);
 
   return (
@@ -131,7 +153,7 @@ export function TransactionsList({
         // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: a row is selected in it
         role="grid"
         aria-label={t("transactions.title")}
-        aria-rowcount={rows.length + 1}
+        aria-rowcount={items.length + 1}
         className="block"
       >
         <thead className="sticky top-0 z-10 block bg-surface">
@@ -172,18 +194,31 @@ export function TransactionsList({
         <tbody className="block">
           {/* The rows not drawn, above and below, keep their place. */}
           {first > 0 && <tr aria-hidden className="block" style={{ height: first * ROW }} />}
-          {rows.slice(first, last).map((row, offset) => (
-            <TransactionLine
-              key={row.id}
-              row={row}
-              position={first + offset + 2}
-              selected={first + offset === index}
-              formatDate={formatDate}
-              onSelect={select}
-            />
-          ))}
-          {last < rows.length && (
-            <tr aria-hidden className="block" style={{ height: (rows.length - last) * ROW }} />
+          {items
+            .slice(first, last)
+            .map(({ row, line, lineIndex }, offset) =>
+              line === undefined ? (
+                <TransactionLine
+                  key={row.id}
+                  row={row}
+                  position={first + offset + 2}
+                  selected={row.id === effective}
+                  formatDate={formatDate}
+                  onSelect={select}
+                />
+              ) : (
+                <SplitLineRow
+                  key={`${row.id}-${lineIndex}`}
+                  id={row.id}
+                  index={lineIndex ?? 0}
+                  line={line}
+                  position={first + offset + 2}
+                  onSelect={select}
+                />
+              ),
+            )}
+          {last < items.length && (
+            <tr aria-hidden className="block" style={{ height: (items.length - last) * ROW }} />
           )}
         </tbody>
       </table>
@@ -217,7 +252,13 @@ const TransactionLine = memo(function TransactionLine({
     >
       <td className="font-mono tabular-nums">{formatDate(row.date)}</td>
       <td className="truncate">{row.payee}</td>
-      <td className="truncate text-muted">{row.category}</td>
+      <td className="truncate text-muted">
+        {row.lines.length > 0 ? (
+          <span className="italic">{t("transactions.split", { count: row.lines.length })}</span>
+        ) : (
+          row.category
+        )}
+      </td>
       <td className="truncate text-muted">{row.paymentMethod}</td>
       <td className="text-right">
         <Amount amount={row.amount} kind="flow" />
@@ -226,6 +267,44 @@ const TransactionLine = memo(function TransactionLine({
       <td className="text-right">
         <Amount amount={row.balance} kind="balance" />
       </td>
+    </tr>
+  );
+});
+
+/**
+ * A transaction line of a split transaction, under it (TRV-250): its category and its amount,
+ * not its note (TRV-255). It is not an item of the list: a click selects its transaction
+ * (TRV-260).
+ */
+const SplitLineRow = memo(function SplitLineRow({
+  id,
+  index,
+  line,
+  position,
+  onSelect,
+}: {
+  id: string;
+  index: number;
+  line: SplitLine;
+  position: number;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <tr
+      id={`transactions-line-${id}-${index}`}
+      aria-rowindex={position}
+      onClick={() => onSelect(id)}
+      className={`${COLUMNS} h-row border-b border-line bg-bg text-small italic`}
+    >
+      <td />
+      <td />
+      <td className="truncate pl-6">{line.category}</td>
+      <td />
+      <td className="text-right">
+        <Amount amount={line.amount} kind="flow" />
+      </td>
+      <td />
+      <td />
     </tr>
   );
 });

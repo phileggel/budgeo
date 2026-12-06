@@ -42,13 +42,20 @@ const nodes: CategoryNode[] = [
 ];
 const byId = new Map(nodes.map((n) => [n.category_id, n]));
 
-function transaction(id: string, extra: Partial<AccountTransaction> = {}): AccountTransaction {
+/** A transaction; with `category_id`, one line of its amount under it, unless `lines` are given. */
+function transaction(
+  id: string,
+  {
+    category_id = null,
+    ...extra
+  }: Partial<AccountTransaction> & { category_id?: string | null } = {},
+): AccountTransaction {
   return {
     transaction_id: id,
     transaction_date: "2026-11-02",
     value_date: null,
     payee_id: null,
-    category_id: null,
+    lines: [{ category_id, amount: extra.amount ?? -1_000_000 }],
     payment_method_id: null,
     amount: -1_000_000,
     transaction_status: "entered",
@@ -113,7 +120,8 @@ describe("transactions presenter (TRV-010)", () => {
         date: "2026-11-02",
         payee: "Marché couvert",
         category: "Logement › Énergie",
-        categoryPath: "Dépenses › Maison › Logement › Énergie",
+        lines: [],
+        categoryPaths: ["Dépenses › Maison › Logement › Énergie"],
         paymentMethod: "Carte",
         amount: -1_000_000,
         status: "entered",
@@ -125,7 +133,8 @@ describe("transactions presenter (TRV-010)", () => {
         date: "2026-11-02",
         payee: "",
         category: "",
-        categoryPath: "",
+        lines: [],
+        categoryPaths: [],
         paymentMethod: "",
         amount: 2_500_000,
         status: "reconciled",
@@ -189,7 +198,8 @@ function row(
     date,
     payee,
     category: levels.slice(-2).join(" › "),
-    categoryPath: path,
+    lines: [],
+    categoryPaths: path === "" ? [] : [path],
     paymentMethod,
     amount: fromCents(amount),
     status,

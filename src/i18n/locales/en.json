@@ -326,6 +326,8 @@
     "shortcutSort": "Sort by a column",
     "filterMinAmount": "Minimum amount",
     "filterMaxAmount": "Maximum amount",
-    "filterStatuses": "Transaction statuses"
+    "filterStatuses": "Transaction statuses",
+    "split_one": "Split · {{count}} line",
+    "split_other": "Split · {{count}} lines"
   }
 }

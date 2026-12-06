@@ -149,20 +149,26 @@ const methods: PaymentMethodSummary[] = [
   { payment_method_id: "m2", name: "Carte", transaction_count: 1 },
 ];
 
-/** A transaction, its amount and its running balance given in cents. */
+/**
+ * A transaction, its amount and its running balance given in cents; with `category_id`, one
+ * transaction line of its amount under that category, unless `lines` are given.
+ */
 function transaction(
   id: string,
   date: string,
   amount: number,
   balance: number,
-  extra: Partial<AccountTransaction> = {},
+  {
+    category_id = null,
+    ...extra
+  }: Partial<AccountTransaction> & { category_id?: string | null } = {},
 ): AccountTransaction {
   return {
     transaction_id: id,
     transaction_date: date,
     value_date: null,
     payee_id: null,
-    category_id: null,
+    lines: [{ category_id, amount: fromCents(amount) }],
     payment_method_id: null,
     amount: fromCents(amount),
     transaction_status: "entered",
@@ -197,6 +203,37 @@ const list: AccountTransactions = {
     }),
   ],
 };
+
+/**
+ * The list with a split transaction between t2 and t3: Courses −87.30 €, Santé −21.40 €,
+ * Alimentation −15.90 € (TRV-240 to TRV-260). A line's note is not read (TRV-255).
+ */
+const withSplit: AccountTransactions = {
+  ...list,
+  transactions: [
+    list.transactions[0],
+    list.transactions[1],
+    transaction("s", "2026-11-10", -12_460, 335_295, {
+      payee_id: "p2",
+      payment_method_id: "m2",
+      lines: [
+        { category_id: "c3", amount: fromCents(-8_730) },
+        { category_id: "c4", amount: fromCents(-2_140) },
+        { category_id: "c2", amount: fromCents(-1_590) },
+      ],
+    }),
+    list.transactions[2],
+  ],
+};
+
+/** Every row of the list in its order: a transaction's id, or `id:line` for its lines. */
+const drawn = () =>
+  [...document.querySelectorAll('[id^="transactions-row-"], [id^="transactions-line-"]')].map(
+    (r) =>
+      r.id.startsWith("transactions-row-")
+        ? r.id.replace("transactions-row-", "")
+        : `${r.id.replace("transactions-line-", "").split("-")[0]}:line`,
+  );
 
 const empty: AccountTransactions = {
   account_id: "a1",
@@ -572,6 +609,81 @@ describe("view transactions (TRV)", () => {
       .getAllByRole("row")
       .filter((r) => r.getAttribute("aria-selected") === "true");
     expect(selected.map((r) => r.id)).toEqual(["transactions-row-t3"]);
+  });
+
+  it("TRV-240-E1, TRV-245-E1, TRV-250-E1, TRV-255-E1: a split transaction shows its lines under it, without their notes", async () => {
+    await shown(withSplit);
+    const split = within(row("s") as HTMLElement);
+    expect(split.getByText("Ventilée · 3 lignes")).toBeInTheDocument();
+    // One transaction line: its category is the transaction's, and no line is shown apart.
+    expect(
+      within(row("t2") as HTMLElement).getByText("Alimentation › Courses"),
+    ).toBeInTheDocument();
+    expect(drawn()).toEqual(["t1", "t2", "s", "s:line", "s:line", "s:line", "t3"]);
+    const lines = [0, 1, 2].map((i) => document.getElementById(`transactions-line-s-${i}`));
+    // Each line shows its category and its amount, nothing else: no note, date or status.
+    expect(lines.map((l) => plain(l?.textContent ?? null))).toEqual([
+      "Alimentation › Courses−87,30 €",
+      "Santé−21,40 €",
+      "Alimentation−15,90 €",
+    ]);
+  });
+
+  it("TRV-250-E2, TRV-190-E1: a sort keeps the lines under their transaction; by category, a split one comes last with the uncategorised", async () => {
+    await shown({
+      ...withSplit,
+      transactions: [...withSplit.transactions, transaction("u", "2026-11-25", -1_000, 342_000)],
+    });
+    press("5", { altKey: true, code: "Digit5" });
+    expect(drawn()).toEqual(["s", "s:line", "s:line", "s:line", "t2", "t3", "u", "t1"]);
+    press("3", { altKey: true, code: "Digit3" });
+    expect(drawn()).toEqual(["t2", "t1", "t3", "s", "s:line", "s:line", "s:line", "u"]);
+    press("3", { altKey: true, code: "Digit3" });
+    expect(drawn()).toEqual(["t3", "t1", "t2", "s", "s:line", "s:line", "s:line", "u"]);
+    expect(within(row("s") as HTMLElement).getByText("Ventilée · 3 lignes")).toBeInTheDocument();
+  });
+
+  it("TRV-160-E1, TRV-250-E3, TRV-160-E3: a line's category admits its transaction, shown whole; a line's amount does not", async () => {
+    await shown(withSplit);
+    const field = (name: string) => screen.getByLabelText(name);
+    fireEvent.change(field("Catégorie"), { target: { value: "santé" } });
+    expect(drawn()).toEqual(["s", "s:line", "s:line", "s:line", "t3"]);
+    fireEvent.change(field("Catégorie"), { target: { value: "" } });
+    fireEvent.change(field("Montant minimum"), { target: { value: "87,30" } });
+    fireEvent.change(field("Montant maximum"), { target: { value: "87,30" } });
+    expect(drawn()).toEqual([]);
+  });
+
+  it("TRV-260-E1, TRV-260-E2, TRV-260-E3: Up and Down pass over the lines; a click on a line selects its transaction", async () => {
+    await shown(withSplit);
+    fireEvent.click(row("t2") as HTMLElement);
+    press("ArrowDown");
+    expect(row("s")).toHaveAttribute("aria-selected", "true");
+    press("ArrowDown");
+    expect(row("t3")).toHaveAttribute("aria-selected", "true");
+    const line = document.getElementById("transactions-line-s-1") as HTMLElement;
+    expect(line).not.toHaveAttribute("aria-selected");
+    fireEvent.click(line);
+    expect(row("s")).toHaveAttribute("aria-selected", "true");
+    expect(row("t3")).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("TRV-260: the list scrolls down to show a selected split transaction with its lines", async () => {
+    const plainOnes = (prefix: string, count: number) =>
+      Array.from({ length: count }, (_, i) => transaction(`${prefix}${i}`, "2026-11-02", -100, 0));
+    const split = withSplit.transactions[2];
+    await shown({
+      ...list,
+      transactions: [...plainOnes("a", 60), split, ...plainOnes("z", 10)],
+    });
+    const scroller = document.getElementById("transactions-list") as HTMLElement;
+    for (let step = 0; step < 80; step++) press("ArrowUp");
+    expect(row("a0")).toHaveAttribute("aria-selected", "true");
+    for (let step = 0; step < 60; step++) press("ArrowDown");
+    expect(row("s")).toHaveAttribute("aria-selected", "true");
+    // 30 rows of 28 pixels in a list not measured: the heading, s at the 61st row and its 3 lines
+    // end at row 65, so the list scrolls to its 35th row, not to s's alone (the 32nd).
+    expect(scroller.scrollTop).toBe(35 * 28);
   });
 
   it("TRV-220: with 10,000 transactions a filter and a sort show their result fast", async () => {
