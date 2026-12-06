@@ -39,7 +39,7 @@ const result: ImportResult = {
   payees_created_with_default_category: 12,
   payees_already_there: 1,
   refused: [
-    { what: "Abîmé.xml", at: null, reason: { code: "unreadable", line: 12 } },
+    { what: "Abîmé", at: null, reason: { code: "unreadable", line: 12 } },
     { what: "Cinquième niveau", at: null, reason: { code: "too_deep" } },
     { what: "Livret", at: null, reason: { code: "account_group_refused" } },
     { what: "Maison", at: null, reason: { code: "category_name_repeated" } },

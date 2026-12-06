@@ -117,7 +117,7 @@ pub enum ImportRefusalReason {
     NoteTooLong,
 }
 
-/// One thing the import refused: an account export by its file's name, or an account, an
+/// One thing the import refused: an account export by its own name (IMP-040), or an account, an
 /// account group, a category or a payee by its name, as read; a category or a payee whose name
 /// is empty also by its line (IMP-135).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -174,9 +174,9 @@ pub struct ImportProgress {
     pub count: u32,
 }
 
-/// An account export the import read, by its file.
+/// An account export the import read, by its own name: its file's name without its extension
+/// (IMP-040).
 struct Read {
-    file: String,
     stem: String,
     export: Result<AccountExport, ExportRefusal>,
 }
@@ -320,15 +320,16 @@ fn plan_accounts(
         .collect();
 
     // IMP-030, IMP-060: the exports read, the refused and the repeated set aside.
-    let mut exports: Vec<(String, AccountExport)> = Vec::new();
+    let mut exports: Vec<AccountExport> = Vec::new();
     let mut refused_stems: HashSet<String> = HashSet::new();
     let mut seen: HashSet<String> = HashSet::new();
     for read in files {
         match read.export {
             Err(refusal) => {
                 refused_stems.insert(name_key_of(&read.stem));
+                // IMP-135: a refused account export is named by its own name.
                 plan.refuse(
-                    read.file,
+                    read.stem,
                     match refusal {
                         ExportRefusal::Unreadable { line } => {
                             ImportRefusalReason::Unreadable { line }
@@ -342,17 +343,17 @@ fn plan_accounts(
                 step();
             }
             Ok(export) if !seen.insert(name_key_of(&export.name)) => {
-                plan.refuse(read.file, ImportRefusalReason::NameRepeated);
+                plan.refuse(read.stem, ImportRefusalReason::NameRepeated);
                 step();
             }
-            Ok(export) => exports.push((read.file, export)),
+            Ok(export) => exports.push(export),
         }
     }
 
     // IMP-190: the transactions of the exports IMP-030 and IMP-060 do not refuse.
     let filed: Vec<FiledTransaction> = exports
         .iter()
-        .flat_map(|(_, export)| export.filed.iter().cloned())
+        .flat_map(|export| export.filed.iter().cloned())
         .collect();
 
     // IMP-050, IMP-055, IMP-070: the report's account groups, then its accounts in its order;
@@ -408,7 +409,7 @@ fn plan_accounts(
             let export = match position_of(&exports, &account) {
                 Some(at) => {
                     step();
-                    exports.remove(at).1
+                    exports.remove(at)
                 }
                 None if refused_stems.contains(&name_key_of(&account)) => continue,
                 None => AccountExport {
@@ -427,9 +428,9 @@ fn plan_accounts(
     }
 
     // IMP-080: the accounts the report does not list, closed in To sort, by name.
-    exports.sort_by(|(_, a), (_, b)| alphabetical(&a.name, &b.name));
+    exports.sort_by(|a, b| alphabetical(&a.name, &b.name));
     let mut to_sort: Option<AccountGroupId> = None;
-    for (_, export) in exports {
+    for export in exports {
         step();
         if existing.contains(&name_key_of(&export.name)) {
             plan.result.already_there += 1;
@@ -689,11 +690,9 @@ fn group_key(name: &str) -> String {
 }
 
 /// The export of a listed account, compared as ACC-020 says (IMP-040).
-fn position_of(exports: &[(String, AccountExport)], account: &str) -> Option<usize> {
+fn position_of(exports: &[AccountExport], account: &str) -> Option<usize> {
     let key = name_key_of(account);
-    exports
-        .iter()
-        .position(|(_, e)| name_key_of(&e.name) == key)
+    exports.iter().position(|e| name_key_of(&e.name) == key)
 }
 
 /// IMP-190: the category each category code designates: the name its payees' transactions
@@ -873,7 +872,6 @@ fn read_folder(folder: &Path) -> Result<Folder, ImportError> {
     let files: Vec<Read> = xml
         .into_iter()
         .map(|path| {
-            let file = name_of(&path, Path::file_name);
             let stem = name_of(&path, Path::file_stem);
             let export = match std::fs::read(&path) {
                 Ok(bytes) => exports::read_account_export(&stem, &exports::decode(&bytes)),
@@ -882,7 +880,7 @@ fn read_folder(folder: &Path) -> Result<Folder, ImportError> {
                     Err(ExportRefusal::FileUnreadable)
                 }
             };
-            Read { file, stem, export }
+            Read { stem, export }
         })
         .collect();
     // IMP-020: XML files none of which is an account export: the folder holds none.
