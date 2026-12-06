@@ -4,8 +4,8 @@ name: Quality
 # through this project's `ci-*` recipes (justfile), and their sum, the required check
 # `quality / Quality`. The pin moves with the other tauri-ci calls, at one version
 # (Dependabot's github-actions entry). No CODECOV_TOKEN: the coverage is measured, not
-# uploaded. Checks the shared workflow lacks are not kept here (owner, 2026-12-06): the
-# Windows build on a pull request and the audit of a changed lockfile wait for tauri-ci.
+# uploaded. A pull request also builds the app for Windows, the release's platform, and
+# audits a lockfile it changes (#149).
 
 on:
   pull_request:
@@ -23,6 +23,8 @@ concurrency:
 
 jobs:
   quality:
-    uses: phileggel/tauri-ci/.github/workflows/quality.yml@9dd0788730195cfc522fca5271216c3df14f9eb5 # v0.4.1
+    uses: phileggel/tauri-ci/.github/workflows/quality.yml@6cae24c61f495c402b3d1f5f5e69e1f761b7139c # v0.6.2
     permissions:
       contents: read
+    with:
+      platforms: windows
