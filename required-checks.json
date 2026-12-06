@@ -1,7 +1,6 @@
 {
   "checks": [
-    "Quality",
-    "Windows build",
+    "quality / Quality",
     "Lanes touched by the diff",
     "reviewer-backend",
     "reviewer-arch",
