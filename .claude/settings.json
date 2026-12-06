@@ -3,8 +3,7 @@
     "daneel": {
       "source": {
         "source": "github",
-        "repo": "phileggel/daneel",
-        "ref": "4b599caa7ee79ebd29b67310414a2ab0ea38578f"
+        "repo": "phileggel/daneel"
       }
     }
   },
