@@ -74,7 +74,7 @@ function ShortcutsDialog({
 }) {
   const { t } = useTranslation();
   const top = useTopShortcuts();
-  const ctrl = t("conventions.keyCtrl");
+  const ctrl = t("common.keyCtrl");
   const everywhere: Shortcut[] = [
     ...VIEWS.map((view) => ({ keys: [ctrl, view.key], label: t(view.label) })),
     { keys: [ctrl, "I"], label: t("import.entry") },
@@ -114,10 +114,10 @@ function ShortcutsDialog({
       size="large"
       onKeyDown={onKeyDown}
       actions={
-        <KeyTip label={t("conventions.done")} keys={[t("conventions.keyEscape")]}>
+        <KeyTip label={t("common.done")} keys={[t("common.keyEscape")]}>
           {/* UXC-010: a dialog with no field opens on its main action. */}
           <Button id="shell-shortcuts-done" onClick={onDone} autoFocus {...KEEPS_TYPING}>
-            {t("conventions.done")}
+            {t("common.done")}
           </Button>
         </KeyTip>
       }

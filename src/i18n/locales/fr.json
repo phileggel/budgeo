@@ -4,7 +4,7 @@
     "version": "Version {{version}}",
     "versionUnavailable": "La version de l'application est introuvable."
   },
-  "conventions": {
+  "common": {
     "loading": "Chargement…",
     "loadFailed": "Impossible de charger ces données.",
     "tryAgain": "Réessayer",

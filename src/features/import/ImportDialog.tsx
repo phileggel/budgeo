@@ -16,7 +16,7 @@ import { type ImportState, useImport } from "./useImport";
 export function ImportDialog({ onDone }: { onDone: () => void }) {
   const { t } = useTranslation();
   const { folder, state, browse, run } = useImport();
-  const ctrl = t("conventions.keyCtrl");
+  const ctrl = t("common.keyCtrl");
 
   // KSV-030: the keys that act in the dialog's state.
   useShortcuts({
@@ -24,14 +24,14 @@ export function ImportDialog({ onDone }: { onDone: () => void }) {
     keys:
       state.kind === "idle"
         ? [
-            { keys: [ctrl, t("conventions.keyEnter")], label: t("import.run") },
-            { keys: [t("conventions.keyEscape")], label: t("conventions.cancel") },
+            { keys: [ctrl, t("common.keyEnter")], label: t("import.run") },
+            { keys: [t("common.keyEscape")], label: t("common.cancel") },
           ]
         : state.kind === "done"
           ? [
               {
-                keys: [t("conventions.keyEnter"), t("conventions.keyEscape")],
-                label: t("conventions.done"),
+                keys: [t("common.keyEnter"), t("common.keyEscape")],
+                label: t("common.done"),
               },
             ]
           : [],
@@ -86,24 +86,21 @@ function ImportDialogView({
   const { t } = useTranslation();
   const actions =
     state.kind === "done" ? (
-      <KeyTip label={t("conventions.done")} keys={[t("conventions.keyEscape")]}>
+      <KeyTip label={t("common.done")} keys={[t("common.keyEscape")]}>
         <Button id="import-done" variant="primary" onClick={onDone} autoFocus>
-          {t("conventions.done")}
+          {t("common.done")}
         </Button>
       </KeyTip>
     ) : (
       <>
         {state.kind === "idle" && (
-          <KeyTip label={t("conventions.cancel")} keys={[t("conventions.keyEscape")]}>
+          <KeyTip label={t("common.cancel")} keys={[t("common.keyEscape")]}>
             <Button id="import-cancel" onClick={onDone}>
-              {t("conventions.cancel")}
+              {t("common.cancel")}
             </Button>
           </KeyTip>
         )}
-        <KeyTip
-          label={t("import.run")}
-          keys={[t("conventions.keyCtrl"), t("conventions.keyEnter")]}
-        >
+        <KeyTip label={t("import.run")} keys={[t("common.keyCtrl"), t("common.keyEnter")]}>
           <Button
             id="import-run"
             variant="primary"

@@ -8,10 +8,10 @@ describe("what the owner types", () => {
     expect(holds("Garage du Pont", "")).toBe(true);
   });
 
-  it("UXC-310, UXC-320: an amount is read in whole cents, a fraction of a cent refused", () => {
-    expect(readAmount("1 250,40")).toEqual({ cents: 125040 });
-    expect(readAmount("1250.4")).toEqual({ cents: 125040 });
-    expect(readAmount("−12")).toEqual({ cents: -1200 });
+  it("UXC-310, UXC-320, ACC-015: an amount is read with two decimals at most, in the core's units", () => {
+    expect(readAmount("1 250,40")).toEqual({ amount: 125_040_000 });
+    expect(readAmount("1250.4")).toEqual({ amount: 125_040_000 });
+    expect(readAmount("−12")).toEqual({ amount: -1_200_000 });
     expect(readAmount("12,345")).toEqual({ problem: "fraction" });
     expect(readAmount("12,3,4")).toEqual({ problem: "unreadable" });
     expect(readAmount("")).toEqual({ problem: "unreadable" });

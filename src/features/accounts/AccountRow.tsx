@@ -56,11 +56,7 @@ export function AccountRow({
         className={`border-b border-line pr-5 pl-2 ${selected ? "shadow-[inset_3px_0_0_var(--accent)]" : ""}`}
       >
         <span className="flex min-w-0 items-center gap-2">
-          <DragHandle
-            label={t("conventions.dragHandle")}
-            selected={selected}
-            onStart={onDragStart}
-          />
+          <DragHandle label={t("common.dragHandle")} selected={selected} onStart={onDragStart} />
           <span className="flex min-w-0 items-center">
             {/* ACV-570: a name too long for its column is cut, and shows whole on hover. */}
             <span className="truncate" title={account.name}>
@@ -89,15 +85,15 @@ export function AccountRow({
         </>
       )}
       <td className="border-b border-line px-5 text-right">
-        <Amount cents={account.bank_balance} kind="balance" />
+        <Amount amount={account.bank_balance} kind="balance" />
       </td>
       <td className="border-b border-line px-5 text-right">
-        <Amount cents={account.real_balance} kind="balance" />
+        <Amount amount={account.real_balance} kind="balance" />
       </td>
       <td className="border-b border-line pr-2 text-right">
         <MoreMark
           id={`accounts-row-${account.account_id}-more`}
-          label={t("conventions.moreActions")}
+          label={t("common.moreActions")}
           selected={selected}
           open={menuOpen}
           onOpen={(event) => {

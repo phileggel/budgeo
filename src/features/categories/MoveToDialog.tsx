@@ -54,17 +54,17 @@ export function MoveToDialog({
   const start = options.findIndex((o) => o.key === (node.category_group_id ?? node.kind));
   const [chosen, setChosen] = useState(Math.max(0, start));
   const keys = {
-    enter: t("conventions.keyEnter"),
-    escape: t("conventions.keyEscape"),
+    enter: t("common.keyEnter"),
+    escape: t("common.keyEscape"),
   };
 
   useShortcuts({
     title: t("categories.moveToTitle", { name: node.name }),
     keys: [
       { keys: [keys.enter], label: t("categories.move") },
-      { keys: [keys.escape], label: t("conventions.cancel") },
+      { keys: [keys.escape], label: t("common.cancel") },
     ],
-    shared: [{ keys: ["↑", "↓"], label: t("conventions.shortcutChoices") }],
+    shared: [{ keys: ["↑", "↓"], label: t("common.shortcutChoices") }],
   });
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -88,9 +88,9 @@ export function MoveToDialog({
       onKeyDown={onKeyDown}
       actions={
         <>
-          <KeyTip label={t("conventions.cancel")} keys={[keys.escape]}>
+          <KeyTip label={t("common.cancel")} keys={[keys.escape]}>
             <Button id="categories-move-to-cancel" onClick={onCancel}>
-              {t("conventions.cancel")}
+              {t("common.cancel")}
             </Button>
           </KeyTip>
           <KeyTip label={t("categories.move")} keys={[keys.enter]}>

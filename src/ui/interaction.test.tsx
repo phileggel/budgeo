@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { KEY_TIP_DELAY, KeyTip } from "./KeyTip";
 import { dropPlace, droppedPosition } from "./useDragReorder";
 
-describe("mouse conventions (#70)", () => {
+describe("the mouse, as the common frontend spec says (#70)", () => {
   it("UXC-520: a control shows its action and key once the pointer rests on it", () => {
     vi.useFakeTimers();
     try {

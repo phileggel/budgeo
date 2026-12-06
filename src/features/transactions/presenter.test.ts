@@ -5,6 +5,7 @@ import type {
   PayeeSummary,
   PaymentMethodSummary,
 } from "../../bindings";
+import { fromCents, shownCents } from "../../ui/amounts";
 import {
   accountHeading,
   categoryLabel,
@@ -49,11 +50,11 @@ function transaction(id: string, extra: Partial<AccountTransaction> = {}): Accou
     payee_id: null,
     category_id: null,
     payment_method_id: null,
-    amount: -1_000,
+    amount: -1_000_000,
     transaction_status: "entered",
     cheque_number: null,
     note: null,
-    running_balance: 9_000,
+    running_balance: 9_000_000,
     ...extra,
   };
 }
@@ -96,8 +97,8 @@ describe("transactions presenter (TRV-010)", () => {
         transaction("t1", { payee_id: "p1", category_id: "c3", payment_method_id: "m1" }),
         transaction("t2", {
           transaction_status: "reconciled",
-          amount: 2_500,
-          running_balance: 11_500,
+          amount: 2_500_000,
+          running_balance: 11_500_000,
         }),
       ],
       payees,
@@ -114,9 +115,9 @@ describe("transactions presenter (TRV-010)", () => {
         category: "Logement › Énergie",
         categoryPath: "Dépenses › Maison › Logement › Énergie",
         paymentMethod: "Carte",
-        amount: -1_000,
+        amount: -1_000_000,
         status: "entered",
-        balance: 9_000,
+        balance: 9_000_000,
       },
       {
         id: "t2",
@@ -126,9 +127,9 @@ describe("transactions presenter (TRV-010)", () => {
         category: "",
         categoryPath: "",
         paymentMethod: "",
-        amount: 2_500,
+        amount: 2_500_000,
         status: "reconciled",
-        balance: 11_500,
+        balance: 11_500_000,
       },
     ]);
   });
@@ -171,7 +172,7 @@ describe("transactions presenter (TRV-010)", () => {
   });
 });
 
-// Invented data only, in transaction order (TRX-040).
+// Invented data only, in transaction order (TRX-040); each amount given in cents.
 function row(
   order: number,
   date: string,
@@ -190,7 +191,7 @@ function row(
     category: levels.slice(-2).join(" › "),
     categoryPath: path,
     paymentMethod,
-    amount,
+    amount: fromCents(amount),
     status,
     balance: 0,
   };
@@ -255,6 +256,28 @@ describe("filters and sorts (TRV-140 to TRV-190)", () => {
     expect(shown({ category: "aliment" })).toEqual(["t1", "t3"]);
   });
 
+  it("TRV-160-E2, UXC-335: an amount is filtered by its size as shown, rounded to the cent", () => {
+    const held = { ...rows[1], id: "held", amount: -1_524_490 };
+    const half = { ...rows[1], id: "half", amount: 1_524_500 };
+    const admitted = (min: string, max: string) =>
+      [held, half].filter(readFilters({ ...START_FILTERS, min, max }).admits).map((r) => r.id);
+    expect(admitted("15.24", "15.24")).toEqual(["held"]);
+    expect(admitted("15.25", "15.25")).toEqual(["half"]);
+  });
+
+  it("TRV-190: amounts sort as they are held, not as they are shown", () => {
+    const smaller = { ...rows[1], id: "smaller", amount: 1_524_490 };
+    const larger = { ...rows[1], id: "larger", amount: 1_524_499 };
+    expect(shownCents(smaller.amount)).toBe(shownCents(larger.amount));
+    const sorted = shownRows(
+      [larger, smaller],
+      START_FILTERS,
+      { column: "amount", descending: false },
+      "fr",
+    );
+    expect(sorted.map((r) => r.id)).toEqual(["smaller", "larger"]);
+  });
+
   it("TRV-160: amounts compare sizes, signs ignored, both included", () => {
     expect(shown({ min: "62,45", max: "91.20" })).toEqual(["t1", "t4"]);
     expect(shown({ min: "-62,45", max: "-91.20" })).toEqual(["t1", "t4"]);
@@ -274,9 +297,9 @@ describe("filters and sorts (TRV-140 to TRV-190)", () => {
   it("TRV-160, UXC-310 to UXC-330: a date or an amount that cannot be read says so and sets no filter", () => {
     const filters = { ...START_FILTERS, from: "?", min: "douze", max: "1,234" };
     expect(readFilters(filters).problems).toEqual({
-      from: "conventions.dateUnreadable",
-      min: "conventions.amountUnreadable",
-      max: "conventions.amountFraction",
+      from: "common.dateUnreadable",
+      min: "common.amountUnreadable",
+      max: "common.amountFraction",
     });
     expect(isSet(filters)).toBe(false);
     expect(shown(filters)).toEqual(["t0", "t1", "t2", "t3", "t4"]);

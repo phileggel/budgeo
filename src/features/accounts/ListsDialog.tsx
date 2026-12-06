@@ -115,10 +115,10 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
   const kind = TABS[tab].kind;
   const groups = kind === "account_groups";
   const key = {
-    ctrl: t("conventions.keyCtrl"),
-    alt: t("conventions.keyAlt"),
-    escape: t("conventions.keyEscape"),
-    delete: t("conventions.keyDelete"),
+    ctrl: t("common.keyCtrl"),
+    alt: t("common.keyAlt"),
+    escape: t("common.keyEscape"),
+    delete: t("common.keyDelete"),
   };
 
   // The tab "Payment methods" reads its own items: loading or failed, it shows no list.
@@ -315,11 +315,11 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
       { keys: ["←", "→"], label: t("accounts.shortcutTab") },
       { keys: [key.ctrl, "N"], label: t(TABS[tab].add) },
       { keys: ["F2"], label: t("accounts.menuRename") },
-      { keys: [t("conventions.keyEnter")], label: t("accounts.shortcutKeepName") },
+      { keys: [t("common.keyEnter")], label: t("accounts.shortcutKeepName") },
       { keys: [key.delete], label: t("accounts.menuDelete") },
       { keys: [key.alt, "↑", "↓"], label: t("accounts.shortcutMoveGroup") },
       { keys: [key.escape], label: t("accounts.shortcutDropName") },
-      { keys: [key.escape], label: t("conventions.done") },
+      { keys: [key.escape], label: t("common.done") },
     ],
     shared: [{ keys: ["↑", "↓"], label: t("accounts.shortcutSelectItem") }],
   });
@@ -387,12 +387,12 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
         // biome-ignore lint/a11y/noAutofocus: a name typed in place has the focus (UXC-150)
         autoFocus
       />
-      <KeyTip label={t("conventions.dropName")} keys={[key.escape]}>
+      <KeyTip label={t("common.dropName")} keys={[key.escape]}>
         <button
           id="accounts-lists-drop"
           type="button"
           {...KEEPS_TYPING}
-          aria-label={t("conventions.dropName")}
+          aria-label={t("common.dropName")}
           onMouseDown={(e) => e.preventDefault()}
           onClick={drop}
           className="grid h-6 w-6 place-items-center text-muted hover:text-text"
@@ -418,9 +418,9 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
       onKeyDown={onKeyDown}
       actions={
         // UXC-010: the dialog opens on its list.
-        <KeyTip label={t("conventions.done")} keys={[key.escape]}>
+        <KeyTip label={t("common.done")} keys={[key.escape]}>
           <Button id="accounts-lists-done" onClick={onDone} autoFocus>
-            {t("conventions.done")}
+            {t("common.done")}
           </Button>
         </KeyTip>
       }
@@ -444,13 +444,13 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
         <p className="text-center text-muted">{t(TABS[tab].empty)}</p>
       )}
       {(reading === "loading" || retrying) && (
-        <p className="text-center text-muted">{t("conventions.loading")}</p>
+        <p className="text-center text-muted">{t("common.loading")}</p>
       )}
       {reading === "failed" && !retrying && (
         <div className="flex flex-col items-center gap-3">
-          <p className="font-semibold">{t("conventions.loadFailed")}</p>
+          <p className="font-semibold">{t("common.loadFailed")}</p>
           <Button id="accounts-lists-retry" onClick={() => void retry()}>
-            {t("conventions.tryAgain")}
+            {t("common.tryAgain")}
           </Button>
         </div>
       )}
@@ -484,7 +484,7 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
                 >
                   {groups && (
                     <DragHandle
-                      label={t("conventions.dragHandle")}
+                      label={t("common.dragHandle")}
                       selected={on}
                       onStart={(event) => {
                         if (typing) return;
@@ -500,7 +500,7 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
                   </span>
                   <MoreMark
                     id={`accounts-lists-item-${item.id}-more`}
-                    label={t("conventions.moreActions")}
+                    label={t("common.moreActions")}
                     selected={on}
                     open={menu?.item.id === item.id}
                     onOpen={(event) => {

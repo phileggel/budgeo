@@ -99,7 +99,7 @@ impl TransactionSums {
 mod tests {
     use super::*;
 
-    fn line(cents: i64, status: TransactionStatus, running: i64) -> TransactionLine {
+    fn line(amount: i64, status: TransactionStatus, running: i64) -> TransactionLine {
         TransactionLine {
             transaction: Transaction {
                 id: TransactionId::new(),
@@ -109,7 +109,7 @@ mod tests {
                 payee_id: None,
                 category_id: None,
                 payment_method_id: None,
-                amount: Amount(cents),
+                amount: Amount(amount),
                 transaction_status: status,
                 cheque_number: None,
                 note: None,

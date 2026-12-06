@@ -33,7 +33,7 @@ export function ImportEntry({ folded = false }: { folded?: boolean }) {
     <>
       {/* SHV-220, SHV-260: folded away with the navigation, Ctrl+I still opens it. */}
       {!folded && (
-        <KeyTip label={t("import.entry")} keys={[t("conventions.keyCtrl"), "I"]} className="flex">
+        <KeyTip label={t("import.entry")} keys={[t("common.keyCtrl"), "I"]} className="flex">
           <button
             id="shell-import"
             type="button"

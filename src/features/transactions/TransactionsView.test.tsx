@@ -9,6 +9,7 @@ import type {
   PaymentMethodSummary,
 } from "../../bindings";
 import { renderWithCache } from "../../test-support";
+import { fromCents } from "../../ui/amounts";
 import { sharedGateway } from "../shared/gateway";
 import { useChanges } from "../shared/useChanges";
 import { KeyboardHelp } from "../shell/KeyboardHelp";
@@ -67,7 +68,7 @@ const overview: AccountsOverview = {
           account_number: null,
           note: null,
           opening_date: "2026-11-01",
-          opening_balance: 100_000,
+          opening_balance: 100_000_000,
           overdraft_limit: null,
           left_out_of_totals: false,
           account_state: "open",
@@ -148,6 +149,7 @@ const methods: PaymentMethodSummary[] = [
   { payment_method_id: "m2", name: "Carte", transaction_count: 1 },
 ];
 
+/** A transaction, its amount and its running balance given in cents. */
 function transaction(
   id: string,
   date: string,
@@ -162,19 +164,19 @@ function transaction(
     payee_id: null,
     category_id: null,
     payment_method_id: null,
-    amount,
+    amount: fromCents(amount),
     transaction_status: "entered",
     cheque_number: null,
     note: null,
-    running_balance: balance,
+    running_balance: fromCents(balance),
     ...extra,
   };
 }
 
 const list: AccountTransactions = {
   account_id: "a1",
-  real_balance: 343_000,
-  bank_balance: 354_000,
+  real_balance: 343_000_000,
+  bank_balance: 354_000_000,
   transactions: [
     transaction("t1", "2026-11-02", 254_000, 354_000, {
       payee_id: "p1",
@@ -198,8 +200,8 @@ const list: AccountTransactions = {
 
 const empty: AccountTransactions = {
   account_id: "a1",
-  real_balance: 100_000,
-  bank_balance: 100_000,
+  real_balance: 100_000_000,
+  bank_balance: 100_000_000,
   transactions: [],
 };
 

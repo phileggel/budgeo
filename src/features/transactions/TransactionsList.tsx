@@ -220,11 +220,11 @@ const TransactionLine = memo(function TransactionLine({
       <td className="truncate text-muted">{row.category}</td>
       <td className="truncate text-muted">{row.paymentMethod}</td>
       <td className="text-right">
-        <Amount cents={row.amount} kind="flow" />
+        <Amount amount={row.amount} kind="flow" />
       </td>
       <td>{status && <StatusBadge>{t(status)}</StatusBadge>}</td>
       <td className="text-right">
-        <Amount cents={row.balance} kind="balance" />
+        <Amount amount={row.balance} kind="balance" />
       </td>
     </tr>
   );

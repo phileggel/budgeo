@@ -123,8 +123,9 @@ export type AccountsOverview = {
 };
 
 /**
- *  A sum of money in euros, as a whole number of cents (ACC-010). It crosses to TypeScript
- *  as a `number` (an integer type stands in for `i64`, which Specta would make a `bigint`).
+ *  A sum of money in euros with five decimals, as a whole number of hundred-thousandths of a
+ *  euro (ACC-010). It crosses to TypeScript as a `number` (an integer type stands in for
+ *  `i64`, which Specta would make a `bigint`).
  */
 export type Amount = number;
 

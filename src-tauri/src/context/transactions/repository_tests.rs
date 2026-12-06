@@ -22,7 +22,7 @@ fn day(text: &str) -> NaiveDate {
     NaiveDate::parse_from_str(text, "%Y-%m-%d").expect("a date")
 }
 
-fn transaction(account: &str, date: &str, cents: i64, status: TransactionStatus) -> Transaction {
+fn transaction(account: &str, date: &str, amount: i64, status: TransactionStatus) -> Transaction {
     Transaction {
         id: TransactionId::new(),
         account_id: AccountId(account.to_owned()),
@@ -31,7 +31,7 @@ fn transaction(account: &str, date: &str, cents: i64, status: TransactionStatus)
         payee_id: None,
         category_id: None,
         payment_method_id: None,
-        amount: Amount(cents),
+        amount: Amount(amount),
         transaction_status: status,
         cheque_number: None,
         note: None,

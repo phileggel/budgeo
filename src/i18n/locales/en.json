@@ -4,7 +4,7 @@
     "version": "Version {{version}}",
     "versionUnavailable": "The application's version cannot be found."
   },
-  "conventions": {
+  "common": {
     "loading": "Loading…",
     "loadFailed": "This could not be loaded.",
     "tryAgain": "Try again",

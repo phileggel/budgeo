@@ -45,7 +45,7 @@ export function App() {
   const [updating, setUpdating] = useState(false);
   const navigation = useNavigation(updating);
   const folded = !navigation.open;
-  const ctrlB = [t("conventions.keyCtrl"), "B"];
+  const ctrlB = [t("common.keyCtrl"), "B"];
   // SHV-290: what Ctrl+B does there, or nothing while an update state holds it.
   const navigationKey = navigation.toggle
     ? t(folded ? "shell.openNavigation" : "shell.closeNavigation")

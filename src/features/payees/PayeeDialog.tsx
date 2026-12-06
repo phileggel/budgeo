@@ -102,22 +102,22 @@ export function PayeeDialog({
 
   const title = payee ? t("payees.changeTitle") : t("payees.newTitle");
   const confirm = payee ? t("payees.save") : t("payees.create");
-  const confirmKeys = [t("conventions.keyCtrl"), t("conventions.keyEnter")];
-  // KSV-030: the keys of the dialog, then the conventions' that act in it.
+  const confirmKeys = [t("common.keyCtrl"), t("common.keyEnter")];
+  // KSV-030: the keys of the dialog, then the common frontend spec's that act in it.
   useShortcuts({
     title,
     keys: [
       { keys: confirmKeys, label: confirm },
-      { keys: [t("conventions.keyEscape")], label: t("conventions.cancel") },
+      { keys: [t("common.keyEscape")], label: t("common.cancel") },
     ],
     shared: [
-      { keys: [t("conventions.keyTab")], label: t("conventions.shortcutNextField") },
+      { keys: [t("common.keyTab")], label: t("common.shortcutNextField") },
       {
-        keys: [t("conventions.keyShift"), t("conventions.keyTab")],
-        label: t("conventions.shortcutPreviousField"),
+        keys: [t("common.keyShift"), t("common.keyTab")],
+        label: t("common.shortcutPreviousField"),
       },
-      { keys: [t("conventions.keyEnter")], label: t("conventions.shortcutEnterConfirms") },
-      { keys: ["↑", "↓"], label: t("conventions.shortcutChoices") },
+      { keys: [t("common.keyEnter")], label: t("common.shortcutEnterConfirms") },
+      { keys: ["↑", "↓"], label: t("common.shortcutChoices") },
     ],
   });
 
@@ -128,9 +128,9 @@ export function PayeeDialog({
       onKeyDown={onKeyDown}
       actions={
         <>
-          <KeyTip label={t("conventions.cancel")} keys={[t("conventions.keyEscape")]}>
+          <KeyTip label={t("common.cancel")} keys={[t("common.keyEscape")]}>
             <Button id="payees-dialog-cancel" onClick={onCancel}>
-              {t("conventions.cancel")}
+              {t("common.cancel")}
             </Button>
           </KeyTip>
           <KeyTip label={confirm} keys={confirmKeys}>
@@ -184,7 +184,7 @@ export function PayeeDialog({
       </div>
       {failed && (
         <p role="alert" className="text-small text-negative">
-          {t("conventions.changeFailed")}
+          {t("common.changeFailed")}
         </p>
       )}
     </Dialog>

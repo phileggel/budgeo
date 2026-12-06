@@ -91,7 +91,7 @@ export function useAccountWrites() {
     const made = (run: Promise<unknown>): Promise<ListFailure> =>
       run.then(
         () => null,
-        () => ({ key: "conventions.changeFailed" }),
+        () => ({ key: "common.changeFailed" }),
       );
     return {
       reorderAccount: (id: string, position: number) => made(reorder({ id, position })),
@@ -231,7 +231,7 @@ export function useListWrites() {
     reorder: (id: string, position: number): Promise<ListFailure> =>
       reorder.mutateAsync({ id, position }).then(
         () => null,
-        () => ({ key: "conventions.changeFailed" }),
+        () => ({ key: "common.changeFailed" }),
       ),
   };
 }

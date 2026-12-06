@@ -599,11 +599,37 @@ fn test_acc310_opening_balance_of_an_unknown_account_is_refused() {
 }
 
 #[test]
+fn test_acc010_e3_account_group_total_adds_the_amounts_as_held() {
+    let mut book = started();
+    let mut ids = Vec::new();
+    for name in ["A", "B"] {
+        let mut values = new_account(&book, name);
+        values.opening_balance = Some(Amount(0));
+        let (id, _) = book.create_account(values, today()).unwrap();
+        ids.push(id);
+    }
+    // 0.33333 euro on one account, 0.66667 euro on the other.
+    let sums = |all| TransactionSums {
+        all_transactions: Amount(all),
+        reconciled_transactions: Amount(all),
+    };
+    let overview = book.overview(&HashMap::from([
+        (ids[0].clone(), sums(33_333)),
+        (ids[1].clone(), sums(66_667)),
+    ]));
+    assert_eq!(
+        overview.account_groups[0].account_group_total.real_balance,
+        Amount(100_000)
+    );
+    assert_eq!(overview.overall_total.real_balance, Amount(100_000));
+}
+
+#[test]
 fn test_acc350_acc360_totals_leave_out_closed_and_left_out_accounts() {
     let mut book = started();
-    for (name, cents, left_out) in [("A", 1_000, false), ("B", 2_000, true), ("C", 4_000, false)] {
+    for (name, amount, left_out) in [("A", 1_000, false), ("B", 2_000, true), ("C", 4_000, false)] {
         let mut values = new_account(&book, name);
-        values.opening_balance = Some(Amount(cents));
+        values.opening_balance = Some(Amount(amount));
         values.left_out_of_totals = Some(left_out);
         book.create_account(values, today()).unwrap();
     }

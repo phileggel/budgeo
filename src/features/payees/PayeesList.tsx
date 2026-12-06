@@ -78,9 +78,9 @@ export function PayeesList({ payees, nodes }: { payees: PayeeSummary[]; nodes: C
   const current = shown.find((payee) => payee.payee_id === effective) ?? null;
   const some = payees.length > 0;
   const key = {
-    ctrl: t("conventions.keyCtrl"),
-    delete: t("conventions.keyDelete"),
-    escape: t("conventions.keyEscape"),
+    ctrl: t("common.keyCtrl"),
+    delete: t("common.keyDelete"),
+    escape: t("common.keyEscape"),
   };
 
   /** PYV-280: the payee saved or kept is shown selected, the search emptied if it hides it. */
@@ -289,7 +289,7 @@ export function PayeesList({ payees, nodes }: { payees: PayeeSummary[]; nodes: C
                     <td className="border-b border-line pr-2 text-right">
                       <MoreMark
                         id={`payees-row-${payee.payee_id}-more`}
-                        label={t("conventions.moreActions")}
+                        label={t("common.moreActions")}
                         selected={on}
                         open={open?.kind === "menu" && open.payee.payee_id === payee.payee_id}
                         onOpen={(event) => {
