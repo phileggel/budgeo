@@ -9,6 +9,7 @@ import type {
   PaymentMethodSummary,
   TransactionStatus,
 } from "../../bindings";
+import { shownCents } from "../../ui/amounts";
 import { categoryChoices } from "../shared/categories";
 import { holds, readAmount } from "../shared/text";
 
@@ -157,16 +158,16 @@ export function readFilters(filters: Filters): {
     const text = filters[field];
     if (text === "") return null;
     if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
-    problems[field] = "conventions.dateUnreadable";
+    problems[field] = "common.dateUnreadable";
     return null;
   };
   const size = (field: "min" | "max"): number | null => {
     const text = filters[field];
     if (text.trim() === "") return null;
     const read = readAmount(text);
-    if ("cents" in read) return Math.abs(read.cents);
+    if ("amount" in read) return Math.abs(shownCents(read.amount));
     problems[field] =
-      read.problem === "fraction" ? "conventions.amountFraction" : "conventions.amountUnreadable";
+      read.problem === "fraction" ? "common.amountFraction" : "common.amountUnreadable";
     return null;
   };
   const from = date("from");
@@ -189,8 +190,8 @@ export function readFilters(filters: Filters): {
     (to === null || row.date <= to) &&
     (payee === "" || (row.payee !== "" && holds(row.payee, payee))) &&
     (category === "" || (row.categoryPath !== "" && holds(row.categoryPath, category))) &&
-    (min === null || Math.abs(row.amount) >= min) &&
-    (max === null || Math.abs(row.amount) <= max) &&
+    (min === null || Math.abs(shownCents(row.amount)) >= min) &&
+    (max === null || Math.abs(shownCents(row.amount)) <= max) &&
     statuses[row.status];
   return { admits, problems, set };
 }

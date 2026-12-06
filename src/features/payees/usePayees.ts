@@ -78,7 +78,7 @@ export function usePayeeWrites() {
       merge: (id: PayeeId, keptId: PayeeId): Promise<PayeeFailure | null> =>
         merge({ id, keptId }).then(
           () => null,
-          () => ({ key: "conventions.changeFailed" }),
+          () => ({ key: "common.changeFailed" }),
         ),
       /** Deletes a payee (PYV-090); null when made, else its message (PYV-210, UXC-280). */
       remove: (id: PayeeId, name: string): Promise<PayeeFailure | null> =>

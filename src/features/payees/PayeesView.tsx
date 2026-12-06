@@ -26,13 +26,13 @@ export function PayeesView() {
       <div className="grid flex-1 place-items-center text-center">
         {state.status === "failed" && !retrying ? (
           <div>
-            <p className="mb-3 font-semibold">{t("conventions.loadFailed")}</p>
+            <p className="mb-3 font-semibold">{t("common.loadFailed")}</p>
             <Button id="payees-retry" variant="primary" onClick={() => void retry()}>
-              {t("conventions.tryAgain")}
+              {t("common.tryAgain")}
             </Button>
           </div>
         ) : (
-          <p className="text-muted">{t("conventions.loading")}</p>
+          <p className="text-muted">{t("common.loading")}</p>
         )}
       </div>
     </section>

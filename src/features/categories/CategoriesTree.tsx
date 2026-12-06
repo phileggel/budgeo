@@ -59,12 +59,12 @@ export function CategoriesTree({ nodes }: { nodes: CategoryNode[] }) {
     current ? rows.indexOf(current) : -1,
   );
   const key = {
-    ctrl: t("conventions.keyCtrl"),
-    alt: t("conventions.keyAlt"),
-    shift: t("conventions.keyShift"),
-    enter: t("conventions.keyEnter"),
-    escape: t("conventions.keyEscape"),
-    delete: t("conventions.keyDelete"),
+    ctrl: t("common.keyCtrl"),
+    alt: t("common.keyAlt"),
+    shift: t("common.keyShift"),
+    enter: t("common.keyEnter"),
+    escape: t("common.keyEscape"),
+    delete: t("common.keyDelete"),
   };
 
   // A category kept or moved is selected once the tree shows it (UXC-170, CTV-130).
@@ -288,7 +288,7 @@ export function CategoriesTree({ nodes }: { nodes: CategoryNode[] }) {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  // KSV-030: the view's keys, in the order of its spec, then the conventions' it uses.
+  // KSV-030: the view's keys, in the order of its spec, then the common frontend spec's it uses.
   useShortcuts({
     title: t("categories.title"),
     keys: [
@@ -406,11 +406,11 @@ export function CategoriesTree({ nodes }: { nodes: CategoryNode[] }) {
         // biome-ignore lint/a11y/noAutofocus: a name typed in place has the focus (UXC-150)
         autoFocus
       />
-      <KeyTip label={t("conventions.dropName")} keys={[key.escape]}>
+      <KeyTip label={t("common.dropName")} keys={[key.escape]}>
         <button
           id="categories-name-drop"
           type="button"
-          aria-label={t("conventions.dropName")}
+          aria-label={t("common.dropName")}
           {...KEEPS_TYPING}
           onMouseDown={(e) => e.preventDefault()}
           onClick={drop}
@@ -529,7 +529,7 @@ export function CategoriesTree({ nodes }: { nodes: CategoryNode[] }) {
                   <span className="w-4" />
                 ) : (
                   <DragHandle
-                    label={t("conventions.dragHandle")}
+                    label={t("common.dragHandle")}
                     selected={on}
                     onStart={(event) => {
                       if (typing) return;
@@ -563,7 +563,7 @@ export function CategoriesTree({ nodes }: { nodes: CategoryNode[] }) {
                 {!isKind && !renaming && (
                   <MoreMark
                     id={`categories-row-${row.id}-more`}
-                    label={t("conventions.moreActions")}
+                    label={t("common.moreActions")}
                     selected={on}
                     open={menu?.row.id === row.id}
                     onOpen={(event) => {

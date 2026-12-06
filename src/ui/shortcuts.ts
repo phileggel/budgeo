@@ -20,7 +20,7 @@ export type Shortcut = { keys: string[]; label: string };
 
 /**
  * The keys a view or a dialog declares while it is shown: its own, in the order of its spec,
- * then the conventions' keys that act there (KSV-030).
+ * then the common frontend spec's keys that act there (KSV-030).
  */
 export type Shortcuts = { title: string; keys: Shortcut[]; shared?: Shortcut[] };
 

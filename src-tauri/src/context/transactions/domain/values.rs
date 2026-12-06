@@ -62,9 +62,9 @@ held_identity!(
     CategoryId
 );
 
-/// A sum of money in euros, as a whole number of cents, positive, negative or zero (TRX-020,
-/// ACC-010). It stays in the core: what the window reads carries the accounts domain's
-/// `Amount`, which a use case gives it.
+/// A sum of money in euros with five decimals, as a whole number of hundred-thousandths of a
+/// euro, positive, negative or zero (TRX-020, ACC-010). It stays in the core: what the window
+/// reads carries the accounts domain's `Amount`, which a use case gives it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Amount(pub i64);
 

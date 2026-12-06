@@ -104,9 +104,9 @@ export function categoryFailure(
     case "refused":
       switch (error.refusals[0]) {
         case "name_empty":
-          return { key: "conventions.nameEmpty" };
+          return { key: "common.nameEmpty" };
         case "name_too_long":
-          return { key: "conventions.nameTooLong" };
+          return { key: "common.nameTooLong" };
         default:
           return { key: "categories.nameTaken" };
       }
@@ -124,8 +124,8 @@ export function categoryFailure(
       return { key: "categories.otherKind" };
     case "inside_itself":
       // CTV-220: the view never asks it; should it come back, nothing changed.
-      return { key: "conventions.changeFailed" };
+      return { key: "common.changeFailed" };
     default:
-      return { key: "conventions.changeFailed" };
+      return { key: "common.changeFailed" };
   }
 }

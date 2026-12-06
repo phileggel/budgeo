@@ -14,15 +14,15 @@ export function CategoriesView() {
       </header>
       {state.status === "loading" && (
         <div className="grid flex-1 place-items-center">
-          <p className="text-muted">{t("conventions.loading")}</p>
+          <p className="text-muted">{t("common.loading")}</p>
         </div>
       )}
       {state.status === "failed" && (
         <div className="grid flex-1 place-items-center text-center">
           <div>
-            <p className="mb-3 font-semibold">{t("conventions.loadFailed")}</p>
+            <p className="mb-3 font-semibold">{t("common.loadFailed")}</p>
             <Button id="categories-retry" variant="primary" onClick={() => void reload()}>
-              {t("conventions.tryAgain")}
+              {t("common.tryAgain")}
             </Button>
           </div>
         </div>

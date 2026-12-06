@@ -1,6 +1,6 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-030, ACC-330 to ACC-360, ACC-390), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-200), `surfaces/frontend/import.md` (IMV-050, IMV-090 to IMV-110, IMV-150, IMV-160), `surfaces/frontend/conventions.md` (UXC-190), ADR-002, #86, #94, #84, #85, #116, #117, #131
+> Last updated by: `core/accounts.md` (ACC-010, ACC-015, ACC-030, ACC-330 to ACC-360, ACC-390), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-200), `surfaces/frontend/import.md` (IMV-050, IMV-090 to IMV-110, IMV-150, IMV-160), `surfaces/frontend/common.md` (UXC-190, UXC-320), ADR-002, #86, #94, #84, #85, #116, #117, #131, #143
 
 ## Commands
 
@@ -19,9 +19,9 @@
 | `create_holder`          | `name: String`                                               | `HolderId`         | `Refused` (ACC-020), `StorageFailure`                                                                                                                                                                                                                                                                                                                       |
 | `rename_holder`          | `holder_id: HolderId`, `name: String`                        | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                                                                                                                 |
 | `delete_holder`          | `holder_id: HolderId`                                        | `()`               | `InUse` (ACC-140), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                                                                                                                   |
-| `create_account`         | `account: NewAccount`                                        | `AccountId`        | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), the boundary's argument error (a host string, ACC-010), `StorageFailure`                                                                                                                                                                                                                         |
-| `change_account`         | `account_id: AccountId`, `account: AccountValues`            | `()`               | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-010), `StorageFailure`                                                                                                                                                                                                   |
-| `check_account`          | `account_id: Option<AccountId>`, `account: AccountValues`    | `()`               | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-010), `StorageFailure`                                                                                                                                                                                                   |
+| `create_account`         | `account: NewAccount`                                        | `AccountId`        | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), the boundary's argument error (a host string, ACC-015), `StorageFailure`                                                                                                                                                                                                                         |
+| `change_account`         | `account_id: AccountId`, `account: AccountValues`            | `()`               | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-015), `StorageFailure`                                                                                                                                                                                                   |
+| `check_account`          | `account_id: Option<AccountId>`, `account: AccountValues`    | `()`               | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-015), `StorageFailure`                                                                                                                                                                                                   |
 | `reorder_account`        | `account_id: AccountId`, `position: u32`                     | `()`               | `PositionOutOfRange` (ACC-230), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                                                                                                      |
 | `close_account`          | `account_id: AccountId`                                      | `()`               | `AlreadyClosed` (ACC-280), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                                                                                                           |
 | `reopen_account`         | `account_id: AccountId`                                      | `()`               | `AlreadyOpen` (ACC-290), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                                                                                                             |
@@ -36,10 +36,11 @@
   nothing is published._ The two are saved together or not at all: when either cannot be
   written, neither is, nothing is published, it fails with `storage_failure`, and the next
   start creates both.
-- _`create_account`, `check_account` and `change_account`: a fraction of a cent (ACC-010), an amount beyond
-  2^53 − 1 cents either way, or an unknown field is rejected before the command runs, as the
+- _`create_account`, `check_account` and `change_account`: an amount with more than two
+  decimals (ACC-015), an amount beyond 2^53 − 1 hundred-thousandths of a euro either way, or
+  an unknown field is rejected before the command runs, as the
   boundary's argument error: the call rejects with the host's message (a string), not an
-  `AccountsError`, and the command records nothing. The frontend refuses a fraction first
+  `AccountsError`, and the command records nothing. The frontend refuses more than two decimals first
   (UXC-320)._
 - A command whose target does not exist fails with `not_found` before any value is checked;
   `refused` then lists at most one refusal per value. For `holder_ids`, the first that holds
@@ -115,12 +116,13 @@
 - **`AccountGroupId`, `BankId`, `HolderId`, `AccountId`**: `struct AccountGroupId(String)`,
   `struct BankId(String)`, `struct HolderId(String)`, `struct AccountId(String)`, each an
   identity the core makes (a UUID), never reused; a `string` in TypeScript.
-- **`Amount`**: `Amount(i64)`, euros as a signed whole number of cents (ACC-010); exported
-  to TypeScript as a `number`. Read from the frontend, it admits whole cents from
-  −(2^53 − 1) to 2^53 − 1, the exact range of a `number`; a decimal value or one beyond is
-  rejected by the boundary, not as a `Refusal` (UXC-320 on the frontend); beyond the bound
-  the view shows UXC-280. A sum
-  the core sends back is not bounded: one beyond 2^53 − 1 cents is not exact in TypeScript.
+- **`Amount`**: `Amount(i64)`, euros with five decimals as a signed whole number of
+  hundred-thousandths of a euro (ACC-010): `1250000` is 12.50 euros; exported to TypeScript
+  as a `number`. Read from the frontend, it admits a multiple of 1000
+  (ACC-015), from −(2^53 − 1) to 2^53 − 1, the exact range of a `number`;
+  another value or one beyond is rejected by the boundary, not as a `Refusal` (UXC-320 on the
+  frontend); beyond the bound the view shows UXC-280. A sum the core sends back is not
+  bounded: one beyond 2^53 − 1 is not exact in TypeScript.
 - **`Date`**: `chrono::NaiveDate`, sent as `YYYY-MM-DD`; a `string` in TypeScript.
 - **`Language`**: `fr`, `en`; the frontend sends `en` for any other interface language
   (ACC-030).
@@ -293,3 +295,6 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
   `core/accounts.md` (ACC-390) (#117).
 - 2026-12-06 — `ImportRefusal.what` names an account export by its file's name without its
   extension, from `core/import.md` (IMP-040, IMP-135) (#131).
+- 2026-12-06 — `Amount` holds euros with five decimals, as hundred-thousandths of a euro, in
+  place of whole cents, and the boundary admits multiples of 1000 only, from
+  `core/accounts.md` (ACC-010, ACC-015) (#143).

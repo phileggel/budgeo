@@ -159,7 +159,7 @@ export function FilterBar({
             </span>
             <KeyTip
               label={t("transactions.clearFilters")}
-              keys={[t("conventions.keyCtrl"), t("conventions.keyShift"), "F"]}
+              keys={[t("common.keyCtrl"), t("common.keyShift"), "F"]}
             >
               <Button id="transactions-clear-filters" onClick={onClear}>
                 {t("transactions.clearFilters")}

@@ -30,16 +30,16 @@ export function AccountsView({
   if (state.status === "loading" || retrying) {
     return (
       <Centered>
-        <p className="text-muted">{t("conventions.loading")}</p>
+        <p className="text-muted">{t("common.loading")}</p>
       </Centered>
     );
   }
   if (state.status === "failed") {
     return (
       <Centered>
-        <p className="mb-3 font-semibold">{t("conventions.loadFailed")}</p>
+        <p className="mb-3 font-semibold">{t("common.loadFailed")}</p>
         <Button id="accounts-retry" variant="primary" onClick={() => void retry()}>
-          {t("conventions.tryAgain")}
+          {t("common.tryAgain")}
         </Button>
       </Centered>
     );
@@ -51,9 +51,9 @@ export function AccountsView({
           role="alert"
           className="flex items-center gap-3 border-b border-line px-5 py-2 text-negative"
         >
-          {t("conventions.loadFailed")}
+          {t("common.loadFailed")}
           <Button id="accounts-retry-stale" onClick={() => void reload()}>
-            {t("conventions.tryAgain")}
+            {t("common.tryAgain")}
           </Button>
         </p>
       )}

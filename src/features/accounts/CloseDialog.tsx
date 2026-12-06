@@ -33,14 +33,14 @@ export function CloseDialog({
   useShortcuts({
     title: t("accounts.closeTitle", { name: account.name }),
     keys: [
-      { keys: [t("conventions.keyEnter")], label: t("accounts.close") },
-      { keys: [t("conventions.keyEscape")], label: t("conventions.cancel") },
+      { keys: [t("common.keyEnter")], label: t("accounts.close") },
+      { keys: [t("common.keyEscape")], label: t("common.cancel") },
     ],
     shared: [
-      { keys: [t("conventions.keyTab")], label: t("conventions.shortcutNextField") },
+      { keys: [t("common.keyTab")], label: t("common.shortcutNextField") },
       {
-        keys: [t("conventions.keyShift"), t("conventions.keyTab")],
-        label: t("conventions.shortcutPreviousField"),
+        keys: [t("common.keyShift"), t("common.keyTab")],
+        label: t("common.shortcutPreviousField"),
       },
     ],
   });
@@ -51,13 +51,13 @@ export function CloseDialog({
       onKeyDown={onKeyDown}
       actions={
         <>
-          <KeyTip label={t("conventions.cancel")} keys={[t("conventions.keyEscape")]}>
+          <KeyTip label={t("common.cancel")} keys={[t("common.keyEscape")]}>
             <Button id="accounts-close-cancel" onClick={onCancel}>
-              {t("conventions.cancel")}
+              {t("common.cancel")}
             </Button>
           </KeyTip>
           {/* UXC-010: a dialog with no field opens on its main action. */}
-          <KeyTip label={t("accounts.close")} keys={[t("conventions.keyEnter")]}>
+          <KeyTip label={t("accounts.close")} keys={[t("common.keyEnter")]}>
             <Button id="accounts-close-confirm" variant="danger" onClick={onClose} autoFocus>
               {t("accounts.close")}
             </Button>
@@ -67,7 +67,7 @@ export function CloseDialog({
     >
       <p>{t("accounts.closeText")}</p>
       <p className="rounded-ui border border-line-strong bg-bg px-2.5 py-2">
-        {t("accounts.closeBalance")} <Amount cents={account.real_balance} kind="balance" />
+        {t("accounts.closeBalance")} <Amount amount={account.real_balance} kind="balance" />
       </p>
     </Dialog>
   );

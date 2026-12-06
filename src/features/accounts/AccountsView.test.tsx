@@ -75,17 +75,17 @@ function account(
     account_number: null,
     note: null,
     opening_date: "2026-11-28",
-    opening_balance: 10_000,
+    opening_balance: 10_000_000,
     overdraft_limit: null,
     left_out_of_totals: false,
     account_state: "open",
-    real_balance: 10_000,
-    bank_balance: 10_000,
+    real_balance: 10_000_000,
+    bank_balance: 10_000_000,
     ...extra,
   };
 }
 
-const totals = { real_balance: 20_000, bank_balance: 20_000 };
+const totals = { real_balance: 20_000_000, bank_balance: 20_000_000 };
 
 const overview: AccountsOverview = {
   account_groups: [
@@ -273,6 +273,22 @@ describe("view accounts (ACV, UXC)", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
+  it("ACC-015-E1, UXC-320-E1: an opening balance of three decimals is refused and no account is created", async () => {
+    await shown();
+    press("n", { ctrlKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte" });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Nom" }), {
+      target: { value: "Compte du tilleul" },
+    });
+    const balance = within(dialog).getByRole("textbox", { name: "Solde d'ouverture" });
+    fireEvent.change(balance, { target: { value: "1250.405" } });
+    press("Enter", { ctrlKey: true });
+    await waitFor(() =>
+      expect(balance).toHaveAccessibleDescription("Un montant a au plus deux décimales."),
+    );
+    expect(gateway.createAccount).not.toHaveBeenCalled();
+  });
+
   it("UXC-190: an unreadable value and a value the core refuses are marked together", async () => {
     gateway.checkAccount.mockRejectedValue({ code: "refused", refusals: ["name_empty"] });
     await shown();
@@ -372,7 +388,7 @@ describe("view accounts (ACV, UXC)", () => {
     await waitFor(() =>
       expect(gateway.changeAccount).toHaveBeenCalledWith(
         "a1",
-        expect.objectContaining({ name: "Quotidien", opening_balance: 10_000 }),
+        expect.objectContaining({ name: "Quotidien", opening_balance: 10_000_000 }),
       ),
     );
   });

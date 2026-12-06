@@ -48,8 +48,8 @@ The rules of the Rust backend (`src-tauri/`): the core and the agent and CLI sur
   edited once merged.
 - Queries are checked at compile time against `src-tauri/.sqlx` (`just prepare-sqlx` rewrites
   it after a query or a migration changes); CI never reaches a live database.
-- An amount is stored as `i64` cents (`Amount`, ACC-010); a date as `YYYY-MM-DD`. How each
-  crosses to the frontend is its contract's.
+- An amount is stored as an `i64` of hundred-thousandths of a euro (`Amount`, ACC-010); a
+  date as `YYYY-MM-DD`. How each crosses to the frontend is its contract's.
 
 ## Security and privacy
 

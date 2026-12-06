@@ -29,7 +29,7 @@ export function Navigation({
 }) {
   const { t } = useTranslation();
   const dialogOpen = useDialogOpen();
-  const ctrl = t("conventions.keyCtrl");
+  const ctrl = t("common.keyCtrl");
 
   useEffect(() => {
     if (dialogOpen) return;

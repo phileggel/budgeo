@@ -48,16 +48,16 @@ function account(id: string, name: string, position: number): AccountOverview {
     account_number: null,
     note: null,
     opening_date: "2026-11-28",
-    opening_balance: 10_000,
+    opening_balance: 10_000_000,
     overdraft_limit: null,
     left_out_of_totals: false,
     account_state: "open",
-    real_balance: 10_000,
-    bank_balance: 10_000,
+    real_balance: 10_000_000,
+    bank_balance: 10_000_000,
   };
 }
 
-const totals = { real_balance: 30_000, bank_balance: 30_000 };
+const totals = { real_balance: 30_000_000, bank_balance: 30_000_000 };
 
 const overview: AccountsOverview = {
   account_groups: [

@@ -30,15 +30,15 @@ function refusalField(refusal: PayeeRefusal): PayeeField {
 function refusalMessage(refusal: PayeeRefusal): string {
   switch (refusal) {
     case "name_empty":
-      return "conventions.nameEmpty";
+      return "common.nameEmpty";
     case "name_too_long":
-      return "conventions.nameTooLong";
+      return "common.nameTooLong";
     case "name_taken":
       return "payees.nameTaken";
     case "note_too_long":
       return "payees.noteTooLong";
     case "default_category_unknown":
-      return "conventions.changeFailed";
+      return "common.changeFailed";
   }
 }
 
@@ -64,5 +64,5 @@ export function deleteFailure(error: PayeesError, name: string): PayeeFailure {
   if (error.code === "has_transactions") {
     return { key: "payees.hasTransactions", values: { name, count: error.transaction_count } };
   }
-  return { key: "conventions.changeFailed" };
+  return { key: "common.changeFailed" };
 }

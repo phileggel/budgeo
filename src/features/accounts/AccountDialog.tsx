@@ -108,22 +108,18 @@ export function AccountDialog({
     const balance = readAmount(openingBalance);
     if ("problem" in balance) {
       found.opening_balance = t(
-        balance.problem === "fraction"
-          ? "conventions.amountFraction"
-          : "conventions.amountUnreadable",
+        balance.problem === "fraction" ? "common.amountFraction" : "common.amountUnreadable",
       );
     }
     const limit = overdraft.trim() === "" ? null : readAmount(overdraft);
     if (limit && "problem" in limit) {
       found.overdraft_limit = t(
-        limit.problem === "fraction"
-          ? "conventions.amountFraction"
-          : "conventions.amountUnreadable",
+        limit.problem === "fraction" ? "common.amountFraction" : "common.amountUnreadable",
       );
     }
     const dateRead = /^\d{4}-\d{2}-\d{2}$/.test(openingDate);
     if (!dateRead) {
-      found.opening_date = t("conventions.dateUnreadable");
+      found.opening_date = t("common.dateUnreadable");
     }
     // UXC-190: an unreadable value is sent as any value the core does not check (ACC-240,
     // ACC-250) or as none (ACC-190), so the core's refusals show beside it.
@@ -136,8 +132,8 @@ export function AccountDialog({
       account_number: number.trim() === "" ? null : number,
       note: note.trim() === "" ? null : note,
       opening_date: dateRead ? openingDate : (account?.opening_date ?? today()),
-      opening_balance: "cents" in balance ? balance.cents : 0,
-      overdraft_limit: limit && "cents" in limit ? limit.cents : null,
+      opening_balance: "amount" in balance ? balance.amount : 0,
+      overdraft_limit: limit && "amount" in limit ? limit.amount : null,
       left_out_of_totals: leftOut,
     };
     if (Object.keys(found).length > 0) {
@@ -175,24 +171,24 @@ export function AccountDialog({
 
   const title = account ? t("accounts.editTitle", { name: account.name }) : t("accounts.newTitle");
   const confirm = account ? t("accounts.save") : t("accounts.create");
-  const confirmKeys = [t("conventions.keyCtrl"), t("conventions.keyEnter")];
+  const confirmKeys = [t("common.keyCtrl"), t("common.keyEnter")];
   // KSV-030: the keys of the dialog.
   useShortcuts({
     title,
     keys: [
       { keys: confirmKeys, label: confirm },
-      { keys: [t("conventions.keyEscape")], label: t("conventions.cancel") },
+      { keys: [t("common.keyEscape")], label: t("common.cancel") },
     ],
     shared: [
-      { keys: [t("conventions.keyTab")], label: t("conventions.shortcutNextField") },
+      { keys: [t("common.keyTab")], label: t("common.shortcutNextField") },
       {
-        keys: [t("conventions.keyShift"), t("conventions.keyTab")],
-        label: t("conventions.shortcutPreviousField"),
+        keys: [t("common.keyShift"), t("common.keyTab")],
+        label: t("common.shortcutPreviousField"),
       },
-      { keys: [t("conventions.keyEnter")], label: t("conventions.shortcutEnterConfirms") },
-      { keys: [t("conventions.keySpace")], label: t("conventions.shortcutYesNo") },
-      { keys: ["↑", "↓"], label: t("conventions.shortcutChoices") },
-      { keys: [t("conventions.keyBackspace")], label: t("conventions.shortcutRemoveChoice") },
+      { keys: [t("common.keyEnter")], label: t("common.shortcutEnterConfirms") },
+      { keys: [t("common.keySpace")], label: t("common.shortcutYesNo") },
+      { keys: ["↑", "↓"], label: t("common.shortcutChoices") },
+      { keys: [t("common.keyBackspace")], label: t("common.shortcutRemoveChoice") },
     ],
   });
   return (
@@ -203,9 +199,9 @@ export function AccountDialog({
       onKeyDown={onKeyDown}
       actions={
         <>
-          <KeyTip label={t("conventions.cancel")} keys={[t("conventions.keyEscape")]}>
+          <KeyTip label={t("common.cancel")} keys={[t("common.keyEscape")]}>
             <Button id="accounts-dialog-cancel" onClick={onCancel}>
-              {t("conventions.cancel")}
+              {t("common.cancel")}
             </Button>
           </KeyTip>
           <KeyTip label={confirm} keys={confirmKeys}>
@@ -466,7 +462,7 @@ export function AccountDialog({
       </div>
       {failed && (
         <p role="alert" className="text-small text-negative">
-          {t("conventions.changeFailed")}
+          {t("common.changeFailed")}
         </p>
       )}
     </Dialog>

@@ -90,19 +90,19 @@ export function TransactionsView({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [dialogOpen, listed]);
-  // KSV-030: the view's keys in the order of its spec, then the conventions' that act here.
+  // KSV-030: the view's keys in the order of its spec, then the common frontend spec's that act here.
   useShortcuts({
     title: t("transactions.title"),
     keys: [
-      { keys: [t("conventions.keyEscape")], label: t("transactions.back") },
+      { keys: [t("common.keyEscape")], label: t("transactions.back") },
       ...(list
         ? [
-            { keys: [t("conventions.keyCtrl"), "F"], label: t("transactions.shortcutFilter") },
+            { keys: [t("common.keyCtrl"), "F"], label: t("transactions.shortcutFilter") },
             {
-              keys: [t("conventions.keyCtrl"), t("conventions.keyShift"), "F"],
+              keys: [t("common.keyCtrl"), t("common.keyShift"), "F"],
               label: t("transactions.clearFilters"),
             },
-            { keys: [t("conventions.keyAlt"), "1…6"], label: t("transactions.shortcutSort") },
+            { keys: [t("common.keyAlt"), "1…6"], label: t("transactions.shortcutSort") },
           ]
         : []),
     ],
@@ -113,15 +113,15 @@ export function TransactionsView({
   if (state.status === "loading" || retrying) {
     body = (
       <Middle>
-        <p className="text-muted">{t("conventions.loading")}</p>
+        <p className="text-muted">{t("common.loading")}</p>
       </Middle>
     );
   } else if (state.status === "failed") {
     body = (
       <Middle>
-        <p className="mb-3 font-semibold">{t("conventions.loadFailed")}</p>
+        <p className="mb-3 font-semibold">{t("common.loadFailed")}</p>
         <Button id="transactions-retry" variant="primary" onClick={() => void retry()}>
-          {t("conventions.tryAgain")}
+          {t("common.tryAgain")}
         </Button>
       </Middle>
     );
@@ -189,13 +189,13 @@ export function TransactionsView({
             <div>
               <div className="text-small text-muted">{t("transactions.bankBalance")}</div>
               <div id="transactions-bank-balance" className="text-[17px] font-semibold">
-                <Amount cents={list.bankBalance} kind="balance" />
+                <Amount amount={list.bankBalance} kind="balance" />
               </div>
             </div>
             <div>
               <div className="text-small text-muted">{t("transactions.realBalance")}</div>
               <div id="transactions-real-balance" className="text-[17px] font-semibold">
-                <Amount cents={list.realBalance} kind="balance" />
+                <Amount amount={list.realBalance} kind="balance" />
               </div>
             </div>
           </div>

@@ -97,9 +97,9 @@ export function AccountsList({
   const current = shown.find((account) => account.account_id === effective) ?? null;
   const allAccounts = overview.account_groups.flatMap((group) => group.accounts);
   const keyName = {
-    ctrl: t("conventions.keyCtrl"),
-    alt: t("conventions.keyAlt"),
-    enter: t("conventions.keyEnter"),
+    ctrl: t("common.keyCtrl"),
+    alt: t("common.keyAlt"),
+    enter: t("common.keyEnter"),
   };
 
   // The core's changes bring the view up to date (ADR-002); a change not made says so.
@@ -315,13 +315,13 @@ export function AccountsList({
             <div>
               <div className="text-small text-muted">{t("accounts.bankTotal")}</div>
               <div className="text-[17px] font-semibold">
-                <Amount cents={overview.overall_total.bank_balance} kind="balance" />
+                <Amount amount={overview.overall_total.bank_balance} kind="balance" />
               </div>
             </div>
             <div>
               <div className="text-small text-muted">{t("accounts.realTotal")}</div>
               <div className="text-[17px] font-semibold">
-                <Amount cents={overview.overall_total.real_balance} kind="balance" />
+                <Amount amount={overview.overall_total.real_balance} kind="balance" />
               </div>
             </div>
           </div>
@@ -400,10 +400,10 @@ export function AccountsList({
                           {group.name}
                         </td>
                         <td className="border-b border-line px-5 text-right normal-case">
-                          <Amount cents={group.account_group_total.bank_balance} kind="balance" />
+                          <Amount amount={group.account_group_total.bank_balance} kind="balance" />
                         </td>
                         <td className="border-b border-line px-5 text-right normal-case">
-                          <Amount cents={group.account_group_total.real_balance} kind="balance" />
+                          <Amount amount={group.account_group_total.real_balance} kind="balance" />
                         </td>
                         <td className="border-b border-line" />
                       </tr>

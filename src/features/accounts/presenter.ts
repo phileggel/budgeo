@@ -8,6 +8,7 @@ import type {
   TransactionRefusal,
   TransactionsError,
 } from "../../bindings";
+import { shownCents } from "../../ui/amounts";
 
 /** The account types in the order of ACC-160 (ACV-390 departs from UXC-140). */
 export const ACCOUNT_TYPES: AccountType[] = [
@@ -45,12 +46,12 @@ export function shownAccounts(groups: AccountGroupOverview[]): AccountOverview[]
 }
 
 /** An amount as the owner edits it, in the interface's language, without the currency. */
-export function amountForInput(cents: number, language: string): string {
+export function amountForInput(amount: number, language: string): string {
   return new Intl.NumberFormat(language, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
     useGrouping: false,
-  }).format(cents / 100);
+  }).format(shownCents(amount) / 100);
 }
 
 /** The field of the account dialog a refusal belongs to. */
@@ -98,9 +99,9 @@ export function refusalMessage(
 ): string {
   switch (refusal) {
     case "name_empty":
-      return "conventions.nameEmpty";
+      return "common.nameEmpty";
     case "name_too_long":
-      return "conventions.nameTooLong";
+      return "common.nameTooLong";
     case "name_taken":
       return {
         account: "accounts.nameTaken",
@@ -118,7 +119,7 @@ export function refusalMessage(
     case "negative_overdraft_limit":
       return "accounts.negativeOverdraftLimit";
     default:
-      return "conventions.changeFailed";
+      return "common.changeFailed";
   }
 }
 
@@ -142,7 +143,7 @@ export function listFailure(
       key: "accounts.paymentMethodInUse",
       values: { name, count: error.transaction_count },
     };
-  return { key: "conventions.changeFailed" };
+  return { key: "common.changeFailed" };
 }
 
 /** The messages of a refused account, by field; none when the failure is not a refusal. */

@@ -67,28 +67,46 @@ describe("Graphite components (#16)", () => {
   });
 
   it("an income shows in green with a plus", () => {
-    render(<Amount cents={248650} kind="flow" />);
+    render(<Amount amount={248_650_000} kind="flow" />);
     expect(amount("+2 486,50 €")).toHaveAttribute("data-tone", "positive");
   });
 
   it("an expense shows in the text colour with a minus", () => {
-    render(<Amount cents={-1234} kind="flow" />);
+    render(<Amount amount={-1_234_000} kind="flow" />);
     expect(amount("−12,34 €")).toHaveAttribute("data-tone", "neutral");
   });
 
   it("a negative balance shows in red, a positive one with no sign", () => {
     render(
       <>
-        <Amount cents={-34210} kind="balance" />
-        <Amount cents={8000} kind="balance" />
+        <Amount amount={-34_210_000} kind="balance" />
+        <Amount amount={8_000_000} kind="balance" />
       </>,
     );
     expect(amount("−342,10 €")).toHaveAttribute("data-tone", "negative");
     expect(amount("80,00 €")).toHaveAttribute("data-tone", "neutral");
   });
 
+  it("UXC-335-E1, UXC-335-E3, UXC-335-E4: an amount shows rounded to the cent, a half cent away from zero", () => {
+    render(
+      <>
+        <Amount amount={-1_524_490} kind="flow" />
+        <Amount amount={1_524_500} kind="flow" />
+        <Amount amount={-1_524_500} kind="balance" />
+      </>,
+    );
+    expect(amount("−15,24 €")).toBeInTheDocument();
+    expect(amount("+15,25 €")).toBeInTheDocument();
+    expect(amount("−15,25 €")).toBeInTheDocument();
+  });
+
+  it("UXC-335-E2: an amount that rounds to zero shows as zero, not as negative", () => {
+    render(<Amount amount={-400} kind="balance" />);
+    expect(amount("0,00 €")).toHaveAttribute("data-tone", "neutral");
+  });
+
   it("a zero shows no sign, in the text colour", () => {
-    render(<Amount cents={0} kind="flow" />);
+    render(<Amount amount={0} kind="flow" />);
     expect(amount("0,00 €")).toHaveAttribute("data-tone", "neutral");
   });
 });

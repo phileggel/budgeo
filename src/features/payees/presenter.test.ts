@@ -18,7 +18,7 @@ describe("payees presenter", () => {
       note: "payees.noteTooLong",
     });
     expect(payeeRefusals({ code: "refused", refusals: ["name_empty"] })).toEqual({
-      name: "conventions.nameEmpty",
+      name: "common.nameEmpty",
     });
     expect(payeeRefusals({ code: "storage_failure" })).toBeNull();
   });
@@ -29,7 +29,7 @@ describe("payees presenter", () => {
       values: { name: "Garage", count: 3 },
     });
     expect(deleteFailure({ code: "not_found" }, "Garage")).toEqual({
-      key: "conventions.changeFailed",
+      key: "common.changeFailed",
     });
   });
 });
