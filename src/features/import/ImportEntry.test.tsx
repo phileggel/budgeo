@@ -38,6 +38,9 @@ const result: ImportResult = {
   payees_created: 30,
   payees_created_with_default_category: 12,
   payees_already_there: 1,
+  transactions_imported: 1,
+  accounts_with_imported_transactions: 1,
+  accounts_with_transactions_already_there: 0,
   refused: [
     { what: "Abîmé", at: null, reason: { code: "unreadable", line: 12 } },
     { what: "Cinquième niveau", at: null, reason: { code: "too_deep" } },
@@ -100,6 +103,68 @@ describe("the dialog import", () => {
     press("Enter", { ctrlKey: true });
     expect(await within(dialog).findByText("Choisissez le dossier des exports.")).toBeVisible();
     expect(gateway.importFormerSoftware).not.toHaveBeenCalled();
+  });
+
+  /** The dialog once it has imported, with this result. */
+  async function imported(done: ImportResult) {
+    gateway.getImportFolder.mockResolvedValue(folder);
+    gateway.importFormerSoftware.mockResolvedValue(done);
+    const dialog = await opened();
+    await waitFor(() =>
+      expect(within(dialog).getByRole("textbox", { name: "Dossier des exports" })).toHaveValue(
+        folder,
+      ),
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Importer" }));
+    await within(dialog).findByRole("button", { name: "Terminé" });
+    return dialog;
+  }
+
+  it("IMV-100-E1: the result counts the transactions imported and the accounts they went in", async () => {
+    const dialog = await imported({
+      ...result,
+      transactions_imported: 12_480,
+      accounts_with_imported_transactions: 13,
+    });
+    expect(
+      within(dialog).getByText(/^12\s480 transactions importées dans 13 comptes\.$/),
+    ).toBeVisible();
+  });
+
+  it("IMV-100: a single transaction in a single account is said in the singular", async () => {
+    const dialog = await imported(result);
+    expect(within(dialog).getByText("1 transaction importée dans 1 compte.")).toBeVisible();
+  });
+
+  it("IMV-170-E1: an account that already has its transactions is said so", async () => {
+    const dialog = await imported({ ...result, accounts_with_transactions_already_there: 1 });
+    expect(
+      within(dialog).getByText("1 compte a déjà ses transactions : laissé tel quel."),
+    ).toBeVisible();
+  });
+
+  it("IMV-170: several accounts that already have their transactions are said in the plural", async () => {
+    const dialog = await imported({ ...result, accounts_with_transactions_already_there: 4 });
+    expect(
+      within(dialog).getByText("4 comptes ont déjà leurs transactions : laissés tels quels."),
+    ).toBeVisible();
+  });
+
+  it("IMV-170-E2: with no account that already has its transactions, no line says so", async () => {
+    const dialog = await imported(result);
+    expect(within(dialog).queryByText(/déjà (ses|leurs) transactions/)).toBeNull();
+  });
+
+  it("IMV-110-E1: an export refused for a transaction names that transaction's line", async () => {
+    const dialog = await imported({
+      ...result,
+      refused: [{ what: "Courant", at: null, reason: { code: "invalid_transaction", line: 42 } }],
+    });
+    expect(within(dialog).getByText("1 refusé")).toBeVisible();
+    expect(within(dialog).getByText("Courant")).toBeVisible();
+    expect(
+      within(dialog).getByText("La transaction de la ligne 42 ne peut pas être importée."),
+    ).toBeVisible();
   });
 
   it("IMV-160: a category or payee refused with an empty name is shown by its line", async () => {

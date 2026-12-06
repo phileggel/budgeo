@@ -91,3 +91,55 @@ async fn test_acc010_amounts_stored_in_cents_are_multiplied_by_a_thousand_when_m
             .unwrap();
     assert_eq!(transactions, [(-1_524_000,), (0,)]);
 }
+
+/// A stored transaction line: its transaction, its position, its category, its amount, its note.
+type StoredLine = (String, i64, Option<String>, i64, Option<String>);
+
+/// The migration that gives every transaction its transaction lines (TRX-220, #138).
+const TRANSACTION_LINES: &str = "20261206000002_transaction_lines.sql";
+
+#[tokio::test]
+async fn test_trx220_trx250_each_stored_transaction_gets_one_line_with_its_category_when_migrated()
+{
+    let pool = migrated_before(TRANSACTION_LINES).await;
+    // Invented data, as the earlier versions stored it: the category on the transaction.
+    sqlx::raw_sql(
+        r#"
+        INSERT INTO "transaction" (transaction_id, account_id, transaction_date, category_id,
+            amount, transaction_status, note, sequence)
+        VALUES
+            ('t1', 'a1', '2026-01-02', 'category-pain', -1524000, 'entered', 'galette', 1),
+            ('t2', 'a1', '2026-01-03', NULL, 250000000, 'cleared', NULL, 2);
+        "#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    migrate(&pool, TRANSACTION_LINES).await;
+
+    let lines: Vec<StoredLine> = sqlx::query_as(
+        "SELECT transaction_id, position, category_id, amount, note FROM transaction_line
+         ORDER BY transaction_id, position",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let pain = Some("category-pain".to_owned());
+    // Each line has no note of its own: the transaction keeps its note (TRX-245).
+    assert_eq!(
+        lines,
+        [
+            ("t1".to_owned(), 1, pain, -1_524_000, None),
+            ("t2".to_owned(), 1, None, 250_000_000, None),
+        ]
+    );
+    // The transaction keeps its own note, and has no category of its own any more.
+    let columns: Vec<(String,)> =
+        sqlx::query_as(r#"SELECT name FROM pragma_table_info('transaction')"#)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert!(columns.iter().any(|(name,)| name == "note"));
+    assert!(!columns.iter().any(|(name,)| name == "category_id"));
+}

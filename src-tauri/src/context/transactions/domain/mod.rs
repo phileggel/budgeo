@@ -6,7 +6,10 @@ mod transaction;
 mod values;
 
 pub use payment_methods::{Outcome, PaymentMethod, PaymentMethodBook, PaymentMethodSummary};
-pub use transaction::{Transaction, TransactionLine, TransactionSums};
+pub use rules::{name_key_of, name_too_long};
+pub use transaction::{
+    ListedTransaction, NewTransaction, Transaction, TransactionLine, TransactionSums,
+};
 pub use values::{
     AccountId, Amount, CategoryId, Fact, Language, PayeeId, PaymentMethodId, TransactionId,
     TransactionStatus,

@@ -18,8 +18,8 @@ use crate::context::accounts::service::AccountsService;
 use crate::context::categories::domain::CategoryId;
 use crate::context::payees::domain::PayeeId;
 use crate::context::transactions::domain::{
-    AccountId as TransactionsAccountId, Amount as TransactionsAmount, PaymentMethodId,
-    TransactionId, TransactionLine, TransactionStatus,
+    AccountId as TransactionsAccountId, Amount as TransactionsAmount, ListedTransaction,
+    PaymentMethodId, TransactionId, TransactionStatus,
 };
 use crate::context::transactions::error::TransactionsError;
 use crate::context::transactions::repository::TransactionsRepository;
@@ -56,20 +56,22 @@ fn amount(amount: TransactionsAmount) -> Amount {
     Amount(amount.0)
 }
 
-fn line(line: TransactionLine) -> AccountTransaction {
-    let t = line.transaction;
+fn listed(listed: ListedTransaction) -> AccountTransaction {
+    let t = listed.transaction;
+    // The category of its one transaction line; none for a split transaction.
+    let category_id = t.one_category().map(|c| CategoryId(c.0.clone()));
     AccountTransaction {
         transaction_id: t.id,
         transaction_date: t.transaction_date,
         value_date: t.value_date,
         payee_id: t.payee_id.map(|p| PayeeId(p.0)),
-        category_id: t.category_id.map(|c| CategoryId(c.0)),
+        category_id,
         payment_method_id: t.payment_method_id,
         amount: amount(t.amount),
         transaction_status: t.transaction_status,
         cheque_number: t.cheque_number,
         note: t.note,
-        running_balance: amount(line.running_balance),
+        running_balance: amount(listed.running_balance),
     }
 }
 
@@ -112,6 +114,6 @@ pub async fn account_transactions<A: AccountsRepository, T: TransactionsReposito
         account_id: id.clone(),
         real_balance: balances.real_balance,
         bank_balance: balances.bank_balance,
-        transactions: lines.into_iter().map(line).collect(),
+        transactions: lines.into_iter().map(listed).collect(),
     })
 }

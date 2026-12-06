@@ -45,6 +45,11 @@ pub fn name_key_of(raw: &str) -> String {
     name_key(composed(raw).trim_matches(char::is_whitespace))
 }
 
+/// Whether PAY-010 refuses a name for its length.
+pub fn name_too_long(raw: &str) -> bool {
+    clean_name(raw) == Err(Refusal::NameTooLong)
+}
+
 /// PAY-030, as ACC-180 keeps a note: as the owner writes it, at most 2,000 characters; blank
 /// means none.
 pub(crate) fn clean_note(raw: Option<&str>) -> Result<Option<String>, Refusal> {

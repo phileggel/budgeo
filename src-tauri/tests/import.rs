@@ -17,6 +17,7 @@ use budgeo_lib::context::categories::service::CategoriesService;
 use budgeo_lib::context::payees::domain::Fact as PayeesFact;
 use budgeo_lib::context::payees::repository::SqlitePayeesRepository;
 use budgeo_lib::context::payees::service::PayeesService;
+use budgeo_lib::context::transactions::domain::{self as trx, Fact as TransactionsFact};
 use budgeo_lib::context::transactions::repository::SqliteTransactionsRepository;
 use budgeo_lib::context::transactions::service::TransactionsService;
 use budgeo_lib::unit_of_work::{Storage, UnitOfWork};
@@ -90,6 +91,7 @@ impl<A: AccountsRepository> Core<A> {
             accounts: &self.accounts,
             categories: &self.categories,
             payees: &self.payees,
+            transactions: &self.transactions,
         };
         import_former_software(domains, folder, Language::Fr, today(), progress).await
     }
@@ -194,6 +196,9 @@ fn category_report(categories: &[(u32, &str, &str)]) -> String {
     text
 }
 
+/// A name of 101 characters, which ACC-020 refuses.
+const LONG_NAME: &str = "Voyages et déplacements de toute la famille pendant les vacances scolaires de printemps et d'automne !";
+
 /// The payee export, its columns only.
 const PAYEE_EXPORT: &str = "Code;Lib;Abrev;Rub;Rmq\r\n";
 
@@ -204,10 +209,10 @@ fn filed_export(account: &str, transactions: &[(&str, &[&str])]) -> String {
     for (i, (payee, categories)) in transactions.iter().enumerate() {
         let lines: String = categories
             .iter()
-            .map(|c| format!("<LIGNEVENTILATION><RUBRIQUE>{c}</RUBRIQUE></LIGNEVENTILATION>"))
+            .map(|c| format!("<LIGNEVENTILATION><RUBRIQUE>{c}</RUBRIQUE><SENS>D</SENS><MONTANTS><DEVISEDOSSIER>10,00</DEVISEDOSSIER></MONTANTS></LIGNEVENTILATION>"))
             .collect();
         xml.push_str(&format!(
-            "<OPERATIONS><CODE>{i}</CODE><COMPTE><LIBELLE>{account}</LIBELLE></COMPTE><DATES><OPERATION>01/02/2020</OPERATION></DATES><TIERS>{payee}</TIERS><VENTILATION>{lines}</VENTILATION></OPERATIONS>\n"
+            "<OPERATIONS><CODE>{i}</CODE><COMPTE><LIBELLE>{account}</LIBELLE></COMPTE><DATES><OPERATION>01/02/2020</OPERATION></DATES><SENS>D</SENS><MONTANTS><DEVISEDOSSIER>10,00</DEVISEDOSSIER></MONTANTS><TIERS>{payee}</TIERS><VENTILATION>{lines}</VENTILATION></OPERATIONS>\n"
         ));
     }
     xml.push_str("</EXTRAIT>\n");
@@ -1492,7 +1497,8 @@ async fn test_imp190_a_code_designates_no_category_without_a_single_most_counted
         &[
             ("Égalité", &["Loyer"]),
             ("Égalité", &["Courses"]),
-            ("Inconnu", &["Voyages"]),
+            // IMP-280 creates no category of a name CAT-010 refuses.
+            ("Inconnu", &[LONG_NAME]),
             ("Ventilé", &["Loyer", "Courses"]),
         ],
         &[
@@ -1660,5 +1666,833 @@ async fn test_imp200_payees_that_cannot_be_written_undo_the_accounts_and_categor
         accounts_before
     );
     assert!(core.category_names().await.is_empty());
+    assert!(changes.try_recv().is_err());
+}
+
+// ---- The transactions (IMP-210 to IMP-300). Invented data only.
+
+/// One transaction of an account export. An empty text is a value the export does not give.
+#[derive(Clone, Default)]
+struct Op<'a> {
+    date: &'a str,
+    value_date: &'a str,
+    payee: &'a str,
+    method: &'a str,
+    /// `C` when the money came in, `D` when it went out.
+    direction: &'a str,
+    /// The euro value, as the export writes it.
+    euros: &'a str,
+    checked: bool,
+    reconciled: bool,
+    cheque: &'a str,
+    note: &'a str,
+    /// Each part: its category, its direction, its euro value, its note.
+    parts: Vec<(&'a str, &'a str, &'a str, &'a str)>,
+}
+
+/// A payment of `euros` on 05/01/2026.
+fn paid(euros: &str) -> Op<'_> {
+    Op {
+        date: "05/01/2026",
+        direction: "D",
+        euros,
+        ..Op::default()
+    }
+}
+
+/// An account export of these transactions, as the former software writes it: the amount in
+/// the transaction's currency first, then its euro value.
+fn ops_export(account: &str, ops: &[Op]) -> String {
+    let tag = |name: &str, value: &str| {
+        if value.is_empty() {
+            String::new()
+        } else {
+            format!("<{name}>{value}</{name}>")
+        }
+    };
+    let money = |euros: &str| {
+        if euros.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "<MONTANTS><DEVISEOPERATION>100</DEVISEOPERATION><DEVISEDOSSIER>{euros}</DEVISEDOSSIER></MONTANTS>"
+            )
+        }
+    };
+    let mut xml = String::from("<?xml version=\"1.0\" encoding=\"iso-8859-1\"?>\n<EXTRAIT>\n");
+    for op in ops {
+        let parts: String = op
+            .parts
+            .iter()
+            .map(|(category, direction, euros, note)| {
+                format!(
+                    "<LIGNEVENTILATION>{}{}{}{}</LIGNEVENTILATION>\n",
+                    tag("RUBRIQUE", category),
+                    tag("SENS", direction),
+                    money(euros),
+                    tag("NATURE", note)
+                )
+            })
+            .collect();
+        xml.push_str(&format!(
+            "<OPERATIONS>\n<COMPTE><LIBELLE>{account}</LIBELLE></COMPTE>\n<DATES>{}{}</DATES>\n<RAPPROCHEMENT><POINTAGE>{}</POINTAGE><RAPPROCHEMENT>{}</RAPPROCHEMENT></RAPPROCHEMENT>\n{}{}\n{}{}{}{}\n<VENTILATION>\n{parts}</VENTILATION>\n</OPERATIONS>\n",
+            tag("OPERATION", op.date),
+            tag("VALEUR", op.value_date),
+            u8::from(op.checked),
+            u8::from(op.reconciled),
+            tag("SENS", op.direction),
+            money(op.euros),
+            tag("MODEPAIEMENT", op.method),
+            tag("NUMEROCHEQUE", op.cheque),
+            tag("TIERS", op.payee),
+            tag("NATURE", op.note),
+        ));
+    }
+    xml.push_str("</EXTRAIT>\n");
+    xml
+}
+
+/// A folder whose account group report lists "Courant" under "Banques", with this export.
+fn ops_folder(ops: &[Op]) -> TempDir {
+    let dir = folder();
+    write(dir.path(), "Courant.xml", &ops_export("Courant", ops));
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Banques", &["Courant"])]),
+    );
+    dir
+}
+
+/// A transaction as the tests read it, its payee, payment method and categories by name.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Read {
+    date: String,
+    value_date: Option<String>,
+    payee: Option<String>,
+    method: Option<String>,
+    amount: i64,
+    status: trx::TransactionStatus,
+    cheque: Option<String>,
+    note: Option<String>,
+    /// Each transaction line: its category, its amount, its note.
+    lines: Vec<(Option<String>, i64, Option<String>)>,
+}
+
+impl Core {
+    /// The transactions of the account of this name, in transaction order; none when no
+    /// account has it.
+    async fn transactions_of(&self, account: &str) -> Vec<Read> {
+        let overview = self.accounts.accounts(&Default::default()).await.unwrap();
+        let Some(id) = overview
+            .account_groups
+            .iter()
+            .flat_map(|g| &g.accounts)
+            .find(|a| a.name == account)
+            .map(|a| a.account_id.0.clone())
+        else {
+            return Vec::new();
+        };
+        let (listed, _) = self
+            .transactions
+            .account_transactions(&trx::AccountId(id), trx::Amount(0))
+            .await
+            .unwrap();
+        let payees = self.payees.payees(&Default::default()).await.unwrap();
+        let methods = self.transactions.payment_methods().await.unwrap();
+        let categories = self.categories.categories().await.unwrap();
+        listed
+            .into_iter()
+            .map(|one| {
+                let t = one.transaction;
+                Read {
+                    date: t.transaction_date.format("%d/%m/%Y").to_string(),
+                    value_date: t.value_date.map(|d| d.format("%d/%m/%Y").to_string()),
+                    payee: t.payee_id.map(|id| {
+                        let payee = payees.iter().find(|p| p.payee_id.0 == id.0);
+                        payee.unwrap().name.clone()
+                    }),
+                    method: t.payment_method_id.map(|id| {
+                        let method = methods.iter().find(|m| m.payment_method_id == id);
+                        method.unwrap().name.clone()
+                    }),
+                    amount: t.amount.0,
+                    status: t.transaction_status,
+                    cheque: t.cheque_number,
+                    note: t.note,
+                    lines: t
+                        .lines
+                        .into_iter()
+                        .map(|line| {
+                            let category = line.category_id.map(|id| {
+                                let node = categories.iter().find(|c| c.category_id.0 == id.0);
+                                node.unwrap().name.clone()
+                            });
+                            (category, line.amount.0, line.note)
+                        })
+                        .collect(),
+                }
+            })
+            .collect()
+    }
+
+    /// The names of the accounts, of the payees and of the payment methods.
+    async fn account_names(&self) -> Vec<String> {
+        let overview = self.accounts.accounts(&Default::default()).await.unwrap();
+        let accounts = overview.account_groups.iter().flat_map(|g| &g.accounts);
+        accounts.map(|a| a.name.clone()).collect()
+    }
+
+    async fn payee_names(&self) -> Vec<String> {
+        let payees = self.payees.payees(&Default::default()).await.unwrap();
+        payees.into_iter().map(|p| p.name).collect()
+    }
+
+    async fn payment_method_names(&self) -> Vec<String> {
+        let methods = self.transactions.payment_methods().await.unwrap();
+        methods.into_iter().map(|m| m.name).collect()
+    }
+}
+
+fn some(text: &str) -> Option<String> {
+    Some(text.to_owned())
+}
+
+#[tokio::test]
+async fn test_imp210_e1_e4_new_account_receives_every_transaction_and_an_empty_one_none() {
+    let bus = ChangeBus::default();
+    let core = started_on(&bus).await;
+    let ops: Vec<Op> = (0..250).map(|_| paid("1,00")).collect();
+    let dir = ops_folder(&ops);
+    write(dir.path(), "Livret.xml", &ops_export("Livret", &[]));
+    let mut changes = bus.subscribe();
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(core.transactions_of("Courant").await.len(), 250);
+    assert_eq!(core.account_names().await, ["Courant", "Livret"]);
+    assert!(core.transactions_of("Livret").await.is_empty());
+    // IMP-130: the transactions imported, and the accounts they were imported in.
+    assert_eq!(
+        (
+            result.transactions_imported,
+            result.accounts_with_imported_transactions,
+            result.accounts_with_transactions_already_there
+        ),
+        (250, 1, 0)
+    );
+    // IMP-210, IMP-120: *transactions imported* once, for the account that received them.
+    let mut imported = Vec::new();
+    while let Ok(change) = changes.try_recv() {
+        if let Change::Transactions { account_id, facts } = change {
+            assert_eq!(facts, [TransactionsFact::TransactionsImported]);
+            imported.push(account_id);
+        }
+    }
+    assert_eq!(imported.len(), 1);
+    assert!(imported[0].is_some());
+}
+
+#[tokio::test]
+async fn test_imp210_e2_imp230_e1_imp290_e1_e2_transaction_keeps_every_value_of_its_export() {
+    let core = started().await;
+    let dir = ops_folder(&[Op {
+        date: "07/03/2026",
+        value_date: "09/03/2026",
+        payee: "Pharmacie du Saule",
+        method: "Chèque",
+        direction: "D",
+        // IMP-230-E1: 100 francs, which the export gives in euros with five decimals.
+        euros: "15,24490",
+        cheque: "0004512",
+        note: "Loyer de mars",
+        parts: vec![("Médicaments", "D", "15,24490", "Reçu 04")],
+        ..Op::default()
+    }]);
+    core.run(dir.path()).await.unwrap();
+    assert_eq!(
+        core.transactions_of("Courant").await,
+        [Read {
+            date: "07/03/2026".to_owned(),
+            value_date: some("09/03/2026"),
+            payee: some("Pharmacie du Saule"),
+            method: some("Chèque"),
+            amount: -1_524_490,
+            status: trx::TransactionStatus::Entered,
+            cheque: some("0004512"),
+            note: some("Loyer de mars"),
+            lines: vec![(some("Médicaments"), -1_524_490, some("Reçu 04"))],
+        }]
+    );
+}
+
+#[tokio::test]
+async fn test_imp215_e1_transactions_of_the_same_day_keep_the_order_of_the_export() {
+    let core = started().await;
+    let named = |payee| Op {
+        payee,
+        ..paid("3,00")
+    };
+    let earlier = Op {
+        date: "04/01/2026",
+        ..named("Marché")
+    };
+    let dir = ops_folder(&[named("Boulangerie"), named("Pharmacie"), earlier]);
+    core.run(dir.path()).await.unwrap();
+    let payees: Vec<_> = core.transactions_of("Courant").await;
+    let payees: Vec<_> = payees.iter().map(|t| t.payee.as_deref()).collect();
+    assert_eq!(
+        payees,
+        [Some("Marché"), Some("Boulangerie"), Some("Pharmacie")]
+    );
+}
+
+#[tokio::test]
+async fn test_imp210_e3_e5_a_move_between_accounts_is_a_transaction_of_each_export_that_holds_it() {
+    let core = started().await;
+    let out = paid("500,00");
+    let came_in = Op {
+        direction: "C",
+        ..paid("500,00")
+    };
+    let dir = ops_folder(std::slice::from_ref(&out));
+    write(dir.path(), "Livret.xml", &ops_export("Livret", &[came_in]));
+    core.run(dir.path()).await.unwrap();
+    let amounts = |read: Vec<Read>| read.iter().map(|t| t.amount).collect::<Vec<_>>();
+    assert_eq!(
+        amounts(core.transactions_of("Courant").await),
+        [-50_000_000]
+    );
+    assert_eq!(amounts(core.transactions_of("Livret").await), [50_000_000]);
+    // IMP-210-E5: with no export of the other account, that account is not created.
+    let core = started().await;
+    core.run(ops_folder(&[out]).path()).await.unwrap();
+    assert_eq!(core.account_names().await, ["Courant"]);
+    assert_eq!(
+        amounts(core.transactions_of("Courant").await),
+        [-50_000_000]
+    );
+}
+
+#[tokio::test]
+async fn test_imp220_e1_an_account_that_has_transactions_keeps_them_and_is_counted() {
+    let bus = ChangeBus::default();
+    let core = started_on(&bus).await;
+    let dir = ops_folder(&[paid("1,00"), paid("2,00")]);
+    core.run(dir.path()).await.unwrap();
+    let before = core.transactions_of("Courant").await;
+    // The export now holds another transaction, of a payee and a category not there yet.
+    let more = Op {
+        payee: "Fleuriste",
+        method: "Troc",
+        parts: vec![("Fleurs", "D", "9,00", "")],
+        ..paid("9,00")
+    };
+    write(
+        dir.path(),
+        "Courant.xml",
+        &ops_export("Courant", &[paid("1,00"), paid("2,00"), more]),
+    );
+    let mut changes = bus.subscribe();
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(core.transactions_of("Courant").await, before);
+    assert_eq!(
+        (
+            result.transactions_imported,
+            result.accounts_with_imported_transactions,
+            result.accounts_with_transactions_already_there
+        ),
+        (0, 0, 1)
+    );
+    // IMP-255: nothing is created from an export left aside.
+    assert!(core.payee_names().await.is_empty());
+    assert!(core.category_names().await.is_empty());
+    assert!(!core.payment_method_names().await.contains(&"Troc".into()));
+    assert!(changes.try_recv().is_err());
+
+    // IMP-300 refuses the export: its account is not counted as keeping its transactions.
+    let undated = Op {
+        date: "",
+        ..paid("1,00")
+    };
+    write(
+        dir.path(),
+        "Courant.xml",
+        &ops_export("Courant", &[paid("1,00"), undated]),
+    );
+    let refused = core.run(dir.path()).await.unwrap();
+    assert_eq!(refused.accounts_with_transactions_already_there, 0);
+    assert_eq!(core.transactions_of("Courant").await, before);
+}
+
+#[tokio::test]
+async fn test_imp220_e2_an_existing_account_with_no_transaction_receives_its_export_s() {
+    let core = started().await;
+    let dir = ops_folder(&[]);
+    core.run(dir.path()).await.unwrap();
+    assert!(core.transactions_of("Courant").await.is_empty());
+    write(
+        dir.path(),
+        "Courant.xml",
+        &ops_export("Courant", &[paid("1,00")]),
+    );
+    let result = core.run(dir.path()).await.unwrap();
+    // IMP-210: the transaction is dated before the account's opening date, today, and is
+    // brought as any other.
+    let read = core.transactions_of("Courant").await;
+    assert_eq!(read.len(), 1);
+    assert_eq!(read[0].date, "05/01/2026");
+    let overview = core.accounts.accounts(&Default::default()).await.unwrap();
+    let opening = overview
+        .account_groups
+        .iter()
+        .flat_map(|g| &g.accounts)
+        .find(|a| a.name == "Courant")
+        .unwrap()
+        .opening_date;
+    assert!(NaiveDate::from_ymd_opt(2026, 1, 5).unwrap() < opening);
+    assert_eq!(
+        (
+            result.already_there,
+            result.transactions_imported,
+            result.accounts_with_imported_transactions,
+            result.accounts_with_transactions_already_there
+        ),
+        (1, 1, 1, 0)
+    );
+}
+
+#[tokio::test]
+async fn test_imp240_e1_imp130_e1_a_payee_a_transaction_names_is_created_and_counted() {
+    let core = started().await;
+    let named = |payee| Op {
+        payee,
+        ..paid("3,00")
+    };
+    // "agence" is the payee export's "Agence" (PAY-010); a blank payee is none.
+    let dir = ops_folder(&[named("Boulangerie"), named("agence"), named(" ")]);
+    write(
+        dir.path(),
+        "tiers.csv",
+        &payee_export(&[("Agence", "", "Bail signé")]),
+    );
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(result.payees_created, 2);
+    let payees: Vec<_> = core.transactions_of("Courant").await;
+    let payees: Vec<_> = payees.iter().map(|t| t.payee.as_deref()).collect();
+    assert_eq!(payees, [Some("Boulangerie"), Some("Agence"), None]);
+    // The payee is created with its name alone.
+    let created = core.payees_read().await;
+    assert_eq!(created[1], ("Boulangerie".to_owned(), None, None));
+}
+
+#[tokio::test]
+async fn test_imp250_e1_a_payment_method_a_transaction_names_is_matched_or_created() {
+    let bus = ChangeBus::default();
+    let core = started_on(&bus).await;
+    let by = |method| Op {
+        method,
+        ..paid("3,00")
+    };
+    let before = core.payment_method_names().await;
+    assert!(before.contains(&"Carte".to_owned()));
+    let mut changes = bus.subscribe();
+    let dir = ops_folder(&[
+        by("Carte bancaire"),
+        by("carte"),
+        by("CARTE BANCAIRE"),
+        by(""),
+    ]);
+    core.run(dir.path()).await.unwrap();
+    let methods: Vec<_> = core.transactions_of("Courant").await;
+    let methods: Vec<_> = methods.iter().map(|t| t.method.as_deref()).collect();
+    assert_eq!(
+        methods,
+        [
+            Some("Carte bancaire"),
+            Some("Carte"),
+            Some("Carte bancaire"),
+            None
+        ]
+    );
+    let mut after = before;
+    after.push("Carte bancaire".to_owned());
+    assert_eq!(core.payment_method_names().await, after);
+    // IMP-120: *payment method created*, once.
+    let mut created = 0;
+    while let Ok(change) = changes.try_recv() {
+        if let Change::Transactions { facts, .. } = change {
+            created += facts
+                .iter()
+                .filter(|f| **f == TransactionsFact::PaymentMethodCreated)
+                .count();
+        }
+    }
+    assert_eq!(created, 1);
+}
+
+#[tokio::test]
+async fn test_imp260_e1_e2_the_former_software_s_marks_give_the_transaction_status() {
+    let core = started().await;
+    let marked = |checked, reconciled| Op {
+        checked,
+        reconciled,
+        ..paid("3,00")
+    };
+    let dir = ops_folder(&[
+        marked(true, true),
+        marked(false, true),
+        marked(true, false),
+        marked(false, false),
+    ]);
+    core.run(dir.path()).await.unwrap();
+    let statuses: Vec<_> = core.transactions_of("Courant").await;
+    let statuses: Vec<_> = statuses.iter().map(|t| t.status).collect();
+    use trx::TransactionStatus::{Cleared, Entered, Reconciled};
+    assert_eq!(statuses, [Reconciled, Reconciled, Cleared, Entered]);
+}
+
+#[tokio::test]
+async fn test_imp290_e4_a_transaction_with_no_category_has_one_line_of_its_amount() {
+    let core = started().await;
+    // The second one has several parts: until #139 brings them, one line of its amount.
+    let split = Op {
+        parts: vec![("Courses", "D", "87,30", ""), ("Ménage", "D", "37,30", "")],
+        ..paid("124,60")
+    };
+    let dir = ops_folder(&[paid("500,00"), split]);
+    core.run(dir.path()).await.unwrap();
+    let lines: Vec<_> = core.transactions_of("Courant").await;
+    let lines: Vec<_> = lines.into_iter().map(|t| t.lines).collect();
+    assert_eq!(
+        lines,
+        [
+            vec![(None, -50_000_000, None)],
+            vec![(None, -12_460_000, None)]
+        ]
+    );
+    assert!(core.category_names().await.is_empty());
+}
+
+#[tokio::test]
+async fn test_imp280_e1_e2_e3_a_line_s_category_is_matched_or_created_at_the_top_of_its_kind() {
+    let core = started().await;
+    let filed = |category, direction, euros| Op {
+        direction,
+        parts: vec![(category, direction, euros, "")],
+        ..paid(euros)
+    };
+    let dir = ops_folder(&[
+        filed("Parking", "D", "4,50"),
+        filed("Prime", "C", "300,00"),
+        filed("courses", "D", "12,00"),
+        // The first line that names it decided: "Parking" stays an expense.
+        filed("parking", "C", "4,50"),
+        // CAT-010 refuses the name: no category.
+        filed(LONG_NAME, "D", "1,00"),
+        filed("Néant", "D", "0"),
+    ]);
+    write(
+        dir.path(),
+        "Liste des rubriques.txt",
+        &category_report(&[(1, "Alimentation", "Dépense"), (2, "Courses", "Dépense")]),
+    );
+    let result = core.run(dir.path()).await.unwrap();
+    let categories: Vec<_> = core.transactions_of("Courant").await;
+    let categories: Vec<_> = categories.iter().map(|t| t.lines[0].0.as_deref()).collect();
+    assert_eq!(
+        categories,
+        [
+            Some("Parking"),
+            Some("Prime"),
+            Some("Courses"),
+            Some("Parking"),
+            None,
+            Some("Néant")
+        ]
+    );
+    let tree = core.categories.categories().await.unwrap();
+    let placed = |name: &str| {
+        let node = tree.iter().find(|c| c.name == name).unwrap();
+        (node.kind, node.level, node.position)
+    };
+    // After the categories already there, in the order the lines name them.
+    assert_eq!(placed("Alimentation"), (Kind::Expense, 1, 1));
+    assert_eq!(placed("Parking"), (Kind::Expense, 1, 2));
+    assert_eq!(placed("Néant"), (Kind::Expense, 1, 3));
+    assert_eq!(placed("Prime"), (Kind::Income, 1, 1));
+    assert_eq!(placed("Courses").1, 2);
+    // IMP-130: the report's two and the three the lines name.
+    assert_eq!(result.categories_created, 5);
+}
+
+#[tokio::test]
+async fn test_imp190_counts_the_exports_imp090_refuses_or_imp220_leaves_and_not_those_imp300_refuses()
+ {
+    let core = started().await;
+    let dir = folder();
+    let filed = |payee, category, euros| Op {
+        payee,
+        parts: vec![(category, "D", euros, "")],
+        ..paid("12,00")
+    };
+    // One part not of the transaction's amount: not one transaction line of a category.
+    write(
+        dir.path(),
+        "Courant.xml",
+        &ops_export("Courant", &[filed("Courtier", "Loyer", "2,00")]),
+    );
+    // IMP-300 refuses this export: its transactions are not counted.
+    let undated = Op {
+        date: "",
+        ..paid("1,00")
+    };
+    write(
+        dir.path(),
+        "Livret.xml",
+        &ops_export("Livret", &[filed("Agence", "Loyer", "12,00"), undated]),
+    );
+    // IMP-090 refuses this export's account: its transactions are still counted.
+    write(
+        dir.path(),
+        "long.xml",
+        &ops_export(LONG_NAME, &[filed("Club", "Courses", "12,00")]),
+    );
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Banques", &["Courant", "Livret"])]),
+    );
+    write(
+        dir.path(),
+        "Liste des rubriques.txt",
+        &category_report(&[(1, "Loyer", "Dépense"), (1, "Courses", "Dépense")]),
+    );
+    write(
+        dir.path(),
+        "tiers.csv",
+        &payee_export(&[
+            ("Courtier", "7", ""),
+            ("Agence", "8", ""),
+            ("Club", "9", ""),
+        ]),
+    );
+    core.run(dir.path()).await.unwrap();
+    let default_of = |payees: &[(String, Option<String>, Option<String>)], name: &str| {
+        payees.iter().find(|p| p.0 == name).unwrap().1.clone()
+    };
+    let payees = core.payees_read().await;
+    assert_eq!(default_of(&payees, "Courtier"), None);
+    assert_eq!(default_of(&payees, "Agence"), None);
+    assert_eq!(default_of(&payees, "Club"), some("Courses"));
+
+    // IMP-220 leaves "Courant" as it is: its transactions are still counted.
+    write(
+        dir.path(),
+        "Courant.xml",
+        &ops_export("Courant", &[filed("Garage", "Courses", "12,00")]),
+    );
+    write(
+        dir.path(),
+        "tiers.csv",
+        &payee_export(&[("Garage", "6", "")]),
+    );
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(result.accounts_with_transactions_already_there, 1);
+    assert_eq!(
+        default_of(&core.payees_read().await, "Garage"),
+        some("Courses")
+    );
+}
+
+#[tokio::test]
+async fn test_imp240_imp280_a_payee_or_category_refused_and_named_by_a_line_is_created_and_stays_listed()
+ {
+    let core = started().await;
+    let note = "n".repeat(2001);
+    let named = Op {
+        payee: "Bavard",
+        parts: vec![("Sous maison", "D", "3,00", "")],
+        ..paid("3,00")
+    };
+    let dir = ops_folder(&[named]);
+    // IMP-180 refuses the payee for its note.
+    write(
+        dir.path(),
+        "tiers.csv",
+        &payee_export(&[("Bavard", "", &note)]),
+    );
+    // IMP-160 refuses the second "Maison" and the category under it.
+    write(
+        dir.path(),
+        "Liste des rubriques.txt",
+        &category_report(&[
+            (1, "Maison", "Dépense"),
+            (1, "maison", "Recette"),
+            (2, "Sous maison", "Recette"),
+        ]),
+    );
+    let result = core.run(dir.path()).await.unwrap();
+    let refused: Vec<&str> = result.refused.iter().map(|r| r.what.as_str()).collect();
+    assert!(refused.contains(&"Bavard"));
+    assert!(refused.contains(&"Sous maison"));
+    let read = core.transactions_of("Courant").await;
+    assert_eq!(read[0].payee.as_deref(), Some("Bavard"));
+    assert_eq!(read[0].lines[0].0.as_deref(), Some("Sous maison"));
+    // Created at the top of the expenses, the kind of the line that names it.
+    let tree = core.categories.categories().await.unwrap();
+    let created = tree.iter().find(|c| c.name == "Sous maison").unwrap();
+    assert_eq!((created.kind, created.level), (Kind::Expense, 1));
+    assert_eq!(
+        core.payees_read().await[0],
+        ("Bavard".to_owned(), None, None)
+    );
+}
+
+#[tokio::test]
+async fn test_imp255_an_export_imp060_or_imp090_refuses_creates_nothing() {
+    let core = started().await;
+    let named = Op {
+        payee: "Fleuriste",
+        method: "Troc",
+        parts: vec![("Fleurs", "D", "9,00", "")],
+        ..paid("9,00")
+    };
+    let dir = ops_folder(&[]);
+    // IMP-060: the second export of "Courant" is refused.
+    write(
+        dir.path(),
+        "Courant_copie.xml",
+        &ops_export("Courant", std::slice::from_ref(&named)),
+    );
+    // IMP-090: this export's account is refused.
+    write(dir.path(), "long.xml", &ops_export(LONG_NAME, &[named]));
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(result.refused.len(), 2);
+    assert!(core.payee_names().await.is_empty());
+    assert!(core.category_names().await.is_empty());
+    assert!(!core.payment_method_names().await.contains(&"Troc".into()));
+    assert_eq!(result.transactions_imported, 0);
+}
+
+#[tokio::test]
+async fn test_imp300_e1_e2_an_export_with_a_transaction_it_cannot_bring_is_refused() {
+    let long = "9".repeat(21);
+    let name = "n".repeat(101);
+    let note = "x".repeat(2001);
+    let with_part = |part| Op {
+        parts: vec![part],
+        ..paid("1,00")
+    };
+    let invalid = [
+        Op {
+            date: "",
+            ..paid("1,00")
+        },
+        paid("15,244902"),
+        with_part(("Courses", "D", "1,000001", "")),
+        Op {
+            cheque: &long,
+            ..paid("1,00")
+        },
+        Op {
+            note: &note,
+            ..paid("1,00")
+        },
+        with_part(("Courses", "D", "1,00", &note)),
+        Op {
+            payee: &name,
+            ..paid("1,00")
+        },
+        Op {
+            method: &name,
+            ..paid("1,00")
+        },
+    ];
+    for op in invalid {
+        let core = started().await;
+        let good = Op {
+            payee: "Boulangerie",
+            method: "Troc",
+            parts: vec![("Pain", "D", "1,00", "")],
+            ..paid("1,00")
+        };
+        let dir = ops_folder(&[good, op]);
+        write(
+            dir.path(),
+            "Livret.xml",
+            &ops_export("Livret", &[paid("2,00")]),
+        );
+        let result = core.run(dir.path()).await.unwrap();
+        // The second transaction starts at line 13 of the export.
+        assert_eq!(result.refused.len(), 1);
+        assert_eq!(result.refused[0].what, "Courant");
+        assert_eq!(
+            result.refused[0].reason,
+            ImportRefusalReason::InvalidTransaction { line: 13 }
+        );
+        // Its account is not created and none of its transactions is imported; the other
+        // export is.
+        assert_eq!(core.account_names().await, ["Livret"]);
+        assert_eq!(result.transactions_imported, 1);
+        // IMP-255: nothing is created from the refused export.
+        assert!(core.payee_names().await.is_empty());
+        assert!(core.category_names().await.is_empty());
+        assert!(!core.payment_method_names().await.contains(&"Troc".into()));
+    }
+}
+
+#[tokio::test]
+async fn test_imp300_an_existing_account_whose_export_is_refused_stays_as_it_is() {
+    let core = started().await;
+    let dir = ops_folder(&[]);
+    core.run(dir.path()).await.unwrap();
+    let undated = Op {
+        date: "",
+        ..paid("1,00")
+    };
+    write(
+        dir.path(),
+        "Courant.xml",
+        &ops_export("Courant", &[paid("1,00"), undated]),
+    );
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(result.refused.len(), 1);
+    assert!(core.transactions_of("Courant").await.is_empty());
+    assert_eq!(
+        (
+            result.already_there,
+            result.transactions_imported,
+            result.accounts_with_transactions_already_there
+        ),
+        (0, 0, 0)
+    );
+}
+
+/// A transaction table that refuses every insertion: the import's last write fails (IMP-200).
+const TRANSACTIONS_UNWRITABLE: &str = "\
+    CREATE TRIGGER transaction_insert_fails BEFORE INSERT ON \"transaction\" \
+      BEGIN SELECT RAISE(ABORT, 'unwritable'); END;";
+
+#[tokio::test]
+async fn test_imp200_transactions_that_cannot_be_written_undo_the_whole_import() {
+    let pool = database().await;
+    let bus = ChangeBus::default();
+    let core = Core::started(SqliteAccountsRepository::new(pool.clone()), &pool, &bus).await;
+    let methods_before = core.payment_method_names().await;
+    sqlx::raw_sql(TRANSACTIONS_UNWRITABLE)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut changes = bus.subscribe();
+    let dir = ops_folder(&[Op {
+        payee: "Boulangerie",
+        method: "Troc",
+        parts: vec![("Pain", "D", "1,00", "")],
+        ..paid("1,00")
+    }]);
+    assert_eq!(core.run(dir.path()).await, Err(ImportError::StorageFailure));
+    assert!(core.account_names().await.is_empty());
+    assert!(core.payee_names().await.is_empty());
+    assert!(core.category_names().await.is_empty());
+    assert_eq!(core.payment_method_names().await, methods_before);
     assert!(changes.try_recv().is_err());
 }

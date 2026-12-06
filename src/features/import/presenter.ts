@@ -58,6 +58,8 @@ export function refusalMessage(reason: ImportRefusalReason): [string] | [string,
       return ["import.notAnAccountExport"];
     case "name_repeated":
       return ["import.nameRepeated"];
+    case "invalid_transaction":
+      return ["import.invalidTransaction", { line: reason.line }];
     case "name_empty":
       return ["import.nameEmpty"];
     case "name_too_long":
@@ -105,6 +107,13 @@ export function summaryLines(result: ImportResult): [string, Record<string, [str
         payees: ["import.payeesImported", result.payees_created],
         withCategory: ["import.withCategory", result.payees_created_with_default_category],
         payeesThere: ["import.alreadyThere", result.payees_already_there],
+      },
+    ],
+    [
+      "import.summaryTransactions",
+      {
+        transactions: ["import.transactionsImported", result.transactions_imported],
+        accounts: ["import.inAccounts", result.accounts_with_imported_transactions],
       },
     ],
   ];

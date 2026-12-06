@@ -1,6 +1,6 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-010, ACC-015, ACC-030, ACC-330 to ACC-360, ACC-390), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-200), `surfaces/frontend/import.md` (IMV-050, IMV-090 to IMV-110, IMV-150, IMV-160), `surfaces/frontend/common.md` (UXC-190, UXC-320), ADR-002, #86, #94, #84, #85, #116, #117, #131, #143
+> Last updated by: `core/accounts.md` (ACC-010, ACC-015, ACC-030, ACC-330 to ACC-360, ACC-390), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-290, IMP-300), `surfaces/frontend/import.md` (IMV-050, IMV-090 to IMV-110, IMV-150, IMV-160, IMV-170), `surfaces/frontend/common.md` (UXC-190, UXC-320), ADR-002, #86, #94, #84, #85, #116, #117, #131, #143, #138
 
 ## Commands
 
@@ -72,13 +72,16 @@
   Budgeo started (an import that returned an `ImportResult`; one refused with an
   `ImportError` does not count), none when there was none, and makes it the import's folder again, so a
   folder chosen and left without importing is dropped (IMV-040, IMV-070). Both folders are
-  held until Budgeo closes. The import applies IMP-010 to IMP-190 through `create_account_group`'s,
-  `create_account`'s, `close_account`'s, `create_category`'s and `create_payee`'s rules, and
-  records their facts and no other (IMP-120); a payee's default category is the category its
+  held until Budgeo closes. The import applies IMP-010 to IMP-290 and IMP-300 (a transaction with several parts, or
+  whose one part is not of its amount, has one line of its amount with no category until #139)
+  through `create_account_group`'s,
+  `create_account`'s, `close_account`'s, `create_category`'s, `create_payee`'s and
+  `create_payment_method`'s rules and TRX-140's, and records their facts and
+  `transactions_imported` and no other (IMP-120); a payee's default category is the category its
   category code designates once the categories are planned (IMP-190); `language` names the account group To sort as ACC-030 names the
   first ones (IMP-080). Each account export gone through sends an `ImportProgress` (IMP-140).
-  It saves the accounts, the categories and the payees on one unit of work, then publishes
-  their facts:
+  It saves the accounts, the categories, the payees, the payment methods and the transactions
+  on one unit of work, then publishes their facts:
   a creation or a save that fails leaves nothing it created, publishes nothing, and returns
   `storage_failure`; Budgeo closing before the end leaves nothing saved (IMP-200). A folder
   that fails several of IMP-020's checks gives the first in this order: no account export,
@@ -94,7 +97,10 @@
 - **`ImportResult`**: `created_open: u32`, `created_to_sort: u32`, `already_there: u32`,
   `account_groups_created: u32`, `categories_created: u32`, `categories_already_there: u32`,
   `payees_created: u32`, `payees_created_with_default_category: u32` (of those created),
-  `payees_already_there: u32`, `refused: Vec<ImportRefusal>` (IMP-130).
+  `payees_already_there: u32`, `transactions_imported: u32`,
+  `accounts_with_imported_transactions: u32` (the accounts that received a transaction),
+  `accounts_with_transactions_already_there: u32` (IMP-220), `refused: Vec<ImportRefusal>`
+  (IMP-130).
 - **`ImportRefusal`**: `what: String`, an account export by its file's name without its
   extension (IMP-040, IMP-135), or an account, an account group, a category or a payee by its
   name; `at: Option<ImportLine>`, set for a category or a payee whose name is empty, none
@@ -103,7 +109,8 @@
   category report; `payee_export` with `line: u32`, the line where a payee's row starts in the
   payee export (IMP-135).
 - **`ImportRefusalReason`**, by its `code`: `unreadable` with `line: u32`, `file_unreadable`,
-  `not_an_account_export` (IMP-030), `name_repeated` (IMP-060), `name_empty`,
+  `not_an_account_export` (IMP-030), `name_repeated` (IMP-060), `invalid_transaction` with
+  `line: u32`, the line where the export's first such transaction starts (IMP-300), `name_empty`,
   `name_too_long` (IMP-090, IMP-160, IMP-180), `account_group_refused` (IMP-090),
   `category_name_repeated`, `too_deep`, `category_group_refused` (IMP-160),
   `payee_name_repeated`, `note_too_long` (IMP-180).
@@ -193,19 +200,33 @@ chooses. Every file is in Windows-1252, whatever an XML declaration says.
 - **An account export**: a file whose name ends in `.xml` (any case). Its root is `EXTRAIT`;
   another root is not an account export (IMP-030). Each transaction is an `OPERATIONS`
   element; the account's name is the text of the first `OPERATIONS/COMPTE/LIBELLE`, and a
-  transaction date the text of `OPERATIONS/DATES/OPERATION`, as `DD/MM/YYYY`; a date in
-  another form is skipped (IMP-040, IMP-070). A `&` is never escaped: it is read as itself.
+  transaction date the text of `OPERATIONS/DATES/OPERATION`, as `DD/MM/YYYY` (IMP-040,
+  IMP-070); a transaction with none, or one in another form, refuses its export (IMP-300). A `&` is never escaped: it is read as itself.
   A file that holds only blanks is the account with no transaction; it, and an `EXTRAIT` with
   no `OPERATIONS/COMPTE/LIBELLE` (whose transaction dates still count), take as the account's
   name the file's name without its extension, the export's own name of IMP-040.
-  A transaction's payee is the text of `OPERATIONS/TIERS`. Its
-  `OPERATIONS/VENTILATION/LIGNEVENTILATION`s each name a category in their `RUBRIQUE`: one
-  alone is the transaction's one category, with no split lines; two or more are its split
-  lines. IMP-190 counts a transaction with a payee and one category.
+  A transaction starts at the line of its `OPERATIONS` (IMP-300). IMP-190 counts a
+  transaction with a payee and one part, of the transaction's amount, that names a category.
+  A transaction gives, each value blank when its element is missing or holds only blanks, and
+  read without its blanks around it except a note, kept as given (TRX-100, TRX-245):
+  - its value date, `OPERATIONS/DATES/VALEUR`, as `DD/MM/YYYY`; one in another form is none;
+  - its payee, `OPERATIONS/TIERS`; its payment method, `OPERATIONS/MODEPAIEMENT`; its cheque
+    number, `OPERATIONS/NUMEROCHEQUE`; its note, `OPERATIONS/NATURE`;
+  - its amount, `OPERATIONS/MONTANTS/DEVISEDOSSIER`, the euro value, its decimals after a
+    comma or a point, negative when `OPERATIONS/SENS` is `D` (IMP-230);
+  - reconciled when `OPERATIONS/RAPPROCHEMENT/RAPPROCHEMENT` is `1`, else cleared when
+    `OPERATIONS/RAPPROCHEMENT/POINTAGE` is `1`, else entered (IMP-260);
+  - its parts, the `OPERATIONS/VENTILATION/LIGNEVENTILATION`s in their order, each with its
+    category `RUBRIQUE`, its amount `MONTANTS/DEVISEDOSSIER` signed by its `SENS`, and its
+    note `NATURE` (IMP-290).
 - **Refused exports** (IMP-030): a file that cannot be opened is `file_unreadable`; one that
   cannot be parsed is `unreadable` at the line where parsing stopped; one with another root
   is `not_an_account_export`. When every `.xml` file has another root, the folder holds no
-  account export (IMP-020).
+  account export (IMP-020). An export with a transaction that cannot be brought is
+  `invalid_transaction` at the line where the first such transaction starts (IMP-300): no
+  transaction date; an amount, or a part's amount, missing, that is no number, with more than
+  five decimals, or past `Amount`'s range (ACC-015); a value TRX-140 refuses; a payee's or a
+  payment method's name too long (PAY-010, TRX-090).
 - **The account group report**: a file whose name ends in `.txt` (any case) holding a line
   that reads `Détail des soldes par classeur`; a `.txt` file that cannot be opened is not
   one (IMP-020). One with no column headings on any page is
@@ -295,6 +316,11 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
   `core/accounts.md` (ACC-390) (#117).
 - 2026-12-06 — `ImportRefusal.what` names an account export by its file's name without its
   extension, from `core/import.md` (IMP-040, IMP-135) (#131).
+- 2026-12-06 — the import also brings the transactions: `transactions_imported`,
+  `accounts_with_imported_transactions`, `accounts_with_transactions_already_there`,
+  `invalid_transaction`, and what an account export gives a transaction, from `core/import.md`
+  (IMP-120, IMP-130, IMP-190, IMP-210 to IMP-290, IMP-300) and `surfaces/frontend/import.md` (IMV-100,
+  IMV-110, IMV-170) (#138).
 - 2026-12-06 — `Amount` holds euros with five decimals, as hundred-thousandths of a euro, in
   place of whole cents, and the boundary admits multiples of 1000 only, from
   `core/accounts.md` (ACC-010, ACC-015) (#143).

@@ -245,7 +245,15 @@
     "withCategory_one": "{{count}} avec une catégorie par défaut",
     "withCategory_other": "{{count}} avec une catégorie par défaut",
     "payeeNameRepeated": "Un autre tiers de l'export porte ce nom.",
-    "noteTooLong": "La note dépasse 2 000 caractères."
+    "noteTooLong": "La note dépasse 2 000 caractères.",
+    "summaryTransactions": "{{transactions}} {{accounts}}.",
+    "transactionsImported_one": "{{count, number}} transaction importée",
+    "transactionsImported_other": "{{count, number}} transactions importées",
+    "inAccounts_one": "dans {{count, number}} compte",
+    "inAccounts_other": "dans {{count, number}} comptes",
+    "transactionsAlreadyThere_one": "{{count, number}} compte a déjà ses transactions : laissé tel quel.",
+    "transactionsAlreadyThere_other": "{{count, number}} comptes ont déjà leurs transactions : laissés tels quels.",
+    "invalidTransaction": "La transaction de la ligne {{line}} ne peut pas être importée."
   },
   "payees": {
     "title": "Tiers",

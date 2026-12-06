@@ -123,6 +123,8 @@ pub enum Fact {
     PaymentMethodCreated,
     PaymentMethodRenamed,
     PaymentMethodDeleted,
+    /// IMP-210: once for each account that receives a transaction.
+    TransactionsImported,
 }
 
 #[cfg(test)]
