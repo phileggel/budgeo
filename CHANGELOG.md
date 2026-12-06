@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-06
+
+### Added
+
+- the import brings a split transaction with its lines, and the list shows them under it
+- the import brings every transaction of the former software's account exports
+
+### Fixed
+
+- the import names a refused account export without its file's extension
+- the lists of accounts, payees and categories scroll to keep the selected item in sight
+
 ## [0.6.0] - 2026-12-05
 
 ### Added
