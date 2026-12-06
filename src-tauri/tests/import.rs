@@ -2153,23 +2153,87 @@ async fn test_imp260_e1_e2_the_former_software_s_marks_give_the_transaction_stat
 #[tokio::test]
 async fn test_imp290_e4_a_transaction_with_no_category_has_one_line_of_its_amount() {
     let core = started().await;
-    // The second one has several parts: until #139 brings them, one line of its amount.
+    let dir = ops_folder(&[paid("500,00")]);
+    core.run(dir.path()).await.unwrap();
+    let read = core.transactions_of("Courant").await;
+    assert_eq!(read[0].lines, [(None, -50_000_000, None)]);
+    assert!(core.category_names().await.is_empty());
+}
+
+#[tokio::test]
+async fn test_imp290_e3_imp280_a_transaction_has_one_line_for_each_part_in_their_order() {
+    let core = started().await;
     let split = Op {
-        parts: vec![("Courses", "D", "87,30", ""), ("Ménage", "D", "37,30", "")],
+        parts: vec![
+            ("Courses", "D", "87,30", ""),
+            ("Ménage", "D", "21,40", "Cadeau"),
+            ("Livres", "D", "15,90", ""),
+        ],
         ..paid("124,60")
     };
-    let dir = ops_folder(&[paid("500,00"), split]);
+    let dir = ops_folder(&[split]);
     core.run(dir.path()).await.unwrap();
-    let lines: Vec<_> = core.transactions_of("Courant").await;
-    let lines: Vec<_> = lines.into_iter().map(|t| t.lines).collect();
+    let read = core.transactions_of("Courant").await;
     assert_eq!(
-        lines,
+        read[0].lines,
         [
-            vec![(None, -50_000_000, None)],
-            vec![(None, -12_460_000, None)]
+            (some("Courses"), -8_730_000, None),
+            (some("Ménage"), -2_140_000, some("Cadeau")),
+            (some("Livres"), -1_590_000, None),
         ]
     );
-    assert!(core.category_names().await.is_empty());
+    // IMP-280: each line's category is created, in the order the lines name them.
+    assert_eq!(core.category_names().await, ["Courses", "Ménage", "Livres"]);
+}
+
+#[tokio::test]
+async fn test_imp295_e1_the_last_line_takes_a_difference_under_a_cent() {
+    let core = started().await;
+    let split = Op {
+        parts: vec![
+            ("Courses", "D", "87,30", ""),
+            ("Ménage", "D", "37,29999", ""),
+        ],
+        ..paid("124,60")
+    };
+    let dir = ops_folder(&[split]);
+    core.run(dir.path()).await.unwrap();
+    let read = core.transactions_of("Courant").await;
+    assert_eq!(
+        read[0].lines,
+        [
+            (some("Courses"), -8_730_000, None),
+            (some("Ménage"), -3_730_000, None),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn test_imp295_e2_a_line_with_no_category_is_added_for_a_cent_or_more() {
+    let core = started().await;
+    let shares = Op {
+        parts: vec![("Frais bancaires", "D", "12,00", "")],
+        ..paid("1000,00")
+    };
+    // One cent exactly is added too, with the sign of the difference.
+    let cent = Op {
+        parts: vec![("Courses", "D", "10,00", "")],
+        ..paid("9,99")
+    };
+    let dir = ops_folder(&[shares, cent]);
+    core.run(dir.path()).await.unwrap();
+    let read = core.transactions_of("Courant").await;
+    assert_eq!(
+        read[0].lines,
+        [
+            (some("Frais bancaires"), -1_200_000, None),
+            (None, -98_800_000, None),
+        ]
+    );
+    assert_eq!(
+        read[1].lines,
+        [(some("Courses"), -1_000_000, None), (None, 1_000, None)]
+    );
 }
 
 #[tokio::test]
@@ -2234,11 +2298,18 @@ async fn test_imp190_counts_the_exports_imp090_refuses_or_imp220_leaves_and_not_
         parts: vec![(category, "D", euros, "")],
         ..paid("12,00")
     };
-    // One part not of the transaction's amount: not one transaction line of a category.
+    // One part a cent or more from the transaction's amount: two lines (IMP-295), not counted;
+    // one less than a cent from it: one line, counted.
     write(
         dir.path(),
         "Courant.xml",
-        &ops_export("Courant", &[filed("Courtier", "Loyer", "2,00")]),
+        &ops_export(
+            "Courant",
+            &[
+                filed("Courtier", "Loyer", "2,00"),
+                filed("Primeur", "Courses", "11,99999"),
+            ],
+        ),
     );
     // IMP-300 refuses this export: its transactions are not counted.
     let undated = Op {
@@ -2273,6 +2344,7 @@ async fn test_imp190_counts_the_exports_imp090_refuses_or_imp220_leaves_and_not_
             ("Courtier", "7", ""),
             ("Agence", "8", ""),
             ("Club", "9", ""),
+            ("Primeur", "5", ""),
         ]),
     );
     core.run(dir.path()).await.unwrap();
@@ -2283,6 +2355,7 @@ async fn test_imp190_counts_the_exports_imp090_refuses_or_imp220_leaves_and_not_
     assert_eq!(default_of(&payees, "Courtier"), None);
     assert_eq!(default_of(&payees, "Agence"), None);
     assert_eq!(default_of(&payees, "Club"), some("Courses"));
+    assert_eq!(default_of(&payees, "Primeur"), some("Courses"));
 
     // IMP-220 leaves "Courant" as it is: its transactions are still counted.
     write(

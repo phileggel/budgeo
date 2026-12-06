@@ -61,13 +61,23 @@ export type AccountTransaction = {
 	transaction_date: string,
 	value_date: string | null,
 	payee_id: PayeeId | null,
-	category_id: CategoryId | null,
+	/**  Its transaction lines, one or more, in their order (TRX-220, TRX-225). */
+	lines: AccountTransactionLine[],
 	payment_method_id: PaymentMethodId | null,
 	amount: Amount,
 	transaction_status: TransactionStatus,
 	cheque_number: string | null,
 	note: string | null,
 	running_balance: Amount,
+};
+
+/**
+ *  A transaction line as the window reads it: its category and its amount (TRX-120, TRX-230);
+ *  its note is not shown (TRV-255).
+ */
+export type AccountTransactionLine = {
+	category_id: CategoryId | null,
+	amount: Amount,
 };
 
 /**

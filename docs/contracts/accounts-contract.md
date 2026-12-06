@@ -1,6 +1,6 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-010, ACC-015, ACC-030, ACC-330 to ACC-360, ACC-390), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-290, IMP-300), `surfaces/frontend/import.md` (IMV-050, IMV-090 to IMV-110, IMV-150, IMV-160, IMV-170), `surfaces/frontend/common.md` (UXC-190, UXC-320), ADR-002, #86, #94, #84, #85, #116, #117, #131, #143, #138
+> Last updated by: `core/accounts.md` (ACC-010, ACC-015, ACC-030, ACC-330 to ACC-360, ACC-390), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-300), `surfaces/frontend/import.md` (IMV-050, IMV-090 to IMV-110, IMV-150, IMV-160, IMV-170), `surfaces/frontend/common.md` (UXC-190, UXC-320), ADR-002, #86, #94, #84, #85, #116, #117, #131, #143, #138, #139
 
 ## Commands
 
@@ -72,9 +72,7 @@
   Budgeo started (an import that returned an `ImportResult`; one refused with an
   `ImportError` does not count), none when there was none, and makes it the import's folder again, so a
   folder chosen and left without importing is dropped (IMV-040, IMV-070). Both folders are
-  held until Budgeo closes. The import applies IMP-010 to IMP-290 and IMP-300 (a transaction with several parts, or
-  whose one part is not of its amount, has one line of its amount with no category until #139)
-  through `create_account_group`'s,
+  held until Budgeo closes. The import applies IMP-010 to IMP-300 through `create_account_group`'s,
   `create_account`'s, `close_account`'s, `create_category`'s, `create_payee`'s and
   `create_payment_method`'s rules and TRX-140's, and records their facts and
   `transactions_imported` and no other (IMP-120); a payee's default category is the category its
@@ -206,7 +204,8 @@ chooses. Every file is in Windows-1252, whatever an XML declaration says.
   no `OPERATIONS/COMPTE/LIBELLE` (whose transaction dates still count), take as the account's
   name the file's name without its extension, the export's own name of IMP-040.
   A transaction starts at the line of its `OPERATIONS` (IMP-300). IMP-190 counts a
-  transaction with a payee and one part, of the transaction's amount, that names a category.
+  transaction with a payee and one part, less than a cent from its amount, that names a
+  category (one transaction line, IMP-295).
   A transaction gives, each value blank when its element is missing or holds only blanks, and
   read without its blanks around it except a note, kept as given (TRX-100, TRX-245):
   - its value date, `OPERATIONS/DATES/VALEUR`, as `DD/MM/YYYY`; one in another form is none;
@@ -324,3 +323,5 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
 - 2026-12-06 — `Amount` holds euros with five decimals, as hundred-thousandths of a euro, in
   place of whole cents, and the boundary admits multiples of 1000 only, from
   `core/accounts.md` (ACC-010, ACC-015) (#143).
+- 2026-12-06 — a transaction with several parts, or whose parts do not add up to its amount,
+  brings its transaction lines, from `core/import.md` (IMP-290, IMP-295) (#139).

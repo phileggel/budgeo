@@ -143,15 +143,6 @@ impl Transaction {
             lines,
         }
     }
-
-    /// The category of a transaction that has one transaction line; none when that line has
-    /// none, or when the transaction has several lines.
-    pub fn one_category(&self) -> Option<&CategoryId> {
-        match self.lines.as_slice() {
-            [line] => line.category_id.as_ref(),
-            _ => None,
-        }
-    }
 }
 
 /// A transaction in its account's list, with its running balance (TRX-050), in transaction
@@ -290,8 +281,6 @@ mod tests {
         ];
         let created = Transaction::new(given(-4_000_000, lines)).expect("admitted");
         assert_eq!(created.lines[1].category_id, None);
-        // Several lines: no one category.
-        assert_eq!(created.one_category(), None);
     }
 
     #[test]
@@ -331,16 +320,6 @@ mod tests {
             ..given(0, vec![line(None, 0, None)])
         });
         assert_eq!(refusal(long), Some(vec![Refusal::ChequeNumberTooLong]));
-    }
-
-    #[test]
-    fn test_trx250_transaction_with_one_line_has_that_line_s_category() {
-        let created = Transaction::new(given(-500, vec![line(Some("livres"), -500, None)]));
-        let created = created.expect("admitted");
-        assert_eq!(
-            created.one_category(),
-            Some(&CategoryId("livres".to_owned()))
-        );
     }
 
     #[test]

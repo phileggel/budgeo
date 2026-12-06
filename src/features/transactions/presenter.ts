@@ -13,6 +13,12 @@ import { shownCents } from "../../ui/amounts";
 import { categoryChoices } from "../shared/categories";
 import { holds, readAmount } from "../shared/text";
 
+/** A transaction line of a split transaction, as the list shows it under it (TRV-250). */
+export type SplitLine = {
+  category: string;
+  amount: number;
+};
+
 /** A transaction as its row shows it (TRV-010): names in place of identities. */
 export type TransactionRow = {
   id: string;
@@ -21,9 +27,15 @@ export type TransactionRow = {
   /** `YYYY-MM-DD`, formatted when the row is drawn. */
   date: string;
   payee: string;
+  /** Its one transaction line's category (TRV-245); none for a split transaction. */
   category: string;
-  /** Its category's path, its kind first, as the category filter reads it (TRV-160, PYV-270). */
-  categoryPath: string;
+  /** Its transaction lines when it has several (TRV-240, TRV-250); none when it has one. */
+  lines: SplitLine[];
+  /**
+   * The paths of the categories its lines are filed under, each its kind first, as the
+   * category filter reads them (TRV-160, PYV-270, TRX-250).
+   */
+  categoryPaths: string[];
   paymentMethod: string;
   amount: number;
   status: TransactionStatus;
@@ -80,20 +92,33 @@ export function transactionRows(
   const paths = new Map(categoryChoices(nodes, kinds).map((choice) => [choice.id, choice.path]));
   const methodNames = new Map(methods.map((method) => [method.payment_method_id, method.name]));
   const categories = new Map<CategoryId, string>();
+  const label = (id: CategoryId | null) => {
+    if (id === null) return "";
+    const known = categories.get(id);
+    if (known !== undefined) return known;
+    const found = categoryLabel(id, byId);
+    categories.set(id, found);
+    return found;
+  };
   return transactions.map((transaction, order) => {
-    const categoryId = transaction.category_id;
-    let category = "";
-    if (categoryId !== null) {
-      category = categories.get(categoryId) ?? categoryLabel(categoryId, byId);
-      categories.set(categoryId, category);
-    }
+    const split = transaction.lines.length > 1;
+    const categoryPaths = transaction.lines.flatMap(({ category_id }) => {
+      const path = category_id === null ? undefined : paths.get(category_id);
+      return path ? [path] : [];
+    });
     return {
       id: transaction.transaction_id,
       order,
       date: transaction.transaction_date,
       payee: (transaction.payee_id && payeeNames.get(transaction.payee_id)) || "",
-      category,
-      categoryPath: (categoryId !== null && paths.get(categoryId)) || "",
+      category: split ? "" : label(transaction.lines[0]?.category_id ?? null),
+      lines: split
+        ? transaction.lines.map((line) => ({
+            category: label(line.category_id),
+            amount: line.amount,
+          }))
+        : [],
+      categoryPaths,
       paymentMethod:
         (transaction.payment_method_id && methodNames.get(transaction.payment_method_id)) || "",
       amount: transaction.amount,
@@ -189,7 +214,7 @@ export function readFilters(filters: Filters): {
     (from === null || row.date >= from) &&
     (to === null || row.date <= to) &&
     (payee === "" || (row.payee !== "" && holds(row.payee, payee))) &&
-    (category === "" || (row.categoryPath !== "" && holds(row.categoryPath, category))) &&
+    (category === "" || row.categoryPaths.some((path) => holds(path, category))) &&
     (min === null || Math.abs(shownCents(row.amount)) >= min) &&
     (max === null || Math.abs(shownCents(row.amount)) <= max) &&
     statuses[row.status];
@@ -221,8 +246,9 @@ const STATUS_ORDER: Record<TransactionStatus, number> = { entered: 0, cleared: 1
 /**
  * The rows the filters admit, in the order of the sort (TRV-160, TRV-190), for the time the view
  * shows them: it changes nothing in the core. By date, the transaction order, reversed whole
- * when descending; by a text, alphabetically, the empty ones last in both directions; equal rows
- * keep their transaction order, earliest first, in both directions.
+ * when descending; by a text, alphabetically, the empty ones last in both directions, a split
+ * transaction counting as an empty one by category; equal rows keep their transaction order,
+ * earliest first, in both directions. A split transaction's lines stay with it (TRV-250).
  */
 export function shownRows(
   rows: TransactionRow[],

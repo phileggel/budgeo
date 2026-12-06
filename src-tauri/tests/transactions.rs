@@ -265,7 +265,7 @@ async fn test_trx080_account_transactions_come_in_order_with_running_balances_an
 }
 
 #[tokio::test]
-async fn test_trx120_trx220_a_transaction_s_category_is_its_one_line_s_and_none_for_several() {
+async fn test_trx220_trx225_a_transaction_is_read_with_its_lines_in_their_order() {
     let core = core().await;
     let current = account(&core, "Compte Tilleul", 1, 0).await;
     let place = Place::Top {
@@ -295,12 +295,25 @@ async fn test_trx120_trx220_a_transaction_s_category_is_its_one_line_s_and_none_
         account_transactions::account_transactions(&core.accounts, &core.transactions, &current)
             .await
             .expect("read");
-    let categories: Vec<_> = read
+    let lines: Vec<Vec<(Option<String>, i64)>> = read
         .transactions
         .iter()
-        .map(|t| t.category_id.as_ref().map(|c| c.0.clone()))
+        .map(|t| {
+            t.lines
+                .iter()
+                .map(|l| (l.category_id.as_ref().map(|c| c.0.clone()), l.amount.0))
+                .collect()
+        })
         .collect();
-    assert_eq!(categories, [Some(food.0), None, None]);
+    let food = Some(food.0);
+    assert_eq!(
+        lines,
+        [
+            vec![(food.clone(), -110)],
+            vec![(food, -60), (None, -50)],
+            vec![(None, -110)],
+        ]
+    );
 }
 
 #[tokio::test]

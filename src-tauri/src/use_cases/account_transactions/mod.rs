@@ -33,13 +33,22 @@ pub struct AccountTransaction {
     pub transaction_date: NaiveDate,
     pub value_date: Option<NaiveDate>,
     pub payee_id: Option<PayeeId>,
-    pub category_id: Option<CategoryId>,
+    /// Its transaction lines, one or more, in their order (TRX-220, TRX-225).
+    pub lines: Vec<AccountTransactionLine>,
     pub payment_method_id: Option<PaymentMethodId>,
     pub amount: Amount,
     pub transaction_status: TransactionStatus,
     pub cheque_number: Option<String>,
     pub note: Option<String>,
     pub running_balance: Amount,
+}
+
+/// A transaction line as the window reads it: its category and its amount (TRX-120, TRX-230);
+/// its note is not shown (TRV-255).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct AccountTransactionLine {
+    pub category_id: Option<CategoryId>,
+    pub amount: Amount,
 }
 
 /// An account's transactions in transaction order (TRX-040, TRX-080), and the account's
@@ -58,14 +67,20 @@ fn amount(amount: TransactionsAmount) -> Amount {
 
 fn listed(listed: ListedTransaction) -> AccountTransaction {
     let t = listed.transaction;
-    // The category of its one transaction line; none for a split transaction.
-    let category_id = t.one_category().map(|c| CategoryId(c.0.clone()));
+    let lines = t
+        .lines
+        .into_iter()
+        .map(|line| AccountTransactionLine {
+            category_id: line.category_id.map(|c| CategoryId(c.0)),
+            amount: amount(line.amount),
+        })
+        .collect();
     AccountTransaction {
         transaction_id: t.id,
         transaction_date: t.transaction_date,
         value_date: t.value_date,
         payee_id: t.payee_id.map(|p| PayeeId(p.0)),
-        category_id,
+        lines,
         payment_method_id: t.payment_method_id,
         amount: amount(t.amount),
         transaction_status: t.transaction_status,

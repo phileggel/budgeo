@@ -326,6 +326,8 @@
     "shortcutSort": "Trier par une colonne",
     "filterMinAmount": "Montant minimum",
     "filterMaxAmount": "Montant maximum",
-    "filterStatuses": "Statuts des transactions"
+    "filterStatuses": "Statuts des transactions",
+    "split_one": "Ventilée · {{count}} ligne",
+    "split_other": "Ventilée · {{count}} lignes"
   }
 }

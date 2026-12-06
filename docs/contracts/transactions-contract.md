@@ -1,6 +1,6 @@
 # Transactions contract
 
-> Last updated by: `core/transactions.md` (TRX-010 to TRX-250), `core/import.md` (IMP-210, IMP-250), `core/accounts.md` (ACC-310, ACC-330, ACC-340), `surfaces/frontend/transactions.md` (TRV-010, TRV-060, TRV-080), `surfaces/frontend/accounts.md` (ACV-160, ACV-170, ACV-530, ACV-540, ACV-550), #86, #94, #88, #138
+> Last updated by: `core/transactions.md` (TRX-010 to TRX-250), `core/import.md` (IMP-210, IMP-250), `core/accounts.md` (ACC-310, ACC-330, ACC-340), `surfaces/frontend/transactions.md` (TRV-010, TRV-060, TRV-080, TRV-160, TRV-190, TRV-240 to TRV-260), `surfaces/frontend/accounts.md` (ACV-160, ACV-170, ACV-530, ACV-540, ACV-550), #86, #94, #88, #138, #139
 
 ## Commands
 
@@ -20,8 +20,8 @@
 - A command's argument that is not of its type is rejected before the command runs, as the
   boundary's argument error: the call rejects with the host's message (a string), not a
   `TransactionsError`.
-- A transaction's category is its transaction lines' (TRX-120, TRX-220 to TRX-250); no
-  exchanged type carries the lines yet (#139).
+- A transaction's category is its transaction lines' (TRX-120, TRX-220 to TRX-250);
+  `AccountTransaction` carries its lines, in their order (TRX-225).
 - A transaction holds its payee and payment method, and its lines' categories, by their
   identities; the window
   shows their names from `get_payees` (`payees-contract.md`), `get_categories`
@@ -54,14 +54,16 @@
 - **`TransactionStatus`**: `entered`, `cleared`, `reconciled` (TRX-110).
 - **`AccountTransaction`**: a transaction as the window reads it: `transaction_id:
   TransactionId`, `transaction_date: Date`, `value_date: Option<Date>` (none: no value date,
-  TRX-130), `payee_id: Option<PayeeId>` (none: no payee), `category_id: Option<CategoryId>`
-  (the category of its one transaction line; none when that line has none, TRX-120, or when
-  the transaction has several lines), `payment_method_id: Option<PaymentMethodId>` (none: no
-  payment method), `amount: Amount` (positive when the money came in, TRX-020),
+  TRX-130), `payee_id: Option<PayeeId>` (none: no payee), `lines:
+  Vec<AccountTransactionLine>` (one or more, in their order, TRX-220, TRX-225),
+  `payment_method_id: Option<PaymentMethodId>` (none: no payment method), `amount: Amount` (positive when the money came in, TRX-020),
   `transaction_status: TransactionStatus`, `cheque_number: Option<String>` (none: no cheque
   number, TRX-030), `note: Option<String>` (none: no note, TRX-100), `running_balance: Amount`
   (TRX-050). `AccountId`, `Amount` and `Date` are the accounts contract's, `PayeeId` the
   payees contract's, `CategoryId` the categories contract's.
+- **`AccountTransactionLine`**: a transaction line as the window reads it: `category_id:
+  Option<CategoryId>` (none: no category, TRX-120), `amount: Amount` (TRX-230). Its note is
+  not read (TRV-255).
 - **`AccountTransactions`**: `account_id: AccountId`, `real_balance: Amount` (ACC-330),
   `bank_balance: Amount` (ACC-340), `transactions: Vec<AccountTransaction>` in transaction
   order (TRX-040).
@@ -125,3 +127,6 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
   import creates transactions and payment methods, and the event `transactions_imported`, from
   `core/transactions.md` (TRX-120, TRX-140, TRX-220 to TRX-250) and `core/import.md`
   (IMP-210, IMP-250) (#138).
+- 2026-12-06 — `AccountTransaction.category_id` is replaced by `lines`, each an
+  `AccountTransactionLine`, from `core/transactions.md` (TRX-120, TRX-220, TRX-225, TRX-230)
+  and `surfaces/frontend/transactions.md` (TRV-160, TRV-190, TRV-240 to TRV-260) (#139).

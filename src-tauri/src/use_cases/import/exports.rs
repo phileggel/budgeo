@@ -20,13 +20,14 @@ pub(crate) struct AccountExport {
 }
 
 impl AccountExport {
-    /// The transactions IMP-190 counts: those with a payee and one part, of the transaction's
-    /// amount, which has a category: one transaction line of a category (IMP-290).
+    /// The transactions IMP-190 counts: those with a payee and one part, less than a cent from
+    /// the transaction's amount, which has a category: one transaction line of a category
+    /// (IMP-290, IMP-295).
     pub fn filed(&self) -> impl Iterator<Item = FiledTransaction> + '_ {
         self.transactions
             .iter()
             .filter_map(|transaction| match transaction.parts.as_slice() {
-                [part] if part.amount.is_some() && part.amount == transaction.amount => {
+                [part] if within_a_cent(part.amount, transaction.amount) => {
                     Some(FiledTransaction {
                         payee: transaction.payee.clone()?,
                         category: part.category.clone()?,
@@ -88,6 +89,20 @@ impl Money {
         } else {
             Some(units)
         }
+    }
+}
+
+/// Whether a difference between amounts, in hundred-thousandths of a euro, is under a cent:
+/// the last transaction line takes it (IMP-295).
+pub(crate) fn under_a_cent(difference: i128) -> bool {
+    difference.abs() < 1_000
+}
+
+/// Whether two amounts the export gives are less than a cent apart (IMP-295).
+fn within_a_cent(a: Option<i64>, b: Option<i64>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => under_a_cent(i128::from(a) - i128::from(b)),
+        _ => false,
     }
 }
 
