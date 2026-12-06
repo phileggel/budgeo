@@ -1,7 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { onTestFinished, vi } from "vitest";
 import { makeQueryClient } from "./features/shared/queries";
 
 /** Renders `ui` under a cache of its own, as the window has (tests only). */
