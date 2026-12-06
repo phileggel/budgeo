@@ -1,14 +1,15 @@
 //! How the transactions domain reads and writes the database.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 
 use chrono::NaiveDate;
 use sqlx::SqlitePool;
 
 use super::domain::{
-    AccountId, Amount, CategoryId, PayeeId, PaymentMethod, PaymentMethodBook, PaymentMethodId,
-    Transaction, TransactionId, TransactionLine, TransactionStatus, TransactionSums,
+    AccountId, Amount, CategoryId, ListedTransaction, PayeeId, PaymentMethod, PaymentMethodBook,
+    PaymentMethodId, Transaction, TransactionId, TransactionLine, TransactionStatus,
+    TransactionSums,
 };
 use super::error::TransactionsError;
 use crate::logging;
@@ -48,13 +49,25 @@ pub trait TransactionsRepository: Send + Sync {
         first: bool,
     ) -> impl Future<Output = Result<(), TransactionsError>> + Send;
 
-    /// Keeps new transactions, in one transaction, recorded in the order given (TRX-040). No
-    /// rule creates a transaction yet (TRX-140): the tests seed with it; the entry (#21) and the
-    /// import (#26) will.
+    /// Keeps new transactions with their transaction lines, in one database transaction of its
+    /// own, recorded in the order given (TRX-040): the tests seed with it.
     fn add(
         &self,
         transactions: &[Transaction],
     ) -> impl Future<Output = Result<(), TransactionsError>> + Send;
+
+    /// Keeps new transactions with their transaction lines on `work`, which the caller
+    /// commits, recorded in the order given (TRX-040, TRX-225).
+    fn add_in(
+        &self,
+        work: &mut UnitOfWork,
+        transactions: &[Transaction],
+    ) -> impl Future<Output = Result<(), TransactionsError>> + Send;
+
+    /// The accounts that have at least one transaction (IMP-220).
+    fn accounts_with_transactions(
+        &self,
+    ) -> impl Future<Output = Result<HashSet<AccountId>, TransactionsError>> + Send;
 
     /// The sums of each account's transactions (ACC-330, ACC-340); an account with none is
     /// absent.
@@ -62,13 +75,13 @@ pub trait TransactionsRepository: Send + Sync {
         &self,
     ) -> impl Future<Output = Result<HashMap<AccountId, TransactionSums>, TransactionsError>> + Send;
 
-    /// An account's transactions in transaction order (TRX-040), each with its running
-    /// balance from `opening_balance` (TRX-050).
-    fn lines(
+    /// An account's transactions in transaction order (TRX-040), each with its transaction
+    /// lines in their order (TRX-225) and its running balance from `opening_balance` (TRX-050).
+    fn listed(
         &self,
         account: &AccountId,
         opening_balance: Amount,
-    ) -> impl Future<Output = Result<Vec<TransactionLine>, TransactionsError>> + Send;
+    ) -> impl Future<Output = Result<Vec<ListedTransaction>, TransactionsError>> + Send;
 
     /// The number of transactions each payee has (PAY-090); a payee with none is absent.
     fn counts_by_payee(
@@ -92,7 +105,8 @@ pub trait TransactionsRepository: Send + Sync {
         payment_method: &PaymentMethodId,
     ) -> impl Future<Output = Result<u32, TransactionsError>> + Send;
 
-    /// The number of transactions filed under a category (CAT-090).
+    /// The number of transactions filed under a category: those with a transaction line that
+    /// has it (TRX-250, CAT-090).
     fn count_of_category(
         &self,
         category: &CategoryId,
@@ -244,39 +258,72 @@ impl TransactionsRepository for SqliteTransactionsRepository {
     }
 
     async fn add(&self, transactions: &[Transaction]) -> Result<(), TransactionsError> {
-        let mut tx = self.pool.begin().await?;
+        let mut work = UnitOfWork::begin(&self.pool).await?;
+        self.add_in(&mut work, transactions).await?;
+        Ok(work.commit().await?)
+    }
+
+    async fn add_in(
+        &self,
+        work: &mut UnitOfWork,
+        transactions: &[Transaction],
+    ) -> Result<(), TransactionsError> {
         for transaction in transactions {
             let transaction_date = transaction.transaction_date.format("%Y-%m-%d").to_string();
             let value_date = transaction
                 .value_date
                 .map(|d| d.format("%Y-%m-%d").to_string());
             let payee = transaction.payee_id.as_ref().map(|p| p.0.as_str());
-            let category = transaction.category_id.as_ref().map(|c| c.0.as_str());
             let payment_method = transaction.payment_method_id.as_ref().map(|p| p.0.as_str());
             let status = transaction.transaction_status.code();
             sqlx::query!(
                 r#"INSERT INTO "transaction" (transaction_id, account_id, transaction_date,
-                       value_date, payee_id, category_id, payment_method_id, amount,
+                       value_date, payee_id, payment_method_id, amount,
                        transaction_status, cheque_number, note, sequence)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                        (SELECT COALESCE(MAX(sequence), 0) + 1 FROM "transaction"))"#,
                 transaction.id.0,
                 transaction.account_id.0,
                 transaction_date,
                 value_date,
                 payee,
-                category,
                 payment_method,
                 transaction.amount.0,
                 status,
                 transaction.cheque_number,
                 transaction.note,
             )
-            .execute(&mut *tx)
+            .execute(work.connection())
             .await?;
+            for (index, line) in transaction.lines.iter().enumerate() {
+                let position = i64::try_from(index + 1).unwrap_or(i64::MAX);
+                let category = line.category_id.as_ref().map(|c| c.0.as_str());
+                sqlx::query!(
+                    r#"INSERT INTO transaction_line (transaction_id, position, category_id,
+                           amount, note)
+                       VALUES (?, ?, ?, ?, ?)"#,
+                    transaction.id.0,
+                    position,
+                    category,
+                    line.amount.0,
+                    line.note,
+                )
+                .execute(work.connection())
+                .await?;
+            }
         }
-        tx.commit().await?;
         Ok(())
+    }
+
+    async fn accounts_with_transactions(&self) -> Result<HashSet<AccountId>, TransactionsError> {
+        Ok(
+            sqlx::query!(r#"SELECT DISTINCT account_id FROM "transaction""#)
+                .fetch_all(&self.pool)
+                .await?
+                .into_iter()
+                .map(|row| AccountId(row.account_id))
+                .collect(),
+        )
     }
 
     async fn sums_by_account(
@@ -305,16 +352,39 @@ impl TransactionsRepository for SqliteTransactionsRepository {
             .collect())
     }
 
-    async fn lines(
+    async fn listed(
         &self,
         account: &AccountId,
         opening_balance: Amount,
-    ) -> Result<Vec<TransactionLine>, TransactionsError> {
+    ) -> Result<Vec<ListedTransaction>, TransactionsError> {
+        // The lines of the account's transactions, by transaction then in their order
+        // (TRX-225).
+        let mut lines: HashMap<String, Vec<TransactionLine>> = HashMap::new();
+        for row in sqlx::query!(
+            r#"SELECT l.transaction_id, l.category_id, l.amount, l.note
+               FROM transaction_line l
+               JOIN "transaction" t ON t.transaction_id = l.transaction_id
+               WHERE t.account_id = ?
+               ORDER BY l.transaction_id, l.position"#,
+            account.0
+        )
+        .fetch_all(&self.pool)
+        .await?
+        {
+            lines
+                .entry(row.transaction_id)
+                .or_default()
+                .push(TransactionLine {
+                    category_id: row.category_id.map(CategoryId),
+                    amount: Amount(row.amount),
+                    note: row.note,
+                });
+        }
         // TRX-040 and TRX-050 in one read, for TRV-060's time on 10,000 transactions: the
         // order is the account's index (transaction date, then the order recorded), and each
         // running balance the opening balance plus the sum of the amounts up to its line.
         let rows = sqlx::query!(
-            r#"SELECT transaction_id, transaction_date, value_date, payee_id, category_id,
+            r#"SELECT transaction_id, transaction_date, value_date, payee_id,
                       payment_method_id, amount, transaction_status, cheque_number, note,
                       ? + SUM(amount) OVER (
                           ORDER BY transaction_date, sequence
@@ -330,7 +400,11 @@ impl TransactionsRepository for SqliteTransactionsRepository {
         .await?;
         rows.into_iter()
             .map(|row| {
-                Ok(TransactionLine {
+                // TRX-220: a stored transaction has a transaction line.
+                let lines = lines
+                    .remove(&row.transaction_id)
+                    .ok_or_else(|| corrupt("transaction_line.transaction_id"))?;
+                Ok(ListedTransaction {
                     transaction: Transaction::restore(
                         TransactionId(row.transaction_id),
                         account.clone(),
@@ -339,13 +413,13 @@ impl TransactionsRepository for SqliteTransactionsRepository {
                             .map(|d| date(&d, "transaction.value_date"))
                             .transpose()?,
                         row.payee_id.map(PayeeId),
-                        row.category_id.map(CategoryId),
                         row.payment_method_id.map(PaymentMethodId),
                         Amount(row.amount),
                         TransactionStatus::from_code(&row.transaction_status)
                             .ok_or_else(|| corrupt("transaction.transaction_status"))?,
                         row.cheque_number,
                         row.note,
+                        lines,
                     ),
                     running_balance: Amount(row.running_balance),
                 })
@@ -416,13 +490,13 @@ impl TransactionsRepository for SqliteTransactionsRepository {
 
     async fn count_of_category(&self, category: &CategoryId) -> Result<u32, TransactionsError> {
         let row = sqlx::query!(
-            r#"SELECT COUNT(*) AS "transaction_count!: i64"
-               FROM "transaction" WHERE category_id = ?"#,
+            r#"SELECT COUNT(DISTINCT transaction_id) AS "transaction_count!: i64"
+               FROM transaction_line WHERE category_id = ?"#,
             category.0
         )
         .fetch_one(&self.pool)
         .await?;
-        count(row.transaction_count, "transaction.category_id")
+        count(row.transaction_count, "transaction_line.category_id")
     }
 
     async fn move_payee(

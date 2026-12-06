@@ -9,14 +9,116 @@ use quick_xml::events::Event;
 
 use crate::context::categories::domain::Kind;
 
-/// What the import keeps of an account export (IMP-040, IMP-070).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What the import keeps of an account export (IMP-040, IMP-070, IMP-210).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct AccountExport {
     pub name: String,
     /// The transaction date of its earliest transaction; none when it holds no transaction.
     pub earliest: Option<NaiveDate>,
-    /// The transactions IMP-190 counts: those with a payee and one category, no split lines.
-    pub filed: Vec<FiledTransaction>,
+    /// Its transactions, in its order (IMP-215).
+    pub transactions: Vec<ExportTransaction>,
+}
+
+impl AccountExport {
+    /// The transactions IMP-190 counts: those with a payee and one part, of the transaction's
+    /// amount, which has a category: one transaction line of a category (IMP-290).
+    pub fn filed(&self) -> impl Iterator<Item = FiledTransaction> + '_ {
+        self.transactions
+            .iter()
+            .filter_map(|transaction| match transaction.parts.as_slice() {
+                [part] if part.amount.is_some() && part.amount == transaction.amount => {
+                    Some(FiledTransaction {
+                        payee: transaction.payee.clone()?,
+                        category: part.category.clone()?,
+                    })
+                }
+                _ => None,
+            })
+    }
+}
+
+/// One transaction of an account export, as the export gives it (IMP-210).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct ExportTransaction {
+    /// The line where it starts in the export, from 1 (IMP-300).
+    pub line: u32,
+    /// None when the export gives none, or one it cannot read (IMP-300).
+    pub date: Option<NaiveDate>,
+    pub value_date: Option<NaiveDate>,
+    /// None when blank (IMP-240).
+    pub payee: Option<String>,
+    /// None when blank (IMP-250).
+    pub payment_method: Option<String>,
+    /// In hundred-thousandths of a euro, negative when the money went out (IMP-230); none when
+    /// the export gives none, more than five decimals, or a value past what Budgeo holds
+    /// (IMP-300).
+    pub amount: Option<i64>,
+    /// The former software's two marks (IMP-260).
+    pub checked: bool,
+    pub reconciled: bool,
+    pub cheque_number: Option<String>,
+    pub note: Option<String>,
+    /// The parts the export gives for it, in its order (IMP-290).
+    pub parts: Vec<ExportPart>,
+}
+
+/// One part of a transaction of an account export (IMP-290).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct ExportPart {
+    pub category: Option<String>,
+    /// As a transaction's amount.
+    pub amount: Option<i64>,
+    pub note: Option<String>,
+}
+
+/// A value and the direction read beside it, until both are known.
+#[derive(Default)]
+struct Money {
+    value: Option<String>,
+    out: bool,
+}
+
+impl Money {
+    /// IMP-230: the euro value as given, in hundred-thousandths of a euro, negative when the
+    /// money went out.
+    fn amount(&self) -> Option<i64> {
+        let units = units_of(self.value.as_deref()?)?;
+        if self.out {
+            units.checked_neg()
+        } else {
+            Some(units)
+        }
+    }
+}
+
+/// The largest size of an amount Budgeo holds, in hundred-thousandths of a euro: what the
+/// window reads exactly (ACC-015).
+const AMOUNT_MAX: i64 = (1 << 53) - 1;
+
+/// A decimal number of euros, its decimals after a comma or a point, as hundred-thousandths of
+/// a euro; none when it is no number, has more than five decimals, or is past what Budgeo
+/// holds.
+fn units_of(text: &str) -> Option<i64> {
+    let text = text.trim();
+    let (negative, digits) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    };
+    let (whole, decimals) = digits.split_once([',', '.']).unwrap_or((digits, ""));
+    let all_digits = |part: &str| part.chars().all(|c| c.is_ascii_digit());
+    if whole.is_empty() || !all_digits(whole) || !all_digits(decimals) || decimals.len() > 5 {
+        return None;
+    }
+    let whole: i64 = whole.parse().ok()?;
+    let padded = format!("{decimals:0<5}");
+    let decimals: i64 = padded.parse().ok()?;
+    let units = whole.checked_mul(100_000)?.checked_add(decimals)?;
+    if units > AMOUNT_MAX {
+        return None;
+    }
+    // A value given with its sign keeps it; the direction beside it applies on top
+    // (`Money::amount`).
+    Some(if negative { -units } else { units })
 }
 
 /// A transaction's payee name and its one category's name (IMP-190).
@@ -78,27 +180,27 @@ pub(crate) fn decode(bytes: &[u8]) -> String {
     encoding_rs::WINDOWS_1252.decode(bytes).0.into_owned()
 }
 
-/// An account export: its account's name and its earliest transaction date. An export that
-/// holds nothing is the account `stem` (its file's name) with no transaction.
+/// An account export: its account's name, its earliest transaction date and its transactions.
+/// An export that holds nothing is the account `stem` (its file's name) with no transaction.
 pub(crate) fn read_account_export(stem: &str, text: &str) -> Result<AccountExport, ExportRefusal> {
     if text.trim().is_empty() {
         return Ok(AccountExport {
             name: stem.to_owned(),
-            earliest: None,
-            filed: Vec::new(),
+            ..AccountExport::default()
         });
     }
     let guarded = text.replace('&', &AMPERSAND.to_string());
     let mut reader = Reader::from_str(&guarded);
-    reader.config_mut().trim_text(true);
+    // Each value is trimmed where it is read, except a note, kept as given (TRX-100, ACC-180).
+    reader.config_mut().trim_text(false);
     let mut path: Vec<String> = Vec::new();
     let mut name: Option<String> = None;
-    let mut earliest: Option<NaiveDate> = None;
-    let mut filed: Vec<FiledTransaction> = Vec::new();
-    // The transaction being read: its payee, its split lines, and the last one's category.
-    let mut payee: Option<String> = None;
-    let mut lines = 0;
-    let mut category: Option<String> = None;
+    let mut transactions: Vec<ExportTransaction> = Vec::new();
+    // The transaction and the part being read, each with its value and its direction.
+    let mut transaction = ExportTransaction::default();
+    let mut money = Money::default();
+    let mut part = ExportPart::default();
+    let mut part_money = Money::default();
     let line_at = |position: u64| line_of(&guarded, position);
     loop {
         match reader.read_event() {
@@ -108,9 +210,14 @@ pub(crate) fn read_account_export(stem: &str, text: &str) -> Result<AccountExpor
                     return Err(ExportRefusal::NotAnAccountExport);
                 }
                 if tag == "OPERATIONS" {
-                    (payee, lines, category) = (None, 0, None);
+                    transaction = ExportTransaction {
+                        line: line_at(reader.buffer_position()),
+                        ..ExportTransaction::default()
+                    };
+                    money = Money::default();
                 } else if tag == "LIGNEVENTILATION" {
-                    lines += 1;
+                    part = ExportPart::default();
+                    part_money = Money::default();
                 }
                 path.push(tag);
             }
@@ -119,14 +226,17 @@ pub(crate) fn read_account_export(stem: &str, text: &str) -> Result<AccountExpor
                     return Err(ExportRefusal::NotAnAccountExport);
                 }
             }
-            Ok(Event::End(_)) => {
-                if path.pop().as_deref() == Some("OPERATIONS")
-                    && lines == 1
-                    && let (Some(payee), Some(category)) = (payee.take(), category.take())
-                {
-                    filed.push(FiledTransaction { payee, category });
+            Ok(Event::End(_)) => match path.pop().as_deref() {
+                Some("LIGNEVENTILATION") => {
+                    part.amount = part_money.amount();
+                    transaction.parts.push(std::mem::take(&mut part));
                 }
-            }
+                Some("OPERATIONS") => {
+                    transaction.amount = money.amount();
+                    transactions.push(std::mem::take(&mut transaction));
+                }
+                _ => {}
+            },
             Ok(Event::Text(content)) => {
                 let value = content.as_ref().replace(AMPERSAND, "&");
                 let ends = |tail: &[&str]| {
@@ -136,17 +246,41 @@ pub(crate) fn read_account_export(stem: &str, text: &str) -> Result<AccountExpor
                             .zip(tail)
                             .all(|(a, b)| a == b)
                 };
-                let value_of = || Some(value.trim().to_owned()).filter(|v| !v.is_empty());
+                let filled = || Some(value.trim().to_owned()).filter(|v| !v.is_empty());
+                let note = || Some(value.clone()).filter(|v| !v.trim().is_empty());
+                let day = || NaiveDate::parse_from_str(value.trim(), "%d/%m/%Y").ok();
                 if ends(&["OPERATIONS", "TIERS"]) {
-                    payee = value_of();
+                    transaction.payee = filled();
+                } else if ends(&["OPERATIONS", "COMPTE", "LIBELLE"]) {
+                    if name.is_none() {
+                        name = Some(value.trim().to_owned());
+                    }
+                } else if ends(&["OPERATIONS", "DATES", "OPERATION"]) {
+                    transaction.date = day();
+                } else if ends(&["OPERATIONS", "DATES", "VALEUR"]) {
+                    transaction.value_date = day();
+                } else if ends(&["OPERATIONS", "RAPPROCHEMENT", "POINTAGE"]) {
+                    transaction.checked = value.trim() == "1";
+                } else if ends(&["OPERATIONS", "RAPPROCHEMENT", "RAPPROCHEMENT"]) {
+                    transaction.reconciled = value.trim() == "1";
+                } else if ends(&["OPERATIONS", "SENS"]) {
+                    money.out = value.trim() == "D";
+                } else if ends(&["OPERATIONS", "MONTANTS", "DEVISEDOSSIER"]) {
+                    money.value = Some(value.trim().to_owned());
+                } else if ends(&["OPERATIONS", "MODEPAIEMENT"]) {
+                    transaction.payment_method = filled();
+                } else if ends(&["OPERATIONS", "NUMEROCHEQUE"]) {
+                    transaction.cheque_number = filled();
+                } else if ends(&["OPERATIONS", "NATURE"]) {
+                    transaction.note = note();
                 } else if ends(&["LIGNEVENTILATION", "RUBRIQUE"]) {
-                    category = value_of();
-                } else if ends(&["OPERATIONS", "COMPTE", "LIBELLE"]) && name.is_none() {
-                    name = Some(value.trim().to_owned());
-                } else if ends(&["OPERATIONS", "DATES", "OPERATION"])
-                    && let Ok(date) = NaiveDate::parse_from_str(value.trim(), "%d/%m/%Y")
-                {
-                    earliest = Some(earliest.map_or(date, |e| e.min(date)));
+                    part.category = filled();
+                } else if ends(&["LIGNEVENTILATION", "SENS"]) {
+                    part_money.out = value.trim() == "D";
+                } else if ends(&["LIGNEVENTILATION", "MONTANTS", "DEVISEDOSSIER"]) {
+                    part_money.value = Some(value.trim().to_owned());
+                } else if ends(&["LIGNEVENTILATION", "NATURE"]) {
+                    part.note = note();
                 }
             }
             Ok(Event::Eof) => break,
@@ -165,8 +299,8 @@ pub(crate) fn read_account_export(stem: &str, text: &str) -> Result<AccountExpor
     }
     Ok(AccountExport {
         name: name.unwrap_or_else(|| stem.to_owned()),
-        earliest,
-        filed,
+        earliest: transactions.iter().filter_map(|t| t.date).min(),
+        transactions,
     })
 }
 
@@ -426,7 +560,18 @@ mod tests {
             Ok(AccountExport {
                 name: "Joint & co".to_owned(),
                 earliest: NaiveDate::from_ymd_opt(2015, 1, 2),
-                filed: Vec::new(),
+                transactions: vec![
+                    ExportTransaction {
+                        line: 1,
+                        date: NaiveDate::from_ymd_opt(2019, 3, 14),
+                        ..ExportTransaction::default()
+                    },
+                    ExportTransaction {
+                        line: 1,
+                        date: NaiveDate::from_ymd_opt(2015, 1, 2),
+                        ..ExportTransaction::default()
+                    },
+                ],
             })
         );
     }
@@ -437,8 +582,7 @@ mod tests {
             read_account_export("Compte titres", " \n"),
             Ok(AccountExport {
                 name: "Compte titres".to_owned(),
-                earliest: None,
-                filed: Vec::new(),
+                ..AccountExport::default()
             })
         );
     }
@@ -532,10 +676,16 @@ mod tests {
         let operation = |payee: &str, categories: &[&str]| {
             let lines: String = categories
                 .iter()
-                .map(|c| format!("<LIGNEVENTILATION><RUBRIQUE>{c}</RUBRIQUE></LIGNEVENTILATION>"))
+                .map(|c| {
+                    format!(
+                        "<LIGNEVENTILATION><RUBRIQUE>{c}</RUBRIQUE>\
+                         <MONTANTS><DEVISEDOSSIER>1</DEVISEDOSSIER></MONTANTS></LIGNEVENTILATION>"
+                    )
+                })
                 .collect();
             format!(
                 "<OPERATIONS><COMPTE><LIBELLE>Courant</LIBELLE></COMPTE><TIERS>{payee}</TIERS>\
+                 <MONTANTS><DEVISEDOSSIER>1</DEVISEDOSSIER></MONTANTS>\
                  <VENTILATION>{lines}</VENTILATION></OPERATIONS>"
             )
         };
@@ -548,11 +698,106 @@ mod tests {
         );
         let export = read_account_export("x", &text).unwrap();
         assert_eq!(
-            export.filed,
+            export.filed().collect::<Vec<_>>(),
             [FiledTransaction {
                 payee: "Durand & Fils".to_owned(),
                 category: "Loyer".to_owned(),
             }]
+        );
+    }
+
+    /// One transaction of an account export, as the former software writes it (invented).
+    const OPERATION: &str = "<EXTRAIT>\n<OPERATIONS>\n<COMPTE><LIBELLE>Courant</LIBELLE></COMPTE>\n\
+        <DATES><OPERATION>07/03/2026</OPERATION><VALEUR>09/03/2026</VALEUR></DATES>\n\
+        <RAPPROCHEMENT><POINTAGE>1</POINTAGE><RAPPROCHEMENT>0</RAPPROCHEMENT></RAPPROCHEMENT>\n\
+        <TYPE>N</TYPE><ETAT>E</ETAT><DEVISE>FRF</DEVISE><SENS>D</SENS>\n\
+        <MONTANTS><DEVISEOPERATION>100</DEVISEOPERATION><DEVISEDOSSIER>15,2449</DEVISEDOSSIER></MONTANTS>\n\
+        <MODEPAIEMENT>Chèque</MODEPAIEMENT><NUMEROCHEQUE>0004512</NUMEROCHEQUE>\n\
+        <TIERS>Pharmacie du Saule</TIERS><NATURE>Loyer de mars</NATURE>\n\
+        <VENTILATION><LIGNEVENTILATION><RUBRIQUE>Médicaments</RUBRIQUE><SENS>D</SENS>\n\
+        <MONTANTS><DEVISEOPERATION>100</DEVISEOPERATION><DEVISEDOSSIER>15,2449</DEVISEDOSSIER></MONTANTS>\n\
+        <NATURE>Reçu 04</NATURE></LIGNEVENTILATION></VENTILATION>\n\
+        </OPERATIONS>\n</EXTRAIT>";
+
+    #[test]
+    fn test_imp210_export_gives_every_value_of_a_transaction() {
+        let export = read_account_export("x", OPERATION).unwrap();
+        assert_eq!(
+            export.transactions,
+            [ExportTransaction {
+                line: 2,
+                date: NaiveDate::from_ymd_opt(2026, 3, 7),
+                value_date: NaiveDate::from_ymd_opt(2026, 3, 9),
+                payee: Some("Pharmacie du Saule".to_owned()),
+                payment_method: Some("Chèque".to_owned()),
+                // IMP-230: the euro value, not the 100 francs; negative, the money went out.
+                amount: Some(-1_524_490),
+                checked: true,
+                reconciled: false,
+                cheque_number: Some("0004512".to_owned()),
+                note: Some("Loyer de mars".to_owned()),
+                parts: vec![ExportPart {
+                    category: Some("Médicaments".to_owned()),
+                    amount: Some(-1_524_490),
+                    note: Some("Reçu 04".to_owned()),
+                }],
+            }]
+        );
+    }
+
+    #[test]
+    fn test_trx100_trx245_export_keeps_a_note_as_given_and_a_blank_one_as_none() {
+        let spaced = OPERATION
+            .replace(
+                "<NATURE>Loyer de mars</NATURE>",
+                "<NATURE>  Loyer de mars </NATURE>",
+            )
+            .replace("<NATURE>Reçu 04</NATURE>", "<NATURE>   </NATURE>");
+        let export = read_account_export("x", &spaced).unwrap();
+        let transaction = &export.transactions[0];
+        assert_eq!(transaction.note.as_deref(), Some("  Loyer de mars "));
+        assert_eq!(transaction.parts[0].note, None);
+        // The other values are read without their blanks.
+        assert_eq!(transaction.payee.as_deref(), Some("Pharmacie du Saule"));
+    }
+
+    #[test]
+    fn test_imp230_amount_is_the_euro_value_as_given_with_up_to_five_decimals() {
+        assert_eq!(units_of("15,24490"), Some(1_524_490));
+        assert_eq!(units_of("15,2449"), Some(1_524_490));
+        assert_eq!(units_of("500"), Some(50_000_000));
+        assert_eq!(units_of("0,00001"), Some(1));
+        assert_eq!(units_of("-3,5"), Some(-350_000));
+        // IMP-300: more than five decimals, or no number.
+        assert_eq!(units_of("15,244902"), None);
+        assert_eq!(units_of(""), None);
+        assert_eq!(units_of("douze"), None);
+        assert_eq!(units_of("99999999999999999999"), None);
+        // ACC-015: past what the window reads exactly.
+        assert_eq!(units_of("90071992547,40991"), Some((1 << 53) - 1));
+        assert_eq!(units_of("90071992547,40992"), None);
+    }
+
+    #[test]
+    fn test_imp230_amount_is_positive_when_the_money_came_in() {
+        let came_in = OPERATION.replacen("<SENS>D</SENS>", "<SENS>C</SENS>", 1);
+        let export = read_account_export("x", &came_in).unwrap();
+        assert_eq!(export.transactions[0].amount, Some(1_524_490));
+        // Its part keeps its own direction.
+        assert_eq!(export.transactions[0].parts[0].amount, Some(-1_524_490));
+    }
+
+    #[test]
+    fn test_imp300_transaction_with_no_date_or_no_readable_amount_gives_none() {
+        let undated = OPERATION.replace("<OPERATION>07/03/2026</OPERATION>", "");
+        assert_eq!(
+            read_account_export("x", &undated).unwrap().transactions[0].date,
+            None
+        );
+        let six = OPERATION.replacen("15,2449<", "15,244902<", 1);
+        assert_eq!(
+            read_account_export("x", &six).unwrap().transactions[0].amount,
+            None
         );
     }
 

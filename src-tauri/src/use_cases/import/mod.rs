@@ -1,6 +1,7 @@
-//! The import of the former software's account groups, accounts, category tree and payees
-//! (`core/import.md`, IMP), through the accounts, categories and payees contexts' public
-//! surfaces, on one unit of work. The exports' formats: `exports.rs`.
+//! The import of the former software's account groups, accounts, category tree, payees and
+//! transactions (`core/import.md`, IMP), through the accounts, categories, payees and
+//! transactions contexts' public surfaces, on one unit of work. The exports' formats:
+//! `exports.rs`.
 
 pub mod api;
 mod exports;
@@ -22,21 +23,31 @@ use crate::context::accounts::error::{AccountsError, Refusal as AccountsRefusal}
 use crate::context::accounts::repository::AccountsRepository;
 use crate::context::accounts::service::{AccountsService, Publications};
 use crate::context::categories::domain::{
-    CategoryId, CategoryTree, Fact as CategoriesFact, Place, name_key_of as category_name_key,
+    CategoryId, CategoryTree, Fact as CategoriesFact, Kind, Place, name_key_of as category_name_key,
 };
 use crate::context::categories::error::{CategoriesError, Refusal as CategoriesRefusal};
 use crate::context::categories::repository::CategoriesRepository;
 use crate::context::categories::service::CategoriesService;
 use crate::context::payees::domain::{
-    DefaultCategoryId, Fact as PayeesFact, PayeeBook, PayeeValues, name_key_of as payee_name_key,
+    DefaultCategoryId, Fact as PayeesFact, PayeeBook, PayeeId, PayeeValues,
+    name_key_of as payee_name_key, name_too_long as payee_name_too_long,
 };
 use crate::context::payees::error::{PayeesError, Refusal as PayeesRefusal};
 use crate::context::payees::repository::PayeesRepository;
 use crate::context::payees::service::PayeesService;
+use crate::context::transactions::domain::{
+    AccountId as TransactionsAccountId, Amount, CategoryId as TransactionsCategoryId,
+    NewTransaction, PayeeId as TransactionsPayeeId, TransactionLine, TransactionStatus,
+    name_too_long as payment_method_name_too_long,
+};
+use crate::context::transactions::error::TransactionsError;
+use crate::context::transactions::repository::TransactionsRepository;
+use crate::context::transactions::service::{TransactionsImport, TransactionsService};
 use crate::logging;
 use crate::unit_of_work::Storage;
 use exports::{
-    AccountExport, ExportPayee, ExportRefusal, FiledTransaction, ReportCategory, ReportGroup,
+    AccountExport, ExportPayee, ExportRefusal, ExportTransaction, FiledTransaction, ReportCategory,
+    ReportGroup,
 };
 
 /// Why the import was refused before it changed anything (IMP-020), or could not finish
@@ -90,7 +101,7 @@ pub enum ImportError {
 }
 
 /// Why an account export, an account, an account group, a category or a payee was refused
-/// (IMP-030, IMP-060, IMP-090, IMP-160, IMP-180).
+/// (IMP-030, IMP-060, IMP-090, IMP-160, IMP-180, IMP-300).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum ImportRefusalReason {
@@ -101,6 +112,11 @@ pub enum ImportRefusalReason {
     FileUnreadable,
     NotAnAccountExport,
     NameRepeated,
+    /// An account export one of whose transactions cannot be brought: the line where the first
+    /// such transaction starts (IMP-300).
+    InvalidTransaction {
+        line: u32,
+    },
     NameEmpty,
     NameTooLong,
     /// An account of a refused account group (IMP-090).
@@ -164,6 +180,12 @@ pub struct ImportResult {
     pub payees_created: u32,
     pub payees_created_with_default_category: u32,
     pub payees_already_there: u32,
+    /// IMP-210.
+    pub transactions_imported: u32,
+    /// The accounts that received a transaction (IMP-210).
+    pub accounts_with_imported_transactions: u32,
+    /// The accounts whose transactions were already there (IMP-220).
+    pub accounts_with_transactions_already_there: u32,
     pub refused: Vec<ImportRefusal>,
 }
 
@@ -190,18 +212,20 @@ struct Folder {
 }
 
 /// What the import writes on: the storage and the services of the domains it brings.
-pub struct Domains<'a, A, C, P> {
+pub struct Domains<'a, A, C, P, T> {
     pub storage: &'a Storage,
     pub accounts: &'a AccountsService<A>,
     pub categories: &'a CategoriesService<C>,
     pub payees: &'a PayeesService<P>,
+    pub transactions: &'a TransactionsService<T>,
 }
 
-/// Imports the account groups, the accounts, the category tree and the payees of the folder's
-/// exports (IMP-010 to IMP-200): planned on the account book, the tree and the payees, then
-/// saved together on one unit of work, or not at all.
-pub async fn import_former_software<A, C, P>(
-    domains: Domains<'_, A, C, P>,
+/// Imports the account groups, the accounts, the category tree, the payees and the
+/// transactions of the folder's exports (IMP-010 to IMP-300): planned on the account book, the
+/// tree, the payees and the transactions, then saved together on one unit of work, or not at
+/// all.
+pub async fn import_former_software<A, C, P, T>(
+    domains: Domains<'_, A, C, P, T>,
     folder: &Path,
     language: Language,
     today: NaiveDate,
@@ -211,6 +235,7 @@ where
     A: AccountsRepository,
     C: CategoriesRepository,
     P: PayeesRepository,
+    T: TransactionsRepository,
 {
     let Folder {
         files,
@@ -220,21 +245,41 @@ where
     } = read_folder(folder)?;
     let mut result = ImportResult::default();
     let mut filed = Vec::new();
+    let mut placed = Vec::new();
     let accounts_change = domains
         .accounts
         .stage_plan(|book| {
-            let (publications, counted) =
+            let planned =
                 plan_accounts(book, files, report, language, today, progress, &mut result)?;
-            filed = counted;
-            Ok(publications)
+            filed = planned.filed;
+            placed = planned.placed;
+            Ok(planned.publications)
         })
         .await
         .map_err(|error| failed("the accounts cannot be planned", &error))?;
+    // IMP-220: an account that has transactions keeps them; the others receive their export's.
+    // Read before the categories' and the payees' locks, which come before the transactions'
+    // (backend rules); read again under the transactions' lock (`bring_transactions`).
+    let with_transactions = domains
+        .transactions
+        .accounts_with_transactions()
+        .await
+        .map_err(|error| failed("the transactions cannot be read", &error))?;
+    let mut bringing: Vec<(TransactionsAccountId, AccountExport)> = Vec::new();
+    for (account, export) in placed {
+        let account = TransactionsAccountId(account.0);
+        if with_transactions.contains(&account) {
+            result.accounts_with_transactions_already_there += 1;
+        } else {
+            bringing.push((account, export));
+        }
+    }
     let mut category_ids = HashMap::new();
     let categories_change = domains
         .categories
         .stage_plan(|tree| {
-            let facts = plan_categories(tree, report_categories, &mut result)?;
+            let mut facts = plan_categories(tree, report_categories, &mut result)?;
+            facts.extend(plan_line_categories(tree, &bringing, &mut result)?);
             category_ids = tree
                 .categories()
                 .iter()
@@ -245,11 +290,35 @@ where
         .await
         .map_err(|error| failed("the categories cannot be planned", &error))?;
     let defaults = default_categories(&export_payees, &filed, &category_ids);
+    let mut payee_ids = HashMap::new();
     let payees_change = domains
         .payees
-        .stage_plan(|book| plan_payees(book, export_payees, &defaults, &category_ids, &mut result))
+        .stage_plan(|book| {
+            let mut facts =
+                plan_payees(book, export_payees, &defaults, &category_ids, &mut result)?;
+            facts.extend(plan_transaction_payees(book, &bringing, &mut result)?);
+            payee_ids = book
+                .payees()
+                .iter()
+                .map(|p| (payee_name_key(&p.name), p.id.clone()))
+                .collect();
+            Ok(facts)
+        })
         .await
         .map_err(|error| failed("the payees cannot be planned", &error))?;
+    let mut import = domains
+        .transactions
+        .stage_import()
+        .await
+        .map_err(|error| failed("the transactions cannot be read", &error))?;
+    bring_transactions(
+        &mut import,
+        &bringing,
+        &category_ids,
+        &payee_ids,
+        &mut result,
+    )
+    .map_err(|error| failed("the transactions cannot be planned", &error))?;
     let mut work = domains
         .storage
         .begin()
@@ -267,13 +336,238 @@ where
         .save_in(&mut work)
         .await
         .map_err(|error| failed("the payees cannot be saved", &error))?;
+    import
+        .save_in(&mut work)
+        .await
+        .map_err(|error| failed("the transactions cannot be saved", &error))?;
     work.commit()
         .await
         .map_err(|error| failed("the import cannot be committed", &error))?;
     accounts_change.publish();
     categories_change.publish();
     payees_change.publish();
+    import.publish();
     Ok(result)
+}
+
+/// IMP-300: the line of the first transaction of an account export that cannot be brought:
+/// one with no transaction date, with an amount or a part's amount the import cannot keep, one
+/// TRX-140 refuses, or one whose payee's or payment method's name PAY-010 or TRX-090 refuses
+/// for its length.
+fn invalid_transaction(export: &AccountExport) -> Option<u32> {
+    let refused = |t: &ExportTransaction| {
+        let (Some(transaction_date), Some(amount)) = (t.date, t.amount) else {
+            return true;
+        };
+        if t.parts.iter().any(|part| part.amount.is_none()) {
+            return true;
+        }
+        // The identities are not known yet: TRX-140 checks the values alone.
+        let given = NewTransaction {
+            account_id: TransactionsAccountId(String::new()),
+            transaction_date,
+            value_date: t.value_date,
+            payee_id: None,
+            payment_method_id: None,
+            amount: Amount(amount),
+            transaction_status: TransactionStatus::Entered,
+            cheque_number: t.cheque_number.clone(),
+            note: t.note.clone(),
+            lines: export_lines(t)
+                .into_iter()
+                .map(|line| TransactionLine {
+                    category_id: None,
+                    amount: Amount(line.amount),
+                    note: line.note.map(str::to_owned),
+                })
+                .collect(),
+        };
+        given.check().is_err()
+            || t.payee.as_deref().is_some_and(payee_name_too_long)
+            || t.payment_method
+                .as_deref()
+                .is_some_and(payment_method_name_too_long)
+    };
+    export
+        .transactions
+        .iter()
+        .find(|t| refused(t))
+        .map(|t| t.line)
+}
+
+/// A transaction line as the import brings it (IMP-290).
+struct LineOf<'a> {
+    category: Option<&'a str>,
+    amount: i64,
+    note: Option<&'a str>,
+}
+
+/// IMP-290: the transaction lines of a transaction of an account export. A transaction with no
+/// part has one line of its amount, with no category and no note; one with one part of its
+/// amount has that part. Until #139 brings the lines of the others (several parts, or parts
+/// that do not add up to the amount), each of them has one line of its amount, with no
+/// category and no note.
+fn export_lines(transaction: &ExportTransaction) -> Vec<LineOf<'_>> {
+    let amount = transaction.amount.unwrap_or_default();
+    match transaction.parts.as_slice() {
+        [part] if part.amount == transaction.amount => vec![LineOf {
+            category: part.category.as_deref(),
+            amount,
+            note: part.note.as_deref(),
+        }],
+        _ => vec![LineOf {
+            category: None,
+            amount,
+            note: None,
+        }],
+    }
+}
+
+/// IMP-280 on the category tree, after the report's categories: a category that a transaction
+/// line names and that does not exist is created at the top of the kind its first naming
+/// line's amount gives; a name CAT-010 refuses creates none.
+fn plan_line_categories(
+    tree: &mut CategoryTree,
+    bringing: &[(TransactionsAccountId, AccountExport)],
+    result: &mut ImportResult,
+) -> Result<Vec<CategoriesFact>, CategoriesError> {
+    let mut seen: HashSet<String> = tree
+        .categories()
+        .iter()
+        .map(|c| category_name_key(&c.name))
+        .collect();
+    let mut facts = Vec::new();
+    let lines = bringing
+        .iter()
+        .flat_map(|(_, export)| &export.transactions)
+        .flat_map(export_lines);
+    for line in lines {
+        let Some(name) = line.category else {
+            continue;
+        };
+        if !seen.insert(category_name_key(name)) {
+            continue;
+        }
+        let kind = if line.amount > 0 {
+            Kind::Income
+        } else {
+            Kind::Expense
+        };
+        match tree.create(name, &Place::Top { kind }) {
+            Ok((_, created)) => {
+                facts.extend(created);
+                result.categories_created += 1;
+            }
+            Err(CategoriesError::Refused { .. }) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(facts)
+}
+
+/// IMP-240 on the payees, after the payee export's: a payee that a transaction names and that
+/// does not exist is created with that name alone.
+fn plan_transaction_payees(
+    book: &mut PayeeBook,
+    bringing: &[(TransactionsAccountId, AccountExport)],
+    result: &mut ImportResult,
+) -> Result<Vec<PayeesFact>, PayeesError> {
+    let mut existing: HashSet<String> = book
+        .payees()
+        .iter()
+        .map(|p| payee_name_key(&p.name))
+        .collect();
+    let mut facts = Vec::new();
+    let names = bringing
+        .iter()
+        .flat_map(|(_, export)| &export.transactions)
+        .filter_map(|transaction| transaction.payee.as_deref());
+    for name in names {
+        if !existing.insert(payee_name_key(name)) {
+            continue;
+        }
+        let values = PayeeValues {
+            name: name.to_owned(),
+            default_category_id: None,
+            note: None,
+        };
+        let (_, created) = book.create(values, &HashSet::new())?;
+        facts.extend(created);
+        result.payees_created += 1;
+    }
+    Ok(facts)
+}
+
+/// IMP-210 to IMP-260, IMP-290: each transaction of the exports to bring, in their order, with
+/// its payee, its payment method and its transaction lines.
+fn bring_transactions<T: TransactionsRepository>(
+    import: &mut TransactionsImport<'_, T>,
+    bringing: &[(TransactionsAccountId, AccountExport)],
+    category_ids: &HashMap<String, CategoryId>,
+    payee_ids: &HashMap<String, PayeeId>,
+    result: &mut ImportResult,
+) -> Result<(), TransactionsError> {
+    for (account, export) in bringing {
+        // IMP-220: an account that received a transaction since the first read keeps them.
+        if import.has_transactions(account) {
+            result.accounts_with_transactions_already_there += 1;
+            continue;
+        }
+        let mut received = false;
+        for transaction in &export.transactions {
+            // IMP-300 refused the export of a transaction with no date or no amount.
+            let (Some(transaction_date), Some(amount)) = (transaction.date, transaction.amount)
+            else {
+                continue;
+            };
+            let payment_method_id = match &transaction.payment_method {
+                Some(name) => import.payment_method_named(name)?,
+                None => None,
+            };
+            let payee_id = transaction
+                .payee
+                .as_deref()
+                .and_then(|name| payee_ids.get(&payee_name_key(name)))
+                .map(|id| TransactionsPayeeId(id.0.clone()));
+            let lines = export_lines(transaction)
+                .into_iter()
+                .map(|line| TransactionLine {
+                    category_id: line
+                        .category
+                        .and_then(|name| category_ids.get(&category_name_key(name)))
+                        .map(|id| TransactionsCategoryId(id.0.clone())),
+                    amount: Amount(line.amount),
+                    note: line.note.map(str::to_owned),
+                })
+                .collect();
+            // IMP-260.
+            let transaction_status = if transaction.reconciled {
+                TransactionStatus::Reconciled
+            } else if transaction.checked {
+                TransactionStatus::Cleared
+            } else {
+                TransactionStatus::Entered
+            };
+            import.add(NewTransaction {
+                account_id: account.clone(),
+                transaction_date,
+                value_date: transaction.value_date,
+                payee_id,
+                payment_method_id,
+                amount: Amount(amount),
+                transaction_status,
+                cheque_number: transaction.cheque_number.clone(),
+                note: transaction.note.clone(),
+                lines,
+            })?;
+            result.transactions_imported += 1;
+            received = true;
+        }
+        if received {
+            result.accounts_with_imported_transactions += 1;
+        }
+    }
+    Ok(())
 }
 
 /// IMP-200: nothing was imported. The error's kind only: it holds no name or amount.
@@ -282,8 +576,18 @@ fn failed(what: &'static str, error: &dyn std::fmt::Debug) -> ImportError {
     ImportError::StorageFailure
 }
 
-/// IMP-030 to IMP-090, IMP-140 on the account book: each write's facts, in order, with the
-/// account they touch.
+/// What the plan of the accounts gives the rest of the import.
+struct PlannedAccounts {
+    /// Each write's facts, in order, with the account they touch.
+    publications: Publications,
+    /// IMP-190's transactions.
+    filed: Vec<FiledTransaction>,
+    /// Each account export whose account exists or was created, with that account, in the
+    /// order the import went through them (IMP-210, IMP-220).
+    placed: Vec<(AccountId, AccountExport)>,
+}
+
+/// IMP-030 to IMP-090, IMP-140, IMP-300 on the account book.
 fn plan_accounts(
     book: &mut AccountBook,
     files: Vec<Read>,
@@ -292,12 +596,13 @@ fn plan_accounts(
     today: NaiveDate,
     mut progress: impl FnMut(ImportProgress),
     result: &mut ImportResult,
-) -> Result<(Publications, Vec<FiledTransaction>), AccountsError> {
+) -> Result<PlannedAccounts, AccountsError> {
     let mut plan = AccountsPlan {
         book,
         today,
         result,
         publications: Vec::new(),
+        placed: Vec::new(),
         failure: None,
     };
     let count = u32::try_from(files.len()).unwrap_or(u32::MAX);
@@ -313,13 +618,17 @@ fn plan_accounts(
         .iter()
         .map(|g| (g.account_group_id.clone(), g.name.clone()))
         .collect();
-    let mut existing: HashSet<String> = overview
+    let mut existing: HashMap<String, AccountId> = overview
         .account_groups
         .iter()
-        .flat_map(|g| g.accounts.iter().map(|a| name_key_of(&a.name)))
+        .flat_map(|g| {
+            g.accounts
+                .iter()
+                .map(|a| (name_key_of(&a.name), a.account_id.clone()))
+        })
         .collect();
 
-    // IMP-030, IMP-060: the exports read, the refused and the repeated set aside.
+    // IMP-030, IMP-060, IMP-300: the exports read, the refused and the repeated set aside.
     let mut exports: Vec<AccountExport> = Vec::new();
     let mut refused_stems: HashSet<String> = HashSet::new();
     let mut seen: HashSet<String> = HashSet::new();
@@ -346,15 +655,21 @@ fn plan_accounts(
                 plan.refuse(read.stem, ImportRefusalReason::NameRepeated);
                 step();
             }
-            Ok(export) => exports.push(export),
+            Ok(export) => match invalid_transaction(&export) {
+                // IMP-300: its account is not created, and an existing one stays as it is.
+                Some(line) => {
+                    refused_stems.insert(name_key_of(&read.stem));
+                    refused_stems.insert(name_key_of(&export.name));
+                    plan.refuse(read.stem, ImportRefusalReason::InvalidTransaction { line });
+                    step();
+                }
+                None => exports.push(export),
+            },
         }
     }
 
-    // IMP-190: the transactions of the exports IMP-030 and IMP-060 do not refuse.
-    let filed: Vec<FiledTransaction> = exports
-        .iter()
-        .flat_map(|export| export.filed.iter().cloned())
-        .collect();
+    // IMP-190: the transactions of the exports IMP-030, IMP-060 and IMP-300 do not refuse.
+    let filed: Vec<FiledTransaction> = exports.iter().flat_map(AccountExport::filed).collect();
 
     // IMP-050, IMP-055, IMP-070: the report's account groups, then its accounts in its order;
     // a name the report lists twice is taken once.
@@ -369,7 +684,9 @@ fn plan_accounts(
         let missing = !groups.iter().any(|(_, n)| group_key(n) == group_key(&name));
         if missing
             && !listed.is_empty()
-            && listed.iter().all(|a| existing.contains(&name_key_of(a)))
+            && listed
+                .iter()
+                .all(|a| existing.contains_key(&name_key_of(a)))
         {
             for account in listed {
                 if !listed_seen.insert(name_key_of(&account)) {
@@ -378,7 +695,10 @@ fn plan_accounts(
                 // As below: an account whose export was refused is not counted.
                 match position_of(&exports, &account) {
                     Some(at) => {
-                        exports.remove(at);
+                        let export = exports.remove(at);
+                        if let Some(id) = existing.get(&name_key_of(&account)) {
+                            plan.placed.push((id.clone(), export));
+                        }
                         step();
                     }
                     None if refused_stems.contains(&name_key_of(&account)) => continue,
@@ -406,23 +726,29 @@ fn plan_accounts(
             if !listed_seen.insert(name_key_of(&account)) {
                 continue;
             }
-            let export = match position_of(&exports, &account) {
+            // An account the report lists with no export in the folder has no transaction.
+            let (export, exported) = match position_of(&exports, &account) {
                 Some(at) => {
                     step();
-                    exports.remove(at)
+                    (exports.remove(at), true)
                 }
                 None if refused_stems.contains(&name_key_of(&account)) => continue,
-                None => AccountExport {
-                    name: account,
-                    earliest: None,
-                    filed: Vec::new(),
-                },
+                None => (
+                    AccountExport {
+                        name: account,
+                        ..AccountExport::default()
+                    },
+                    false,
+                ),
             };
-            if plan
-                .create(&export, &group, savings_by_name(&name), &mut existing)
-                .is_some()
-            {
-                plan.result.created_open += 1;
+            let account = plan.create(&export, &group, savings_by_name(&name), &mut existing);
+            if let Some((id, created)) = account {
+                if created {
+                    plan.result.created_open += 1;
+                }
+                if exported {
+                    plan.placed.push((id, export));
+                }
             }
         }
     }
@@ -432,8 +758,9 @@ fn plan_accounts(
     let mut to_sort: Option<AccountGroupId> = None;
     for export in exports {
         step();
-        if existing.contains(&name_key_of(&export.name)) {
+        if let Some(id) = existing.get(&name_key_of(&export.name)) {
             plan.result.already_there += 1;
+            plan.placed.push((id.clone(), export));
             continue;
         }
         let group = match &to_sort {
@@ -449,11 +776,12 @@ fn plan_accounts(
                 }
             },
         };
-        if let Some(id) = plan.create(&export, &group, None, &mut existing) {
+        if let Some((id, _)) = plan.create(&export, &group, None, &mut existing) {
             match plan.book.close_account(&id) {
                 Ok(((), facts)) => {
-                    plan.publications.push((Some(id), facts));
+                    plan.publications.push((Some(id.clone()), facts));
                     plan.result.created_to_sort += 1;
+                    plan.placed.push((id, export));
                 }
                 // An account just created is open: ACC-280 admits its closing. Were it refused,
                 // the import would stop (IMP-200).
@@ -466,7 +794,11 @@ fn plan_accounts(
     if let Some(failure) = plan.failure {
         return Err(failure);
     }
-    Ok((plan.publications, filed))
+    Ok(PlannedAccounts {
+        publications: plan.publications,
+        filed,
+        placed: plan.placed,
+    })
 }
 
 /// The account book as the import changes it, with its result and its facts.
@@ -475,6 +807,7 @@ struct AccountsPlan<'a> {
     today: NaiveDate,
     result: &'a mut ImportResult,
     publications: Publications,
+    placed: Vec<(AccountId, AccountExport)>,
     /// A creation that failed: the import stops (IMP-200).
     failure: Option<AccountsError>,
 }
@@ -512,19 +845,20 @@ impl AccountsPlan<'_> {
         Ok(id)
     }
 
-    /// IMP-060, IMP-070: an account created in its group, with its account type when IMP-075
-    /// gives one (ACC-150's default otherwise), or none when it is already there or refused.
+    /// IMP-060, IMP-070: the account of an export, and whether it was created: created in its
+    /// group, with its account type when IMP-075 gives one (ACC-150's default otherwise), or
+    /// the one already there; none when it is refused.
     fn create(
         &mut self,
         export: &AccountExport,
         group: &AccountGroupId,
         account_type: Option<AccountType>,
-        existing: &mut HashSet<String>,
-    ) -> Option<AccountId> {
+        existing: &mut HashMap<String, AccountId>,
+    ) -> Option<(AccountId, bool)> {
         let key = name_key_of(&export.name);
-        if existing.contains(&key) {
+        if let Some(id) = existing.get(&key) {
             self.result.already_there += 1;
-            return None;
+            return Some((id.clone(), false));
         }
         let account = NewAccount {
             name: export.name.clone(),
@@ -536,9 +870,9 @@ impl AccountsPlan<'_> {
         };
         match self.book.create_account(account, self.today) {
             Ok((id, facts)) => {
-                existing.insert(key);
+                existing.insert(key, id.clone());
                 self.publications.push((Some(id.clone()), facts));
-                Some(id)
+                Some((id, true))
             }
             Err(error) => {
                 let reason = self.reason(error);

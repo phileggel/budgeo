@@ -67,7 +67,8 @@ describe("the facts carry the account they touch (ADR-002, #86)", () => {
           {
             domain: "transactions",
             account_id: "compte-tilleul",
-            facts: ["payment_method_created"],
+            // IMP-210: the import's transactions in that account.
+            facts: ["transactions_imported"],
           },
         ],
         everything: false,

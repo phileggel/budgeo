@@ -29,16 +29,24 @@ fn transaction(account: &str, date: &str, amount: i64, status: TransactionStatus
         transaction_date: day(date),
         value_date: None,
         payee_id: None,
-        category_id: None,
         payment_method_id: None,
         amount: Amount(amount),
         transaction_status: status,
         cheque_number: None,
         note: None,
+        lines: vec![line(None, amount, None)],
     }
 }
 
-fn amounts(lines: &[TransactionLine]) -> Vec<(i64, i64)> {
+fn line(category: Option<&CategoryId>, amount: i64, note: Option<&str>) -> TransactionLine {
+    TransactionLine {
+        category_id: category.cloned(),
+        amount: Amount(amount),
+        note: note.map(str::to_owned),
+    }
+}
+
+fn amounts(lines: &[ListedTransaction]) -> Vec<(i64, i64)> {
     lines
         .iter()
         .map(|line| (line.transaction.amount.0, line.running_balance.0))
@@ -75,7 +83,7 @@ async fn test_trx040_trx050_lines_come_by_date_then_recorded_order_with_running_
     ];
     repository.add(&seeded).await.expect("added");
     let lines = repository
-        .lines(&AccountId("compte-tilleul".to_owned()), Amount(10_000))
+        .listed(&AccountId("compte-tilleul".to_owned()), Amount(10_000))
         .await
         .expect("read");
     assert_eq!(
@@ -94,7 +102,7 @@ async fn test_trx040_trx050_lines_come_by_date_then_recorded_order_with_running_
 async fn test_trx080_account_with_no_transaction_has_no_line() {
     let repository = repository().await;
     let lines = repository
-        .lines(&AccountId("compte-vide".to_owned()), Amount(500))
+        .listed(&AccountId("compte-vide".to_owned()), Amount(500))
         .await;
     assert_eq!(lines, Ok(vec![]));
 }
@@ -114,10 +122,18 @@ async fn test_trx020_every_value_of_a_transaction_is_kept_as_given() {
     let full = Transaction {
         value_date: Some(day("2025-12-31")),
         payee_id: Some(PayeeId("payee-brindille".to_owned())),
-        category_id: Some(CategoryId("category-pain".to_owned())),
         payment_method_id: Some(cheque),
         cheque_number: Some("0004711".to_owned()),
         note: Some("galette des rois".to_owned()),
+        // TRX-225, TRX-245: its lines in the order given, each with its note.
+        lines: vec![
+            line(
+                Some(&CategoryId("category-pain".to_owned())),
+                -2_000,
+                Some("part 1"),
+            ),
+            line(None, -390, None),
+        ],
         ..transaction(
             "compte-tilleul",
             "2026-01-06",
@@ -130,7 +146,7 @@ async fn test_trx020_every_value_of_a_transaction_is_kept_as_given() {
         .await
         .expect("added");
     let lines = repository
-        .lines(&full.account_id, Amount(0))
+        .listed(&full.account_id, Amount(0))
         .await
         .expect("read");
     assert_eq!(lines.len(), 1);
@@ -188,7 +204,7 @@ async fn test_pay090_cat090_counts_by_payee_and_by_category() {
     let bread = CategoryId("category-pain".to_owned());
     let with = |payee: Option<&PayeeId>, category: Option<&CategoryId>| Transaction {
         payee_id: payee.cloned(),
-        category_id: category.cloned(),
+        lines: vec![line(category, -100, None)],
         ..transaction(
             "compte-tilleul",
             "2026-01-05",
@@ -249,7 +265,7 @@ async fn test_trx070_moving_a_payee_changes_only_the_payee_of_its_transactions()
         .expect("moved");
     work.commit().await.expect("committed");
     let lines = repository
-        .lines(&mine.account_id, Amount(0))
+        .listed(&mine.account_id, Amount(0))
         .await
         .expect("read");
     let moved = Transaction {
@@ -279,7 +295,7 @@ async fn test_trv060_ten_thousand_lines_are_read_well_under_a_second() {
     repository.add(&seeded).await.expect("added");
     let begun = Instant::now();
     let lines = repository
-        .lines(&AccountId("compte-tilleul".to_owned()), Amount(0))
+        .listed(&AccountId("compte-tilleul".to_owned()), Amount(0))
         .await
         .expect("read");
     let took = begun.elapsed();

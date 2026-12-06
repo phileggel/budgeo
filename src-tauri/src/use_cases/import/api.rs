@@ -9,6 +9,7 @@ use crate::context::accounts::api::Accounts;
 use crate::context::accounts::domain::Language;
 use crate::context::categories::api::Categories;
 use crate::context::payees::api::Payees;
+use crate::context::transactions::api::Transactions;
 use crate::logging;
 use crate::unit_of_work::Storage;
 use crate::use_cases::import::folder::ImportFolder;
@@ -53,14 +54,19 @@ pub async fn choose_import_folder(
     Ok(Some(path.display().to_string()))
 }
 
-/// Imports the chosen folder's account groups, accounts, category tree and payees (IMP-010
-/// to IMP-200), sending how far it has gone on `on_progress` (IMV-080).
+/// Imports the chosen folder's account groups, accounts, category tree, payees and
+/// transactions (IMP-010 to IMP-300), sending how far it has gone on `on_progress` (IMV-080).
 #[tauri::command(rename_all = "snake_case")]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a command receives each service it uses as its own managed state"
+)]
 pub async fn import_former_software(
     storage: State<'_, Storage>,
     accounts: State<'_, Accounts>,
     categories: State<'_, Categories>,
     payees: State<'_, Payees>,
+    transactions: State<'_, Transactions>,
     folder: State<'_, ImportFolder>,
     language: Language,
     on_progress: Channel<ImportProgress>,
@@ -74,6 +80,7 @@ pub async fn import_former_software(
         accounts: &accounts,
         categories: &categories,
         payees: &payees,
+        transactions: &transactions,
     };
     let result = super::import_former_software(domains, &chosen, language, today, |progress| {
         // A progress the window no longer hears changes nothing to the import.

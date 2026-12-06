@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO transaction_line (transaction_id, position, category_id,\n                           amount, note)\n                       VALUES (?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "5f7b28c9b425f6c4c4cedcba751393468cab10734612ece7c3c6ac7886440a5c"
+}

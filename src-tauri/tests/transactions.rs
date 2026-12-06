@@ -1,7 +1,7 @@
 //! Flow tests: the transactions and the use cases that span them and another domain (an
 //! account's balances and its transactions, a payee's transactions, a category's, the first
 //! start), from input to stored result, on SQLite in memory. Transactions are seeded through
-//! the repository: no rule creates one yet (TRX-140).
+//! the repository: only the import creates them (TRX-140, `tests/import.rs`).
 
 use std::time::{Duration, Instant};
 
@@ -125,11 +125,20 @@ fn transaction(
         transaction_date: day(date),
         value_date: None,
         payee_id: None,
-        category_id: None,
         payment_method_id: None,
         amount: trx::Amount(cents),
         transaction_status: status,
         cheque_number: None,
+        note: None,
+        lines: vec![line(None, cents)],
+    }
+}
+
+/// A transaction line of this amount, under this category.
+fn line(category: Option<trx::CategoryId>, amount: i64) -> trx::TransactionLine {
+    trx::TransactionLine {
+        category_id: category,
+        amount: trx::Amount(amount),
         note: None,
     }
 }
@@ -256,6 +265,45 @@ async fn test_trx080_account_transactions_come_in_order_with_running_balances_an
 }
 
 #[tokio::test]
+async fn test_trx120_trx220_a_transaction_s_category_is_its_one_line_s_and_none_for_several() {
+    let core = core().await;
+    let current = account(&core, "Compte Tilleul", 1, 0).await;
+    let place = Place::Top {
+        kind: Kind::Expense,
+    };
+    let (food, _) = core
+        .categories
+        .create_category("Alimentation", &place)
+        .await
+        .expect("created");
+    let food = trx::CategoryId(food.0);
+    core.seed
+        .add(&[
+            Transaction {
+                lines: vec![line(Some(food.clone()), -110)],
+                ..transaction(&current, "2026-01-05", -110, TransactionStatus::Entered)
+            },
+            Transaction {
+                lines: vec![line(Some(food.clone()), -60), line(None, -50)],
+                ..transaction(&current, "2026-01-06", -110, TransactionStatus::Entered)
+            },
+            transaction(&current, "2026-01-07", -110, TransactionStatus::Entered),
+        ])
+        .await
+        .expect("seeded");
+    let read =
+        account_transactions::account_transactions(&core.accounts, &core.transactions, &current)
+            .await
+            .expect("read");
+    let categories: Vec<_> = read
+        .transactions
+        .iter()
+        .map(|t| t.category_id.as_ref().map(|c| c.0.clone()))
+        .collect();
+    assert_eq!(categories, [Some(food.0), None, None]);
+}
+
+#[tokio::test]
 async fn test_trx080_transactions_of_an_unknown_account_are_refused() {
     let core = core().await;
     let read = account_transactions::account_transactions(
@@ -275,7 +323,10 @@ async fn test_trv060_ten_thousand_transactions_are_read_well_under_a_second() {
         .map(|i| Transaction {
             transaction_date: day("2000-01-01") + chrono::Days::new(i / 4),
             payee_id: Some(trx::PayeeId(format!("payee-{}", i % 50))),
-            category_id: Some(trx::CategoryId(format!("category-{}", i % 30))),
+            lines: vec![line(
+                Some(trx::CategoryId(format!("category-{}", i % 30))),
+                (i % 13) as i64 * 100 - 600,
+            )],
             note: Some("courses de la semaine".to_owned()),
             ..transaction(
                 &current,
@@ -537,7 +588,7 @@ async fn test_trx070_merge_whose_payees_cannot_be_written_moves_no_transaction()
 // CAT-090 (the use case `payee_categories`)
 
 #[tokio::test]
-async fn test_cat090_category_with_transactions_filed_under_it_is_not_deleted() {
+async fn test_cat090_trx250_e1_category_with_transactions_filed_under_it_is_not_deleted() {
     let core = core().await;
     let current = account(&core, "Compte Tilleul", 1, 0).await;
     let place = Place::Top {
@@ -549,7 +600,7 @@ async fn test_cat090_category_with_transactions_filed_under_it_is_not_deleted() 
         .await
         .expect("created");
     let filed = Transaction {
-        category_id: Some(trx::CategoryId(food.0.clone())),
+        lines: vec![line(Some(trx::CategoryId(food.0.clone())), -110)],
         ..transaction(&current, "2026-01-05", -110, TransactionStatus::Entered)
     };
     core.seed.add(&[filed]).await.expect("seeded");

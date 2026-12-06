@@ -172,7 +172,10 @@ function Progress({ progress }: { progress: ImportProgress | null }) {
   );
 }
 
-/** IMV-100, IMV-110: what the import brought, and each refusal with its reason. */
+/**
+ * IMV-100, IMV-170, IMV-110: what the import brought, the accounts whose transactions were
+ * already there, and each refusal with its reason.
+ */
 function Result({ result }: { result: ImportResult }) {
   const { t } = useTranslation();
   return (
@@ -188,6 +191,13 @@ function Result({ result }: { result: ImportResult }) {
             )}
           </p>
         ))}
+        {result.accounts_with_transactions_already_there > 0 && (
+          <p>
+            {t("import.transactionsAlreadyThere", {
+              count: result.accounts_with_transactions_already_there,
+            })}
+          </p>
+        )}
       </div>
       {result.refused.length > 0 && (
         <div>

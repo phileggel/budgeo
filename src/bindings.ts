@@ -303,11 +303,16 @@ export type ImportRefusal = {
 
 /**
  *  Why an account export, an account, an account group, a category or a payee was refused
- *  (IMP-030, IMP-060, IMP-090, IMP-160, IMP-180).
+ *  (IMP-030, IMP-060, IMP-090, IMP-160, IMP-180, IMP-300).
  */
 export type ImportRefusalReason = { code: "unreadable"; line: number } | 
 /**  The file could not be read at all. */
-{ code: "file_unreadable" } | { code: "not_an_account_export" } | { code: "name_repeated" } | { code: "name_empty" } | { code: "name_too_long" } | 
+{ code: "file_unreadable" } | { code: "not_an_account_export" } | { code: "name_repeated" } | 
+/**
+ *  An account export one of whose transactions cannot be brought: the line where the first
+ *  such transaction starts (IMP-300).
+ */
+{ code: "invalid_transaction"; line: number } | { code: "name_empty" } | { code: "name_too_long" } | 
 /**  An account of a refused account group (IMP-090). */
 { code: "account_group_refused" } | 
 /**  A category of the report whose name an earlier one has (IMP-160). */
@@ -332,6 +337,12 @@ export type ImportResult = {
 	payees_created: number,
 	payees_created_with_default_category: number,
 	payees_already_there: number,
+	/**  IMP-210. */
+	transactions_imported: number,
+	/**  The accounts that received a transaction (IMP-210). */
+	accounts_with_imported_transactions: number,
+	/**  The accounts whose transactions were already there (IMP-220). */
+	accounts_with_transactions_already_there: number,
 	refused: ImportRefusal[],
 };
 
@@ -445,20 +456,33 @@ export type Totals = {
 };
 
 /**  A fact a rule records. It is not stored: it names the change (the contract's Events). */
-export type TransactionFact = "payment_method_created" | "payment_method_renamed" | "payment_method_deleted";
+export type TransactionFact = "payment_method_created" | "payment_method_renamed" | "payment_method_deleted" | 
+/**  IMP-210: once for each account that receives a transaction. */
+"transactions_imported";
 
 /**  A transaction's identity. */
 export type TransactionId = string;
 
-/**  One refused value: a payment method's name (TRX-090). */
-export type TransactionRefusal = "name_empty" | "name_too_long" | "name_taken";
+/**
+ *  One refused value: a payment method's name (TRX-090), or a value of a transaction
+ *  (TRX-030, TRX-100, TRX-220, TRX-230, TRX-245).
+ */
+export type TransactionRefusal = "name_empty" | "name_too_long" | "name_taken" | 
+/**  TRX-030. */
+"cheque_number_too_long" | 
+/**  TRX-100, TRX-245. */
+"note_too_long" | 
+/**  TRX-220. */
+"no_transaction_line" | 
+/**  TRX-230. */
+"transaction_lines_amount";
 
 /**  Where a transaction stands against the bank (TRX-110). */
 export type TransactionStatus = "entered" | "cleared" | "reconciled";
 
 /**  Why a command of the transactions domain failed. */
 export type TransactionsError = 
-/**  A refused value (TRX-090). */
+/**  A refused value (TRX-090; a transaction's: TRX-030, TRX-100, TRX-220, TRX-230, TRX-245). */
 { code: "refused"; refusals: TransactionRefusal[] } | 
 /**  The account asked for does not exist (TRX-080, ACC-310). */
 { code: "account_not_found" } | 

@@ -245,7 +245,15 @@
     "withCategory_one": "{{count}} with a default category",
     "withCategory_other": "{{count}} with a default category",
     "payeeNameRepeated": "Another payee of the export has this name.",
-    "noteTooLong": "The note is longer than 2,000 characters."
+    "noteTooLong": "The note is longer than 2,000 characters.",
+    "summaryTransactions": "{{transactions}} {{accounts}}.",
+    "transactionsImported_one": "{{count, number}} transaction imported",
+    "transactionsImported_other": "{{count, number}} transactions imported",
+    "inAccounts_one": "in {{count, number}} account",
+    "inAccounts_other": "in {{count, number}} accounts",
+    "transactionsAlreadyThere_one": "{{count, number}} account already has its transactions: left as it is.",
+    "transactionsAlreadyThere_other": "{{count, number}} accounts already have their transactions: left as they are.",
+    "invalidTransaction": "The transaction at line {{line}} cannot be imported."
   },
   "payees": {
     "title": "Payees",

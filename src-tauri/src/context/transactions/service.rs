@@ -1,13 +1,14 @@
 //! What the transactions commands and use cases do: read the transactions and the payment
 //! methods, apply a rule, save what changed, publish its facts (ADR-002).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use tokio::sync::{Mutex, MutexGuard};
 
 use super::domain::{
-    AccountId, Amount, CategoryId, Fact, Language, Outcome, PayeeId, PaymentMethodBook,
-    PaymentMethodId, PaymentMethodSummary, TransactionLine, TransactionSums,
+    AccountId, Amount, CategoryId, Fact, Language, ListedTransaction, NewTransaction, Outcome,
+    PayeeId, PaymentMethodBook, PaymentMethodId, PaymentMethodSummary, Transaction,
+    TransactionSums, name_key_of,
 };
 use super::error::TransactionsError;
 use super::repository::TransactionsRepository;
@@ -112,6 +113,31 @@ impl<R: TransactionsRepository> TransactionsService<R> {
         .await
     }
 
+    /// IMP-220: the accounts that have at least one transaction, read without the writing lock,
+    /// so that a use case can read them before it takes the other contexts' locks.
+    pub async fn accounts_with_transactions(
+        &self,
+    ) -> Result<HashSet<AccountId>, TransactionsError> {
+        self.repository.accounts_with_transactions().await
+    }
+
+    /// The import's transactions, to fill: the payment methods and the accounts that have
+    /// transactions, read under the writing lock, which it holds until published or dropped.
+    pub async fn stage_import(&self) -> Result<TransactionsImport<'_, R>, TransactionsError> {
+        let writing = self.writing.lock().await;
+        let before = self.repository.load_payment_methods().await?;
+        Ok(TransactionsImport {
+            service: self,
+            _writing: writing,
+            after: before.clone(),
+            before,
+            with_transactions: self.repository.accounts_with_transactions().await?,
+            transactions: Vec::new(),
+            receiving: Vec::new(),
+            payment_method_facts: Vec::new(),
+        })
+    }
+
     /// The sums of each account's transactions (ACC-330, ACC-340); an account with none is
     /// absent.
     pub async fn sums_by_account(
@@ -127,10 +153,10 @@ impl<R: TransactionsRepository> TransactionsService<R> {
         &self,
         account: &AccountId,
         opening_balance: Amount,
-    ) -> Result<(Vec<TransactionLine>, TransactionSums), TransactionsError> {
-        let lines = self.repository.lines(account, opening_balance).await?;
-        let sums = TransactionSums::of(&lines);
-        Ok((lines, sums))
+    ) -> Result<(Vec<ListedTransaction>, TransactionSums), TransactionsError> {
+        let listed = self.repository.listed(account, opening_balance).await?;
+        let sums = TransactionSums::of(&listed);
+        Ok((listed, sums))
     }
 
     /// PAY-090: each payee's transaction count; a payee with none is absent.
@@ -146,7 +172,7 @@ impl<R: TransactionsRepository> TransactionsService<R> {
         self.repository.count_of_payee(payee).await
     }
 
-    /// CAT-090: the number of transactions filed under a category.
+    /// CAT-090: the number of transactions filed under a category (TRX-250).
     pub async fn transaction_count_of_category(
         &self,
         category: &CategoryId,
@@ -171,6 +197,90 @@ impl<R: TransactionsRepository> TransactionsService<R> {
             },
             facts: vec![],
         }
+    }
+}
+
+/// The transactions an import brings, unsaved, under the writing lock (IMP-210 to IMP-260):
+/// the use case `import` fills it, saves it on its unit of work with the other domains'
+/// changes, commits, then publishes it. Dropped, it saved nothing and publishes nothing.
+pub struct TransactionsImport<'a, R> {
+    service: &'a TransactionsService<R>,
+    _writing: MutexGuard<'a, ()>,
+    before: PaymentMethodBook,
+    after: PaymentMethodBook,
+    with_transactions: HashSet<AccountId>,
+    transactions: Vec<Transaction>,
+    /// The accounts that receive a transaction, each once, in the order they first do.
+    receiving: Vec<AccountId>,
+    payment_method_facts: Vec<Fact>,
+}
+
+impl<R: TransactionsRepository> TransactionsImport<'_, R> {
+    /// IMP-220: whether an account has at least one stored transaction.
+    pub fn has_transactions(&self, account: &AccountId) -> bool {
+        self.with_transactions.contains(account)
+    }
+
+    /// IMP-250: the payment method that has this name (TRX-090), created when none has
+    /// (TRX-150); none for a blank name.
+    pub fn payment_method_named(
+        &mut self,
+        name: &str,
+    ) -> Result<Option<PaymentMethodId>, TransactionsError> {
+        let key = name_key_of(name);
+        if key.is_empty() {
+            return Ok(None);
+        }
+        let existing = self
+            .after
+            .payment_methods()
+            .iter()
+            .find(|p| name_key_of(&p.name) == key);
+        if let Some(existing) = existing {
+            return Ok(Some(existing.payment_method_id.clone()));
+        }
+        let (id, facts) = self.after.create(name)?;
+        self.payment_method_facts.extend(facts);
+        Ok(Some(id))
+    }
+
+    /// IMP-210: a transaction to bring, with TRX-140's limits; recorded in the order added
+    /// (IMP-215).
+    pub fn add(&mut self, given: NewTransaction) -> Result<(), TransactionsError> {
+        let transaction = Transaction::new(given)?;
+        if !self.receiving.contains(&transaction.account_id) {
+            self.receiving.push(transaction.account_id.clone());
+        }
+        self.transactions.push(transaction);
+        Ok(())
+    }
+
+    /// Writes the payment methods created and the transactions on `work`.
+    pub async fn save_in(&self, work: &mut UnitOfWork) -> Result<(), TransactionsError> {
+        let repository = &self.service.repository;
+        repository
+            .save_payment_methods(work, &self.before, &self.after, false)
+            .await?;
+        repository.add_in(work, &self.transactions).await
+    }
+
+    /// Once saved: publishes *payment method created* for the payment methods created, then
+    /// *transactions imported* once for each account that received a transaction (IMP-210).
+    pub fn publish(self) -> Vec<(Option<AccountId>, Vec<Fact>)> {
+        let mut published = Vec::new();
+        if !self.payment_method_facts.is_empty() {
+            published.push((None, self.payment_method_facts));
+        }
+        for account in self.receiving {
+            published.push((Some(account), vec![Fact::TransactionsImported]));
+        }
+        for (account_id, facts) in &published {
+            self.service.bus.publish(Change::Transactions {
+                account_id: account_id.clone(),
+                facts: facts.clone(),
+            });
+        }
+        published
     }
 }
 
