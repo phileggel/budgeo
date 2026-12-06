@@ -7,7 +7,7 @@ import type {
   PaymentMethodSummary,
 } from "../../bindings";
 import i18n from "../../i18n/config";
-import { renderWithCache } from "../../test-support";
+import { layOut, renderWithCache } from "../../test-support";
 import { sharedGateway } from "../shared/gateway";
 import { useChanges } from "../shared/useChanges";
 import { KeyboardHelp } from "../shell/KeyboardHelp";
@@ -402,6 +402,42 @@ describe("view accounts (ACV, UXC)", () => {
     press("ArrowDown");
     press("ArrowUp", { altKey: true });
     await waitFor(() => expect(gateway.reorderAccount).toHaveBeenCalledWith("a2", 1));
+  });
+
+  it("UXC-085-E3: Down and Up past the accounts in sight scroll the list by one account", async () => {
+    await shown();
+    const list = document.getElementById("accounts-list-scroller") as HTMLElement;
+    layOut(list, 40, 40);
+    press("ArrowDown");
+    expect(list.scrollTop).toBe(40);
+    press("ArrowUp");
+    expect(list.scrollTop).toBe(0);
+  });
+
+  it("UXC-085-E4: an account moved out of sight by Alt+Down stays in sight", async () => {
+    let changed: (changes: Changes) => void = () => {};
+    vi.mocked(sharedGateway.onChanges).mockImplementation(async (onChanges) => {
+      changed = onChanges;
+      return () => {};
+    });
+    await shown();
+    const list = document.getElementById("accounts-list-scroller") as HTMLElement;
+    layOut(list, 40, 40);
+    const [group, other] = overview.account_groups;
+    const [first, second, third] = group.accounts;
+    gateway.getAccounts.mockResolvedValue({
+      ...overview,
+      account_groups: [{ ...group, accounts: [second, first, third] }, other],
+    });
+    press("ArrowDown", { altKey: true });
+    await waitFor(() => expect(gateway.reorderAccount).toHaveBeenCalledWith("a1", 2));
+    await act(async () =>
+      changed({
+        changes: [{ domain: "accounts", account_id: "a1", facts: ["accounts_reordered"] }],
+        everything: false,
+      }),
+    );
+    await waitFor(() => expect(list.scrollTop).toBe(40));
   });
 
   it("ACV-130, ACV-150, ACV-160: Ctrl+L, then Ctrl+N and Enter adds an account group", async () => {

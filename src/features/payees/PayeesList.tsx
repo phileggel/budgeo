@@ -10,6 +10,7 @@ import { SHELL_KEYS_ACT, type Shortcut, useShortcuts } from "../../ui/shortcuts"
 import { categoryChoices } from "../shared/categories";
 import { nextSelection } from "../shared/lists";
 import { holds } from "../shared/text";
+import { useSelectedInSight } from "../shared/useSelectedInSight";
 import { MergeDialog } from "./MergeDialog";
 import { PayeeDialog } from "./PayeeDialog";
 import { shownPayees } from "./presenter";
@@ -66,6 +67,13 @@ export function PayeesList({ payees, nodes }: { payees: PayeeSummary[]; nodes: C
     if (pending.current && ids.includes(pending.current)) pending.current = null;
     if (effective !== selected) setSelected(effective);
   }, [idsKey, effective]);
+
+  const scroller = useRef<HTMLDivElement>(null);
+  useSelectedInSight(
+    scroller,
+    effective === null ? null : `payees-row-${effective}`,
+    effective === null ? -1 : ids.indexOf(effective),
+  );
 
   const current = shown.find((payee) => payee.payee_id === effective) ?? null;
   const some = payees.length > 0;
@@ -229,7 +237,7 @@ export function PayeesList({ payees, nodes }: { payees: PayeeSummary[]; nodes: C
           <p className="text-muted">{t("payees.empty")}</p>
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto">
+        <div ref={scroller} id="payees-list-scroller" className="min-h-0 flex-1 overflow-auto">
           <table className="w-full border-collapse select-none">
             <thead>
               <tr className="text-left text-small font-semibold tracking-wider text-muted uppercase">

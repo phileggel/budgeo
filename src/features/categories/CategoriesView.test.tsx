@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { CategoryNode } from "../../bindings";
-import { renderWithCache } from "../../test-support";
+import { layOut, renderWithCache } from "../../test-support";
 import { CategoriesView } from "./CategoriesView";
 import { categoriesGateway } from "./gateway";
 
@@ -79,6 +79,16 @@ describe("view categories (CTV, #18)", () => {
   it("CTV-270: with no category at all, the view says so", async () => {
     await shown([]);
     expect(screen.getByText("Aucune catégorie")).toBeInTheDocument();
+  });
+
+  it("UXC-085: Down and Up past the rows in sight scroll the tree by one row", async () => {
+    await shown();
+    const tree = screen.getByRole("tree");
+    layOut(tree, 40, 40);
+    press("ArrowDown");
+    expect(tree.scrollTop).toBe(40);
+    press("ArrowUp");
+    expect(tree.scrollTop).toBe(0);
   });
 
   it("CTV-020, CTV-040: Right unfolds a category group, Left folds it", async () => {

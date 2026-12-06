@@ -26,3 +26,16 @@ export function nextSelection(
     .find((id) => after.includes(id));
   return earlier ?? null;
 }
+
+/** The top and the bottom of an element, in the window's pixels. */
+type Edges = { top: number; bottom: number };
+
+/**
+ * Where a list scrolls to so that an item is whole in sight (UXC-085): as little as it takes,
+ * and where it is when the item is in sight already. `scrollTop` is where the list is now.
+ */
+export function scrollToShow(scrollTop: number, list: Edges, item: Edges): number {
+  if (item.top < list.top) return scrollTop - (list.top - item.top);
+  if (item.bottom > list.bottom) return scrollTop + (item.bottom - list.bottom);
+  return scrollTop;
+}

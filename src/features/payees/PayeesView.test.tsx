@@ -1,6 +1,6 @@
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { CategoryNode, Changes, PayeeSummary } from "../../bindings";
-import { renderWithCache } from "../../test-support";
+import { layOut, renderWithCache } from "../../test-support";
 import { importGateway } from "../import/gateway";
 import { ImportEntry } from "../import/ImportEntry";
 import { sharedGateway } from "../shared/gateway";
@@ -170,6 +170,20 @@ describe("view payees (PYV, #19)", () => {
     await shown();
     press("ArrowDown");
     expect(row("Boulangerie Martin")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("UXC-085-E1, UXC-085-E2: Down past the last payee in sight scrolls the list by one payee, and not before", async () => {
+    await shown();
+    const list = document.getElementById("payees-list-scroller") as HTMLElement;
+    layOut(list, 40, 80);
+    press("ArrowDown");
+    expect(list.scrollTop).toBe(0);
+    press("ArrowDown");
+    expect(list.scrollTop).toBe(40);
+    press("ArrowUp");
+    expect(list.scrollTop).toBe(40);
+    press("ArrowUp");
+    expect(list.scrollTop).toBe(0);
   });
 
   it("PYV-020, PYV-040: Ctrl+N then Ctrl+Enter creates the payee, without category or note", async () => {
