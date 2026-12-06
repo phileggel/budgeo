@@ -630,7 +630,7 @@ async fn test_imp040_an_export_with_no_transaction_is_named_by_its_file_and_open
 }
 
 #[tokio::test]
-async fn test_imp030_imp135_an_unreadable_export_is_refused_by_its_own_name_and_the_others_imported() {
+async fn test_imp030_imp135_an_unreadable_export_is_refused_by_its_own_name() {
     let core = started().await;
     let accounts = &core.accounts;
     let dir = folder();
