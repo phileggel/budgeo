@@ -1,209 +1,32 @@
 name: Release
 
-# A `v*` tag builds the Windows installer and drafts its release (#33); the owner publishes
-# it. The installer is not code-signed (owner, 2026-11-28: Windows SmartScreen warns on a
-# manual install). The tag is checked first: on `main`, its Quality run green, its version
-# that of every file (#55). The update file is signed in a job of its own, after the build,
-# with the updater's key and the version it is for (#55): the key lives in the `release`
-# Environment, which only a `v*` tag reaches, and only that job reads it. It never runs the
-# build's dependencies: it gets the installer alone, and the signer from the lockfile with no
-# install script run. `latest.json`
-# describes the signed file for the updater (#49). run-batch's release.py waits for this run,
-# then writes the release's notes.
+# The shared release workflow of phileggel/tauri-ci (#134): a `v*` tag is verified (on
+# `main`, `quality / Quality` green on its commit, its version that of every version file),
+# the Windows installer is built without the signing key, then one job in the `release`
+# Environment, which only a `v*` tag reaches, signs the update file with its version, writes
+# `latest.json` for the updater (#49) and drafts the release (#33, #55). The installer is not
+# code-signed (owner, 2026-11-28: Windows SmartScreen warns on a manual install). run-batch's
+# release.py waits for this run, then writes the release's notes; the owner publishes it.
+# The pin moves with the other tauri-ci calls, at one version.
 
 on:
   push:
     tags: ["v*"]
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  verify:
-    name: Verify the tag
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Require the tagged commit on main
-        run: |
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::$GITHUB_REF_NAME is not on main: a release is cut from main only."
-            exit 1
-          fi
-      - name: Require a green Quality run on the tagged commit
-        # run-batch's release.py tags the release commit as soon as it lands, so main's
-        # Quality run on it may still be going: wait for it to end, then require success.
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          query="repos/$REPO/actions/workflows/quality.yml/runs?head_sha=$GITHUB_SHA&event=push&branch=main"
-          for _ in $(seq 1 70); do
-            # A failed call waits like a run not listed yet.
-            state=$(gh api "$query" --jq '[.workflow_runs[0].status, .workflow_runs[0].conclusion] | join(" ")' 2>/dev/null || true)
-            case "$state" in
-              "completed success") echo "Quality is green on $GITHUB_SHA."; exit 0 ;;
-              completed*) echo "::error::Quality ended '${state#completed }' on $GITHUB_SHA: no release from it."; exit 1 ;;
-            esac
-            [[ -n "${state// /}" ]] || state="not listed yet"
-            echo "Quality on $GITHUB_SHA: $state; waiting."
-            sleep 30
-          done
-          echo "::error::No Quality run on $GITHUB_SHA ended within 35 minutes."
-          exit 1
-      - name: Require the tag to name the version every file carries
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          version="${TAG#v}"
-          conf=$(jq -r .version src-tauri/tauri.conf.json)
-          cargo=$(sed -n 's/^version = "\([^"]*\)".*/\1/p' src-tauri/Cargo.toml | head -n 1)
-          npm=$(jq -r .version package.json)
-          lock=$(jq -r .version package-lock.json)
-          lock_root=$(jq -r '.packages[""].version' package-lock.json)
-          cargo_lock=$(awk '/^name = "budgeo"$/ { getline; gsub(/version = |"/, ""); print; exit }' src-tauri/Cargo.lock)
-          for found in "$conf" "$cargo" "$npm" "$lock" "$lock_root" "$cargo_lock"; do
-            if [[ "$found" != "$version" ]]; then
-              echo "::error::$TAG does not match tauri.conf.json ($conf), Cargo.toml ($cargo), Cargo.lock ($cargo_lock), package.json ($npm) and package-lock.json ($lock, $lock_root)."
-              exit 1
-            fi
-          done
-
-  windows:
-    name: Windows installer
-    needs: verify
-    runs-on: windows-2025
-    timeout-minutes: 60
-    permissions:
-      contents: read
-    defaults:
-      run:
-        shell: bash
-    env:
-      SQLX_OFFLINE: true
-      CARGO_INCREMENTAL: 0
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install the Rust toolchain of rust-toolchain.toml
-        run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: src-tauri
-      - run: npm ci
-      - name: Build the installer, without the signing key
-        run: npx tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
-      - name: Find the one installer
-        run: |
-          set -euo pipefail
-          dir=src-tauri/target/release/bundle/nsis
-          shopt -s nullglob
-          found=("$dir"/*-setup.exe)
-          if [[ ${#found[@]} -ne 1 ]]; then
-            echo "::error::Expected one installer in $dir, found ${#found[@]}."
-            exit 1
-          fi
-          echo "INSTALLER=${found[0]}" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: installer
-          path: ${{ env.INSTALLER }}
-          if-no-files-found: error
-          retention-days: 1
-
   release:
-    name: Signed draft release
-    needs: windows
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    environment: release
+    uses: phileggel/tauri-ci/.github/workflows/release.yml@9dd0788730195cfc522fca5271216c3df14f9eb5 # v0.4.1
     permissions:
       contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            package.json
-            package-lock.json
-          sparse-checkout-cone-mode: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: installer
-          path: ${{ runner.temp }}/installer
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      - name: Install the signer from the lockfile, its hashes checked, without running any script
-        run: |
-          set -euo pipefail
-          npm ci --ignore-scripts
-          shopt -s nullglob
-          found=("$RUNNER_TEMP"/installer/*-setup.exe)
-          if [[ ${#found[@]} -ne 1 ]]; then
-            echo "::error::Expected one installer from the build, found ${#found[@]}."
-            exit 1
-          fi
-          echo "INSTALLER=${found[0]}" >> "$GITHUB_ENV"
-      - name: Sign the update file with the version it is for
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
-            echo "::error::TAURI_SIGNING_PRIVATE_KEY is not set in the release Environment: the update file cannot be signed."
-            exit 1
-          fi
-          node_modules/.bin/tauri signer sign --app-version "${TAG#v}" "$INSTALLER"
-      - name: Write latest.json for the updater
-        env:
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          version="${TAG#v}"
-          name=$(basename "$INSTALLER")
-          signature=$(cat "$INSTALLER.sig")
-          jq -n \
-            --arg version "$version" \
-            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --arg signature "$signature" \
-            --arg url "https://github.com/$REPO/releases/download/$TAG/$name" \
-            '{version: $version, pub_date: $date,
-              platforms: {"windows-x86_64": {signature: $signature, url: $url}}}' \
-            > "$RUNNER_TEMP/latest.json"
-      - name: Draft the release with the installer
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          files=("$INSTALLER" "$INSTALLER.sig" "$RUNNER_TEMP/latest.json")
-          # A run again after a partial upload replaces the files of the draft it made.
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" --clobber "${files[@]}"
-          else
-            gh release create "$TAG" --draft --verify-tag --title "$TAG" \
-              --notes "Notes pending: run-batch writes them." "${files[@]}"
-          fi
+      checks: read
+    with:
+      platforms: windows
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
