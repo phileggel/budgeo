@@ -1,6 +1,6 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-030, ACC-330 to ACC-360, ACC-390), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-200), `surfaces/frontend/import.md` (IMV-050, IMV-090 to IMV-110, IMV-150, IMV-160), `surfaces/frontend/conventions.md` (UXC-190), ADR-002, #86, #94, #84, #85, #116, #117
+> Last updated by: `core/accounts.md` (ACC-030, ACC-330 to ACC-360, ACC-390), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-200), `surfaces/frontend/import.md` (IMV-050, IMV-090 to IMV-110, IMV-150, IMV-160), `surfaces/frontend/conventions.md` (UXC-190), ADR-002, #86, #94, #84, #85, #116, #117, #131
 
 ## Commands
 
@@ -94,9 +94,10 @@
   `account_groups_created: u32`, `categories_created: u32`, `categories_already_there: u32`,
   `payees_created: u32`, `payees_created_with_default_category: u32` (of those created),
   `payees_already_there: u32`, `refused: Vec<ImportRefusal>` (IMP-130).
-- **`ImportRefusal`**: `what: String`, an account export by its file's name, or an account, an
-  account group, a category or a payee by its name; `at: Option<ImportLine>`, set for a
-  category or a payee whose name is empty, none otherwise (IMP-135); `reason: ImportRefusalReason`.
+- **`ImportRefusal`**: `what: String`, an account export by its file's name without its
+  extension (IMP-040, IMP-135), or an account, an account group, a category or a payee by its
+  name; `at: Option<ImportLine>`, set for a category or a payee whose name is empty, none
+  otherwise (IMP-135); `reason: ImportRefusalReason`.
 - **`ImportLine`**, by its `file`: `category_report` with `line: u32`, a category's line in the
   category report; `payee_export` with `line: u32`, the line where a payee's row starts in the
   payee export (IMP-135).
@@ -290,3 +291,5 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
   IMP-135) and `surfaces/frontend/import.md` (IMV-160) (#116).
 - 2026-12-05 — `check_account` added, from `surfaces/frontend/conventions.md` (UXC-190) and
   `core/accounts.md` (ACC-390) (#117).
+- 2026-12-06 — `ImportRefusal.what` names an account export by its file's name without its
+  extension, from `core/import.md` (IMP-040, IMP-135) (#131).

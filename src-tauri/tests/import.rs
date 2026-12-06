@@ -630,7 +630,7 @@ async fn test_imp040_an_export_with_no_transaction_is_named_by_its_file_and_open
 }
 
 #[tokio::test]
-async fn test_imp030_an_unreadable_export_is_refused_and_the_others_imported() {
+async fn test_imp030_imp135_an_unreadable_export_is_refused_by_its_own_name_and_the_others_imported() {
     let core = started().await;
     let accounts = &core.accounts;
     let dir = folder();
@@ -664,8 +664,8 @@ async fn test_imp030_an_unreadable_export_is_refused_and_the_others_imported() {
     assert_eq!(
         reasons,
         [
-            ("Abîmé.xml", ImportRefusalReason::Unreadable { line: 3 }),
-            ("Autre.xml", ImportRefusalReason::NotAnAccountExport),
+            ("Abîmé", ImportRefusalReason::Unreadable { line: 3 }),
+            ("Autre", ImportRefusalReason::NotAnAccountExport),
         ]
     );
     let overview = accounts.accounts(&Default::default()).await.unwrap();
@@ -678,7 +678,7 @@ async fn test_imp030_an_unreadable_export_is_refused_and_the_others_imported() {
 }
 
 #[tokio::test]
-async fn test_imp060_the_second_export_with_the_same_name_is_refused() {
+async fn test_imp060_imp135_the_second_export_with_the_same_name_is_refused_by_its_own_name() {
     let core = started().await;
     let dir = folder();
     write(dir.path(), "a.xml", &export("Courant", &["01/01/2003"]));
@@ -691,7 +691,7 @@ async fn test_imp060_the_second_export_with_the_same_name_is_refused() {
     let result = core.run(dir.path()).await.unwrap();
     assert_eq!(result.created_open, 1);
     assert_eq!(result.refused.len(), 1);
-    assert_eq!(result.refused[0].what, "b.xml");
+    assert_eq!(result.refused[0].what, "b");
     assert_eq!(result.refused[0].reason, ImportRefusalReason::NameRepeated);
 }
 
@@ -913,7 +913,7 @@ async fn test_imp040_a_listed_account_with_no_export_is_created_with_no_transact
 
 #[cfg(unix)]
 #[tokio::test]
-async fn test_imp030_an_export_that_cannot_be_read_at_all_is_refused() {
+async fn test_imp030_imp135_an_export_that_cannot_be_read_at_all_is_refused_by_its_own_name() {
     use std::os::unix::fs::PermissionsExt;
     let core = started().await;
     let dir = folder();
@@ -935,7 +935,7 @@ async fn test_imp030_an_export_that_cannot_be_read_at_all_is_refused() {
     );
     let result = core.run(dir.path()).await.unwrap();
     assert_eq!(result.created_open, 1);
-    assert_eq!(result.refused[0].what, "Fermé.xml");
+    assert_eq!(result.refused[0].what, "Fermé");
     assert_eq!(
         result.refused[0].reason,
         ImportRefusalReason::FileUnreadable

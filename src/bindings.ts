@@ -290,7 +290,7 @@ export type ImportProgress = {
 };
 
 /**
- *  One thing the import refused: an account export by its file's name, or an account, an
+ *  One thing the import refused: an account export by its own name (IMP-040), or an account, an
  *  account group, a category or a payee by its name, as read; a category or a payee whose name
  *  is empty also by its line (IMP-135).
  */
