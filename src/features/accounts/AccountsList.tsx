@@ -11,6 +11,7 @@ import { useShortcuts } from "../../ui/shortcuts";
 import { droppedPosition, useDragReorder } from "../../ui/useDragReorder";
 import { nextSelection } from "../shared/lists";
 import { useElementSize } from "../shared/useElementSize";
+import { useSelectedInSight } from "../shared/useSelectedInSight";
 import { AccountDialog } from "./AccountDialog";
 import { AccountRow } from "./AccountRow";
 import { CloseDialog } from "./CloseDialog";
@@ -85,6 +86,13 @@ export function AccountsList({
     if (pending.current && ids.includes(pending.current)) pending.current = null;
     if (effective !== selected) setSelected(effective);
   }, [idsKey, effective]);
+
+  const scroller = useRef<HTMLDivElement>(null);
+  useSelectedInSight(
+    scroller,
+    effective === null ? null : `accounts-row-${effective}`,
+    effective === null ? -1 : ids.indexOf(effective),
+  );
 
   const current = shown.find((account) => account.account_id === effective) ?? null;
   const allAccounts = overview.account_groups.flatMap((group) => group.accounts);
@@ -347,7 +355,11 @@ export function AccountsList({
             </KeyTip>
           </div>
           {/* #115: the list scrolls inside the view, under its header and its buttons. */}
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div
+            ref={scroller}
+            id="accounts-list-scroller"
+            className="min-h-0 flex-1 overflow-y-auto"
+          >
             <table className="w-full table-fixed border-collapse select-none">
               <thead>
                 <tr className="text-left text-small font-semibold tracking-wider text-muted uppercase">

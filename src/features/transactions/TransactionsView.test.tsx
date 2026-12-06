@@ -601,7 +601,7 @@ describe("view transactions (TRV)", () => {
     expect(sorted).toBeLessThan(400);
   });
 
-  it("TRV-060, TRV-070: with 10,000 transactions the list opens, and Up and Down move fast", async () => {
+  it("TRV-060, TRV-070, UXC-085: with 10,000 transactions the list opens, and Up and Down move fast", async () => {
     const many: AccountTransactions = {
       ...list,
       transactions: Array.from({ length: 10_000 }, (_, index) =>

@@ -85,7 +85,7 @@ export function TransactionsList({
     if (scroller.current) scroller.current.scrollTop = next;
   }, []);
 
-  // The selection is shown (TRV-040, TRV-070): the list scrolls as little as it takes, below
+  // The selection is shown (TRV-040, TRV-070, UXC-085): the list scrolls as little as it takes, below
   // the heading row that stays at its top.
   useLayoutEffect(() => {
     if (index < 0) return;

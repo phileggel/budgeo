@@ -11,6 +11,7 @@ import { Menu, type MenuEntry } from "../../ui/Menu";
 import { MoreMark } from "../../ui/MoreMark";
 import { KEEPS_TYPING, useShortcuts } from "../../ui/shortcuts";
 import { droppedPosition, useDragReorder } from "../../ui/useDragReorder";
+import { useSelectedInSight } from "../shared/useSelectedInSight";
 import { MoveToDialog } from "./MoveToDialog";
 import {
   childrenOf,
@@ -52,6 +53,11 @@ export function CategoriesTree({ nodes }: { nodes: CategoryNode[] }) {
   const busy = useRef(false);
   const rows = useMemo(() => visibleRows(nodes, open), [nodes, open]);
   const current = rows.find((r) => r.id === selected) ?? rows[0];
+  useSelectedInSight(
+    tree,
+    current ? `categories-row-${current.id}` : null,
+    current ? rows.indexOf(current) : -1,
+  );
   const key = {
     ctrl: t("conventions.keyCtrl"),
     alt: t("conventions.keyAlt"),
