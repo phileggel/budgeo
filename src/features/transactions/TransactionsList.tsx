@@ -7,6 +7,7 @@ import { dateFormatter } from "../shared/dates";
 import { nextSelection } from "../shared/lists";
 import { useElementSize } from "../shared/useElementSize";
 import {
+  amountColumn,
   type Sort,
   type SortColumn,
   type SplitLine,
@@ -21,9 +22,14 @@ const OVERSCAN = 10;
 /** Rows drawn while the list's height is not known (a test environment has no layout). */
 const UNMEASURED = 30;
 
-/** The columns, shared by the heading row and every transaction (TRV-010). */
+/**
+ * The columns, shared by the heading row and every transaction (TRV-010, TRV-280); a narrow list
+ * has no payment method column (TRV-290).
+ */
 const COLUMNS =
-  "grid grid-cols-[96px_minmax(0,1fr)_minmax(0,1.2fr)_104px_104px_92px_104px] items-center gap-x-4 px-5";
+  "grid grid-cols-[96px_minmax(0,1fr)_minmax(0,1.2fr)_104px_96px_96px_92px_104px] items-center gap-x-4 px-5";
+const NARROW_COLUMNS =
+  "grid grid-cols-[96px_minmax(0,1fr)_minmax(0,1.2fr)_96px_96px_92px_104px] items-center gap-x-4 px-5";
 
 /** The headings, each with the column it sorts by (TRV-190); the balance sorts by none. */
 const HEADINGS: { label: string; column: SortColumn | null; right?: boolean }[] = [
@@ -31,7 +37,8 @@ const HEADINGS: { label: string; column: SortColumn | null; right?: boolean }[] 
   { label: "transactions.columnPayee", column: "payee" },
   { label: "transactions.columnCategory", column: "category" },
   { label: "transactions.columnPaymentMethod", column: "payment_method" },
-  { label: "transactions.columnAmount", column: "amount", right: true },
+  { label: "transactions.columnDebit", column: "debit", right: true },
+  { label: "transactions.columnCredit", column: "credit", right: true },
   { label: "transactions.columnStatus", column: "status" },
   { label: "transactions.columnBalance", column: null, right: true },
 ];
@@ -44,16 +51,19 @@ type Item = { row: TransactionRow; line?: SplitLine; lineIndex?: number };
  * shown when none is (TRV-040, TRV-210). A split transaction's lines follow it and are not
  * items of the list (TRV-250, TRV-260). A heading's click sorts by its column (TRV-130). Only
  * the rows in view are drawn, so that 10,000 transactions open and move as fast as a few
- * (TRV-060, TRV-070); the heights of the rows not drawn are the list's only inline styles.
+ * (TRV-060, TRV-070); the heights of the rows not drawn are the list's only inline styles. A
+ * narrow list leaves the payment method out (TRV-290).
  */
 export function TransactionsList({
   rows,
   sort,
   onSort,
+  narrow = false,
 }: {
   rows: TransactionRow[];
   sort: Sort;
   onSort: (column: SortColumn) => void;
+  narrow?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const dialogOpen = useDialogOpen();
@@ -159,36 +169,38 @@ export function TransactionsList({
         <thead className="sticky top-0 z-10 block bg-surface">
           <tr
             aria-rowindex={1}
-            className={`${COLUMNS} h-row border-b border-line-strong text-left text-small font-semibold tracking-wider text-muted uppercase`}
+            className={`${narrow ? NARROW_COLUMNS : COLUMNS} h-row border-b border-line-strong text-left text-small font-semibold tracking-wider text-muted uppercase`}
           >
-            {HEADINGS.map(({ label, column, right }) => {
-              const sorted = column !== null && sort.column === column;
-              return (
-                <th
-                  key={label}
-                  aria-sort={sorted ? (sort.descending ? "descending" : "ascending") : undefined}
-                  className={right ? "text-right" : ""}
-                >
-                  {column === null ? (
-                    t(label)
-                  ) : (
-                    <button
-                      id={`transactions-sort-${column}`}
-                      type="button"
-                      onClick={() => onSort(column)}
-                      className={`uppercase tracking-wider hover:text-text ${sorted ? "text-text" : ""}`}
-                    >
-                      {t(label)}
-                      {sorted && (
-                        <span aria-hidden className="ml-1 text-accent">
-                          {sort.descending ? "▼" : "▲"}
-                        </span>
-                      )}
-                    </button>
-                  )}
-                </th>
-              );
-            })}
+            {HEADINGS.filter(({ column }) => !narrow || column !== "payment_method").map(
+              ({ label, column, right }) => {
+                const sorted = column !== null && sort.column === column;
+                return (
+                  <th
+                    key={label}
+                    aria-sort={sorted ? (sort.descending ? "descending" : "ascending") : undefined}
+                    className={right ? "text-right" : ""}
+                  >
+                    {column === null ? (
+                      t(label)
+                    ) : (
+                      <button
+                        id={`transactions-sort-${column}`}
+                        type="button"
+                        onClick={() => onSort(column)}
+                        className={`uppercase tracking-wider hover:text-text ${sorted ? "text-text" : ""}`}
+                      >
+                        {t(label)}
+                        {sorted && (
+                          <span aria-hidden className="ml-1 text-accent">
+                            {sort.descending ? "▼" : "▲"}
+                          </span>
+                        )}
+                      </button>
+                    )}
+                  </th>
+                );
+              },
+            )}
           </tr>
         </thead>
         <tbody className="block">
@@ -203,6 +215,7 @@ export function TransactionsList({
                   row={row}
                   position={first + offset + 2}
                   selected={row.id === effective}
+                  narrow={narrow}
                   formatDate={formatDate}
                   onSelect={select}
                 />
@@ -213,6 +226,7 @@ export function TransactionsList({
                   index={lineIndex ?? 0}
                   line={line}
                   position={first + offset + 2}
+                  narrow={narrow}
                   onSelect={select}
                 />
               ),
@@ -231,12 +245,14 @@ const TransactionLine = memo(function TransactionLine({
   row,
   position,
   selected,
+  narrow,
   formatDate,
   onSelect,
 }: {
   row: TransactionRow;
   position: number;
   selected: boolean;
+  narrow: boolean;
   formatDate: (date: string) => string;
   onSelect: (id: string) => void;
 }) {
@@ -248,7 +264,7 @@ const TransactionLine = memo(function TransactionLine({
       aria-rowindex={position}
       aria-selected={selected}
       onClick={() => onSelect(row.id)}
-      className={`${COLUMNS} h-row border-b border-line ${selected ? "bg-accent-soft shadow-[inset_3px_0_0_var(--accent)]" : "hover:bg-surface-2"}`}
+      className={`${narrow ? NARROW_COLUMNS : COLUMNS} h-row border-b border-line ${selected ? "bg-accent-soft shadow-[inset_3px_0_0_var(--accent)]" : "hover:bg-surface-2"}`}
     >
       <td className="font-mono tabular-nums">{formatDate(row.date)}</td>
       <td className="truncate">{row.payee}</td>
@@ -268,10 +284,8 @@ const TransactionLine = memo(function TransactionLine({
           row.category
         )}
       </td>
-      <td className="truncate text-muted">{row.paymentMethod}</td>
-      <td className="text-right">
-        <Amount amount={row.amount} kind="flow" />
-      </td>
+      {!narrow && <td className="truncate text-muted">{row.paymentMethod}</td>}
+      <DebitCredit amount={row.amount} />
       <td>{status && <StatusBadge>{t(status)}</StatusBadge>}</td>
       <td className="text-right">
         <Amount amount={row.balance} kind="balance" />
@@ -290,12 +304,14 @@ const SplitLineRow = memo(function SplitLineRow({
   index,
   line,
   position,
+  narrow,
   onSelect,
 }: {
   id: string;
   index: number;
   line: SplitLine;
   position: number;
+  narrow: boolean;
   onSelect: (id: string) => void;
 }) {
   return (
@@ -303,20 +319,32 @@ const SplitLineRow = memo(function SplitLineRow({
       id={`transactions-line-${id}-${index}`}
       aria-rowindex={position}
       onClick={() => onSelect(id)}
-      className={`${COLUMNS} h-row border-b border-line bg-bg text-small italic`}
+      className={`${narrow ? NARROW_COLUMNS : COLUMNS} h-row border-b border-line bg-bg text-small italic`}
     >
       <td />
       <td />
       <td className="truncate pl-6">{line.category}</td>
-      <td />
-      <td className="text-right">
-        <Amount amount={line.amount} kind="flow" />
-      </td>
+      {!narrow && <td />}
+      <DebitCredit amount={line.amount} />
       <td />
       <td />
     </tr>
   );
 });
+
+/**
+ * TRV-280: an amount without its sign, in the Debit column when it is negative or zero, in the
+ * Credit column when it is positive, as its rounded value says; the other column empty.
+ */
+function DebitCredit({ amount }: { amount: number }) {
+  const credit = amountColumn(amount) === "credit";
+  return (
+    <>
+      <td className="text-right">{!credit && <Amount amount={amount} kind="column" />}</td>
+      <td className="text-right">{credit && <Amount amount={amount} kind="column" />}</td>
+    </>
+  );
+}
 
 /** The last row in transaction order (TRX-040), whatever the order shown; none when empty. */
 function lastInOrder(rows: TransactionRow[]): string | null {

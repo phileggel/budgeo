@@ -233,13 +233,14 @@ export function readFilters(filters: Filters): {
   return { admits, problems, set };
 }
 
-/** The columns that sort, in the order of Alt+1 to Alt+6 (TRV-190); the balance does not. */
+/** The columns that sort, in the order of Alt+1 to Alt+7 (TRV-190); the balance does not. */
 export const SORT_COLUMNS = [
   "date",
   "payee",
   "category",
   "payment_method",
-  "amount",
+  "debit",
+  "credit",
   "status",
 ] as const;
 export type SortColumn = (typeof SORT_COLUMNS)[number];
@@ -256,12 +257,24 @@ export function nextSort(sort: Sort, column: SortColumn): Sort {
 const STATUS_ORDER: Record<TransactionStatus, number> = { entered: 0, cleared: 1, reconciled: 2 };
 
 /**
+ * TRV-280: the column an amount is shown in: Credit when its value rounded to the cent is
+ * positive (UXC-335), Debit when it is negative or zero.
+ */
+export function amountColumn(amount: number): "debit" | "credit" {
+  return shownCents(amount) > 0 ? "credit" : "debit";
+}
+
+/** TRV-290: a list narrower than this, in pixels, leaves the payment method out. */
+export const NARROW_WIDTH = 900;
+
+/**
  * The rows the filters admit, in the order of the sort (TRV-160, TRV-190), for the time the view
  * shows them: it changes nothing in the core. By date, the transaction order, reversed whole
  * when descending; by a text, alphabetically, the empty ones last in both directions, a split
- * transaction or a transfer counting as an empty one by category; equal rows keep their
- * transaction order, earliest first, in both directions. A split transaction's lines stay with
- * it (TRV-250).
+ * transaction or a transfer counting as an empty one by category; by the Debit or the Credit
+ * column, by the size of the amount as held, one in the other column counting as an empty one;
+ * equal rows keep their transaction order, earliest first, in both directions. A split
+ * transaction's lines stay with it (TRV-250).
  */
 export function shownRows(
   rows: TransactionRow[],
@@ -275,12 +288,17 @@ export function shownRows(
   if (column === "date") return descending ? shown.reverse() : shown;
   const direction = descending ? -1 : 1;
   const byOrder = (a: TransactionRow, b: TransactionRow) => a.order - b.order;
-  if (column === "amount" || column === "status") {
-    const key =
-      column === "amount"
-        ? (r: TransactionRow) => r.amount
-        : (r: TransactionRow) => STATUS_ORDER[r.status];
+  if (column === "status") {
+    const key = (r: TransactionRow) => STATUS_ORDER[r.status];
     return shown.sort((a, b) => direction * (key(a) - key(b)) || byOrder(a, b));
+  }
+  if (column === "debit" || column === "credit") {
+    // By the size of the amount as held (ACC-010); one in the other column counts as empty.
+    const held = (r: TransactionRow) => amountColumn(r.amount) === column;
+    return shown.sort((a, b) => {
+      if (!held(a) || !held(b)) return (held(a) ? 0 : 1) - (held(b) ? 0 : 1) || byOrder(a, b);
+      return direction * (Math.abs(a.amount) - Math.abs(b.amount)) || byOrder(a, b);
+    });
   }
   const text = {
     payee: (r: TransactionRow) => r.payee,

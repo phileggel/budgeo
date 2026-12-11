@@ -8,6 +8,7 @@ import type {
 import { fromCents, shownCents } from "../../ui/amounts";
 import {
   accountHeading,
+  amountColumn,
   categoryLabel,
   type Filters,
   nextSort,
@@ -352,7 +353,7 @@ describe("filters and sorts (TRV-140 to TRV-190)", () => {
     const sorted = shownRows(
       [larger, smaller],
       START_FILTERS,
-      { column: "amount", descending: false },
+      { column: "credit", descending: false },
       "fr",
     );
     expect(sorted.map((r) => r.id)).toEqual(["smaller", "larger"]);
@@ -388,7 +389,7 @@ describe("filters and sorts (TRV-140 to TRV-190)", () => {
   it("TRV-130: a column sorts ascending, then descending; another column starts ascending", () => {
     expect(nextSort(START_SORT, "date")).toEqual({ column: "date", descending: true });
     expect(nextSort({ column: "date", descending: true }, "date")).toEqual(START_SORT);
-    expect(nextSort(START_SORT, "amount")).toEqual({ column: "amount", descending: false });
+    expect(nextSort(START_SORT, "debit")).toEqual({ column: "debit", descending: false });
   });
 
   it("TRV-190: by date descending, the whole transaction order reversed", () => {
@@ -422,13 +423,27 @@ describe("filters and sorts (TRV-140 to TRV-190)", () => {
     ]);
   });
 
-  it("TRV-190: by amount, its sign counted; by status, entered, cleared, reconciled", () => {
-    expect(shown({}, { column: "amount", descending: false })).toEqual([
+  it("TRV-190: by Debit or Credit, the size as held, the other column's last; by status, entered, cleared, reconciled", () => {
+    expect(shown({}, { column: "debit", descending: false })).toEqual([
+      "t3",
+      "t1",
+      "t4",
+      "t2",
+      "t0",
+    ]);
+    expect(shown({}, { column: "debit", descending: true })).toEqual([
       "t2",
       "t4",
       "t1",
       "t3",
       "t0",
+    ]);
+    expect(shown({}, { column: "credit", descending: true })).toEqual([
+      "t0",
+      "t1",
+      "t2",
+      "t3",
+      "t4",
     ]);
     expect(shown({}, { column: "status", descending: false })).toEqual([
       "t3",
@@ -469,5 +484,45 @@ describe("transfers in the filters and the sort (TRV-160, TRV-190)", () => {
       "t2",
       "t5",
     ]);
+  });
+});
+
+describe("the Debit and Credit columns (TRV-190, TRV-280)", () => {
+  // Payments of −980.00 € and −18.45 €, a salary of +2,850.00 €; invented.
+  const three = [
+    row(0, "2026-03-02", "Propriétaire", "", "", -98_000, "entered"),
+    row(1, "2026-03-03", "Pharmacie", "", "", -1_845, "entered"),
+    row(2, "2026-03-04", "Employeur", "", "", 285_000, "entered"),
+  ];
+  const sorted = (descending: boolean) =>
+    shownRows(three, START_FILTERS, { column: "debit", descending }, "fr").map((r) => r.payee);
+
+  it("TRV-190-E2: Alt+5 sorts the Debit column by size, the salary last", () => {
+    expect(sorted(false)).toEqual(["Pharmacie", "Propriétaire", "Employeur"]);
+  });
+
+  it("TRV-190-E3: Alt+5 twice reverses it, the salary still last", () => {
+    expect(sorted(true)).toEqual(["Propriétaire", "Pharmacie", "Employeur"]);
+  });
+
+  it("TRV-280-E1, E2, E4: a negative or zero amount is a debit, a positive one a credit, as rounded", () => {
+    expect(amountColumn(fromCents(-1_845))).toBe("debit");
+    expect(amountColumn(fromCents(285_000))).toBe("credit");
+    expect(amountColumn(-400)).toBe("debit");
+    expect(amountColumn(400)).toBe("debit");
+    expect(amountColumn(0)).toBe("debit");
+  });
+
+  it("TRV-160-E2, E4, E5: the amount filter reads the shown size, whatever the sign typed", () => {
+    const payment = { ...rows[1], id: "payment", amount: fromCents(-1_845) };
+    const refund = { ...rows[1], id: "refund", amount: fromCents(1_845) };
+    const odd = { ...rows[1], id: "odd", amount: -1_524_490 };
+    const admitted = (min: string, max: string) =>
+      shownRows([payment, refund, odd], { ...START_FILTERS, min, max }, START_SORT, "fr").map(
+        (r) => r.id,
+      );
+    expect(admitted("18,45", "18,45")).toEqual(["payment", "refund"]);
+    expect(admitted("-18,45", "-18,45")).toEqual(["payment", "refund"]);
+    expect(admitted("15.24", "15.24")).toEqual(["odd"]);
   });
 });
