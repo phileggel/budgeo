@@ -1,6 +1,6 @@
 # Transactions contract
 
-> Last updated by: `core/transactions.md` (TRX-010 to TRX-290), `core/import.md` (IMP-210, IMP-226, IMP-250, IMP-310), `core/accounts.md` (ACC-310, ACC-330, ACC-340), `surfaces/frontend/transactions.md` (TRV-010, TRV-060, TRV-080, TRV-160, TRV-190, TRV-240 to TRV-270), `surfaces/frontend/accounts.md` (ACV-160, ACV-170, ACV-530, ACV-540, ACV-550), #86, #94, #88, #138, #139, #140, #141
+> Last updated by: `core/transactions.md` (TRX-010 to TRX-290), `core/import.md` (IMP-190, IMP-210, IMP-226, IMP-230, IMP-250, IMP-260, IMP-290 to IMP-310), `core/accounts.md` (ACC-310, ACC-330, ACC-340), `surfaces/frontend/transactions.md` (TRV-010, TRV-060, TRV-080, TRV-160, TRV-190, TRV-240 to TRV-270), `surfaces/frontend/accounts.md` (ACV-160, ACV-170, ACV-530, ACV-540, ACV-550), #86, #94, #88, #138, #139, #140, #141, #151
 
 ## Commands
 
@@ -112,19 +112,43 @@
   `transfers_linked`, it also reads every account's transactions again.
 - **`TransactionFact`** (`Fact` in the core): one of the event names below.
 
+## The former software's account export
+
+What the import (`core/import.md`, IMP; `use_cases/import/`) reads of each transaction of an
+account export, the file whose account, its name and its refusals the accounts contract gives
+(§ The former software's exports).
+
+A transaction starts at the line of its `OPERATIONS` (IMP-300). IMP-190's one transaction
+line is a transaction with one part, less than a cent from its amount (IMP-295).
+A transaction gives, each value blank when its element is missing or holds only blanks, and
+read without its blanks around it except a note, kept as given (TRX-100, TRX-245):
+
+- its value date, `OPERATIONS/DATES/VALEUR`, as `DD/MM/YYYY`; one in another form is none;
+- its payee, `OPERATIONS/TIERS`; its payment method, `OPERATIONS/MODEPAIEMENT`; its cheque
+  number, `OPERATIONS/NUMEROCHEQUE`; its note, `OPERATIONS/NATURE`;
+- its amount, `OPERATIONS/MONTANTS/DEVISEDOSSIER`, the euro value, its decimals after a
+  comma or a point: a leading `-` makes the value negative, then `OPERATIONS/SENS` `D`
+  turns its sign (IMP-230);
+- reconciled when `OPERATIONS/RAPPROCHEMENT/RAPPROCHEMENT` is `1`, else cleared when
+  `OPERATIONS/RAPPROCHEMENT/POINTAGE` is `1`, else entered (IMP-260);
+- its parts, the `OPERATIONS/VENTILATION/LIGNEVENTILATION`s in their order, each with its
+  category `RUBRIQUE`, its amount `MONTANTS/DEVISEDOSSIER` read as the transaction's with its
+  own `SENS`, and its note `NATURE` (IMP-290);
+- marked as a move between two accounts when `OPERATIONS/TYPE` is `V` (IMP-310).
+
 ## Events
 
 A fact is not stored: it names a change, in the tests and on the change bus (ADR-002).
 
-| Event                    | Recorded when (rule) |
-| ------------------------ | -------------------- |
-| `payment_method_created` | TRX-010, TRX-150     |
-| `payment_method_renamed` | TRX-160              |
-| `payment_method_deleted` | TRX-170              |
-| `transactions_imported`  | IMP-210              |
-| `transfers_linked`       | IMP-310              |
-| `transactions_replaced`  | IMP-226              |
-| `transfer_removed`       | TRX-290, IMP-226     |
+| Event                    | Recorded when (rule)      |
+| ------------------------ | ------------------------- |
+| `payment_method_created` | TRX-010, TRX-150, IMP-250 |
+| `payment_method_renamed` | TRX-160                   |
+| `payment_method_deleted` | TRX-170                   |
+| `transactions_imported`  | IMP-210                   |
+| `transfers_linked`       | IMP-310                   |
+| `transactions_replaced`  | IMP-226                   |
+| `transfer_removed`       | TRX-290, IMP-226          |
 
 ## Changelog
 
@@ -159,3 +183,6 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
   (IMP-310) and `surfaces/frontend/transactions.md` (TRV-080, TRV-270) (#140).
 - 2026-12-12 — the events `transactions_replaced` and `transfer_removed`, from
   `core/transactions.md` (TRX-290) and `core/import.md` (IMP-226) (#141).
+- 2026-12-12 — § The former software's account export, its transactions, moved from the accounts contract, with how
+  a leading `-` and `SENS` give an amount's sign; `payment_method_created` cites IMP-250, from
+  `core/import.md` (IMP-230, IMP-250) (#151).

@@ -1,6 +1,6 @@
 # Categories contract
 
-> Last updated by: `core/categories.md` (CAT-040, CAT-070, CAT-080, CAT-090), `core/import.md` (IMP-020, IMP-150), ADR-002, #86, #94, #84
+> Last updated by: `core/categories.md` (CAT-040, CAT-070, CAT-080, CAT-090), `core/import.md` (IMP-020, IMP-150, IMP-280), ADR-002, #86, #94, #84, #151
 
 ## Commands
 
@@ -93,7 +93,7 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
 
 | Event                  | Recorded when (rule) |
 | ---------------------- | -------------------- |
-| `category_created`     | CAT-040              |
+| `category_created`     | CAT-040, IMP-280     |
 | `category_renamed`     | CAT-050              |
 | `categories_reordered` | CAT-070              |
 | `category_moved`       | CAT-080              |
@@ -117,3 +117,5 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
   `core/import.md` (IMP-020, IMP-150) (#84).
 - 2026-12-05 — the category report's tree: a deeper category goes under the nearest category
   above it one level up, from `core/import.md` (IMP-150).
+- 2026-12-12 — `category_created` cites IMP-280, the import's creation of a transaction line's
+  category, from `core/import.md` (IMP-280) (#151).

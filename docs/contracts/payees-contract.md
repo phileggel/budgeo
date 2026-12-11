@@ -1,6 +1,6 @@
 # Payees contract
 
-> Last updated by: `core/payees.md` (PAY-060, PAY-070, PAY-090, PAY-110), `core/transactions.md` (TRX-070), `core/import.md` (IMP-020, IMP-170, IMP-190), #86, #94, #84, #85
+> Last updated by: `core/payees.md` (PAY-060, PAY-070, PAY-090, PAY-110), `core/transactions.md` (TRX-070), `core/import.md` (IMP-020, IMP-170, IMP-190, IMP-240), #86, #94, #84, #85, #151
 
 ## Commands
 
@@ -90,7 +90,7 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
 
 | Event                            | Recorded when (rule) |
 | -------------------------------- | -------------------- |
-| `payee_created`                  | PAY-040              |
+| `payee_created`                  | PAY-040, IMP-240     |
 | `payee_renamed`                  | PAY-050              |
 | `payee_default_category_changed` | PAY-050, CAT-090     |
 | `payee_note_changed`             | PAY-050              |
@@ -115,3 +115,5 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
   `core/import.md` (IMP-020) (#84).
 - 2026-12-05 — what the import reads of the payee export's rows, from `core/import.md`
   (IMP-020, IMP-170, IMP-190) (#85).
+- 2026-12-12 — `payee_created` cites IMP-240, the import's creation of a transaction's payee,
+  from `core/import.md` (IMP-240) (#151).
