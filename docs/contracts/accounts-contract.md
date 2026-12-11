@@ -1,6 +1,6 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-010, ACC-015, ACC-030, ACC-330 to ACC-360, ACC-390), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-330), `surfaces/frontend/import.md` (IMV-050, IMV-090 to IMV-110, IMV-150 to IMV-290), `surfaces/frontend/common.md` (UXC-190, UXC-320), ADR-002, #86, #94, #84, #85, #116, #117, #131, #143, #138, #139, #140, #141
+> Last updated by: `core/accounts.md` (ACC-010, ACC-015, ACC-030, ACC-330 to ACC-360, ACC-390), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-330), `surfaces/frontend/import.md` (IMV-050, IMV-090 to IMV-110, IMV-150 to IMV-290), `surfaces/frontend/common.md` (UXC-190, UXC-320), ADR-002, #86, #94, #84, #85, #116, #117, #131, #143, #138, #139, #140, #141, #151
 
 ## Commands
 
@@ -227,30 +227,16 @@ chooses. Every file is in Windows-1252, whatever an XML declaration says.
   A file that holds only blanks is the account with no transaction; it, and an `EXTRAIT` with
   no `OPERATIONS/COMPTE/LIBELLE` (whose transaction dates still count), take as the account's
   name the file's name without its extension, the export's own name of IMP-040.
-  A transaction starts at the line of its `OPERATIONS` (IMP-300). IMP-190 counts a
-  transaction with a payee and one part, less than a cent from its amount, that names a
-  category (one transaction line, IMP-295).
-  A transaction gives, each value blank when its element is missing or holds only blanks, and
-  read without its blanks around it except a note, kept as given (TRX-100, TRX-245):
-  - its value date, `OPERATIONS/DATES/VALEUR`, as `DD/MM/YYYY`; one in another form is none;
-  - its payee, `OPERATIONS/TIERS`; its payment method, `OPERATIONS/MODEPAIEMENT`; its cheque
-    number, `OPERATIONS/NUMEROCHEQUE`; its note, `OPERATIONS/NATURE`;
-  - its amount, `OPERATIONS/MONTANTS/DEVISEDOSSIER`, the euro value, its decimals after a
-    comma or a point, negative when `OPERATIONS/SENS` is `D` (IMP-230);
-  - reconciled when `OPERATIONS/RAPPROCHEMENT/RAPPROCHEMENT` is `1`, else cleared when
-    `OPERATIONS/RAPPROCHEMENT/POINTAGE` is `1`, else entered (IMP-260);
-  - its parts, the `OPERATIONS/VENTILATION/LIGNEVENTILATION`s in their order, each with its
-    category `RUBRIQUE`, its amount `MONTANTS/DEVISEDOSSIER` signed by its `SENS`, and its
-    note `NATURE` (IMP-290);
-  - marked as a move between two accounts when `OPERATIONS/TYPE` is `V` (IMP-310).
+  What a transaction of an account export gives: the transactions contract, § The former
+  software's account export.
 - **Refused exports** (IMP-030): a file that cannot be opened is `file_unreadable`; one that
   cannot be parsed is `unreadable` at the line where parsing stopped; one with another root
   is `not_an_account_export`. When every `.xml` file has another root, the folder holds no
   account export (IMP-020). An export with a transaction that cannot be brought is
   `invalid_transaction` at the line where the first such transaction starts (IMP-300): no
   transaction date; an amount, or a part's amount, missing, that is no number, with more than
-  five decimals, or past `Amount`'s range (ACC-015); a value TRX-140 refuses; a payee's or a
-  payment method's name too long (PAY-010, TRX-090).
+  five decimals, or past `Amount`'s range; a cheque number or a note TRX-030 or TRX-100
+  refuses; a payee's or a payment method's name too long (PAY-010, TRX-090).
 - **The account group report**: a file whose name ends in `.txt` (any case) holding a line
   that reads `Détail des soldes par classeur`; a `.txt` file that cannot be opened is not
   one (IMP-020). One with no column headings on any page is
@@ -360,3 +346,6 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
   `transactions_replaced` and `transfer_removed`, from `core/import.md` (IMP-060, IMP-110 to
   IMP-130, IMP-220 to IMP-227), `core/transactions.md` (TRX-290) and
   `surfaces/frontend/import.md` (IMV-210 to IMV-290) (#141).
+- 2026-12-12 — an amount refused past `Amount`'s range cites IMP-300, not ACC-015; what a
+  transaction of an account export gives moves to the transactions contract, a pointer kept
+  here, from `core/import.md` (IMP-300) (#151).

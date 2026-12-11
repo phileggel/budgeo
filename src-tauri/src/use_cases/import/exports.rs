@@ -82,8 +82,8 @@ struct Money {
 }
 
 impl Money {
-    /// IMP-230: the euro value as given, in hundred-thousandths of a euro, negative when the
-    /// money went out.
+    /// IMP-230: the euro value as given, in hundred-thousandths of a euro, with its own sign,
+    /// turned when the money went out.
     fn amount(&self) -> Option<i64> {
         let units = units_of(self.value.as_deref()?)?;
         if self.out {
@@ -108,8 +108,8 @@ fn within_a_cent(a: Option<i64>, b: Option<i64>) -> bool {
     }
 }
 
-/// The largest size of an amount Budgeo holds, in hundred-thousandths of a euro: what the
-/// window reads exactly (ACC-015).
+/// The largest size of an amount Budgeo holds, in hundred-thousandths of a euro: past it, an
+/// account export is refused (IMP-300).
 const AMOUNT_MAX: i64 = (1 << 53) - 1;
 
 /// A decimal number of euros, its decimals after a comma or a point, as hundred-thousandths of
@@ -797,7 +797,7 @@ mod tests {
         assert_eq!(units_of(""), None);
         assert_eq!(units_of("douze"), None);
         assert_eq!(units_of("99999999999999999999"), None);
-        // ACC-015: past what the window reads exactly.
+        // IMP-300: past the largest size of an amount.
         assert_eq!(units_of("90071992547,40991"), Some((1 << 53) - 1));
         assert_eq!(units_of("90071992547,40992"), None);
     }
