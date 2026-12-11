@@ -252,6 +252,29 @@ function press(key: string, init: KeyboardEventInit = {}) {
 
 const row = (id: string) => document.getElementById(`transactions-row-${id}`);
 
+/**
+ * The list's width under the test's control (TRV-290): `width` sets what an element measures,
+ * `resized` tells the observers. Undone by `vi.unstubAllGlobals` and `width.mockRestore`.
+ */
+function resizable() {
+  const observers: (() => void)[] = [];
+  const resized = () => {
+    for (const callback of observers) callback();
+  };
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        observers.push(callback);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1_000);
+  return { width, resized };
+}
+
 /** The transactions shown, in the order of the list. */
 const ids = () =>
   [...document.querySelectorAll('[id^="transactions-row-"]')].map((r) =>
@@ -293,12 +316,12 @@ describe("view transactions (TRV)", () => {
     expect(first.getByText("Salaires")).toBeInTheDocument();
     expect(first.getByText("Virement")).toBeInTheDocument();
     expect(first.getByText("Rapprochée")).toBeInTheDocument();
-    expect(plain(row("t1")?.textContent ?? null)).toContain("+2 540,00 €");
+    expect(plain(row("t1")?.textContent ?? null)).toContain("2 540,00 €");
     expect(plain(row("t1")?.textContent ?? null)).toContain("3 540,00 €");
     const second = within(row("t2") as HTMLElement);
     expect(second.getByText("Alimentation › Courses")).toBeInTheDocument();
     expect(second.getByText("Pointée")).toBeInTheDocument();
-    expect(plain(row("t2")?.textContent ?? null)).toContain("−62,45 €");
+    expect(plain(row("t2")?.textContent ?? null)).toContain("62,45 €");
     // An entered transaction shows no status.
     expect(row("t3")).not.toHaveTextContent(/Pointée|Rapprochée/);
     expect(plain(document.getElementById("transactions-bank-balance")?.textContent ?? null)).toBe(
@@ -474,7 +497,7 @@ describe("view transactions (TRV)", () => {
     await shown();
     fireEvent.click(screen.getByRole("checkbox", { name: "Rapprochée" }));
     press("5", { altKey: true, code: "Digit5" });
-    expect(ids()).toEqual(["t2", "t3"]);
+    expect(ids()).toEqual(["t3", "t2"]);
     gateway.getPayees.mockResolvedValue([
       { ...payees[0], name: "Employeur Dupont" },
       ...payees.slice(1),
@@ -490,9 +513,9 @@ describe("view transactions (TRV)", () => {
       }),
     );
     await waitFor(() => expect(row("t4")).toBeInTheDocument());
-    expect(ids()).toEqual(["t4", "t2", "t3"]);
+    expect(ids()).toEqual(["t3", "t2", "t4"]);
     expect(screen.getByRole("checkbox", { name: "Rapprochée" })).not.toBeChecked();
-    expect(screen.getByRole("columnheader", { name: /Montant/ })).toHaveAttribute(
+    expect(screen.getByRole("columnheader", { name: /Débit/ })).toHaveAttribute(
       "aria-sort",
       "ascending",
     );
@@ -596,20 +619,130 @@ describe("view transactions (TRV)", () => {
     expect(ids()).toEqual(["t1", "t2", "t3"]);
   });
 
-  it("TRV-130, TRV-190: Alt+5 sorts by amount, again reverses it; the heading shows the direction", async () => {
+  it("TRV-130, TRV-190: Alt+5 sorts by Debit, again reverses it, the credit last; the heading shows the direction", async () => {
     await shown();
     press("5", { altKey: true, code: "Digit5" });
-    expect(ids()).toEqual(["t2", "t3", "t1"]);
-    const amount = screen.getByRole("columnheader", { name: /Montant/ });
-    expect(amount).toHaveAttribute("aria-sort", "ascending");
-    expect(amount).toHaveTextContent("▲");
+    expect(ids()).toEqual(["t3", "t2", "t1"]);
+    const debit = screen.getByRole("columnheader", { name: /Débit/ });
+    expect(debit).toHaveAttribute("aria-sort", "ascending");
+    expect(debit).toHaveTextContent("▲");
     press("5", { altKey: true, code: "Digit5" });
-    expect(ids()).toEqual(["t1", "t3", "t2"]);
-    expect(amount).toHaveAttribute("aria-sort", "descending");
+    expect(ids()).toEqual(["t2", "t3", "t1"]);
+    expect(debit).toHaveAttribute("aria-sort", "descending");
     // A click on a heading sorts too: the date, ascending, is the transaction order.
     fireEvent.click(screen.getByRole("button", { name: /Date/ }));
     expect(ids()).toEqual(["t1", "t2", "t3"]);
     expect(screen.queryByRole("button", { name: /Solde/ })).not.toBeInTheDocument();
+  });
+
+  it("TRV-130-E1, TRV-130-E2: Alt+7 sorts by status, Alt+6 by Credit", async () => {
+    await shown();
+    press("7", { altKey: true, code: "Digit7" });
+    expect(screen.getByRole("columnheader", { name: /Statut/ })).toHaveAttribute(
+      "aria-sort",
+      "ascending",
+    );
+    press("6", { altKey: true, code: "Digit6" });
+    expect(screen.getByRole("columnheader", { name: /Crédit/ })).toHaveAttribute(
+      "aria-sort",
+      "ascending",
+    );
+    expect(ids()).toEqual(["t1", "t2", "t3"]);
+  });
+
+  it("TRV-280-E1, E2, E3: an amount shows without its sign in Debit or Credit, a line by its own sign", async () => {
+    await shown({
+      ...list,
+      transactions: [
+        transaction("pay", "2026-11-02", -1_845, 0),
+        transaction("salary", "2026-11-03", 285_000, 0),
+        transaction("split", "2026-11-04", -5_000, 0, {
+          lines: [
+            { category_id: "c3", amount: fromCents(-6_200) },
+            { category_id: "c4", amount: fromCents(1_200) },
+          ],
+        }),
+      ],
+    });
+    const cells = (element: HTMLElement | null) =>
+      [...(element?.querySelectorAll("td") ?? [])].map((cell) => plain(cell.textContent));
+    // Date, payee, category, payment method, Debit, Credit, status, balance.
+    expect(cells(row("pay")).slice(4, 6)).toEqual(["18,45 €", ""]);
+    expect(cells(row("salary")).slice(4, 6)).toEqual(["", "2 850,00 €"]);
+    const credit = row("salary")?.querySelectorAll("td")[5]?.firstElementChild;
+    expect(credit).toHaveAttribute("data-tone", "positive");
+    const debit = row("pay")?.querySelectorAll("td")[4]?.firstElementChild;
+    expect(debit).toHaveAttribute("data-tone", "neutral");
+    expect(cells(document.getElementById("transactions-line-split-0")).slice(4, 6)).toEqual([
+      "62,00 €",
+      "",
+    ]);
+    expect(cells(document.getElementById("transactions-line-split-1")).slice(4, 6)).toEqual([
+      "",
+      "12,00 €",
+    ]);
+  });
+
+  it("TRV-280-E4: an amount that rounds to zero reads 0,00 in Debit", async () => {
+    await shown({
+      ...list,
+      transactions: [transaction("tiny", "2026-11-02", 0, 0, { amount: -400 })],
+    });
+    const cells = [...(row("tiny")?.querySelectorAll("td") ?? [])].map((cell) =>
+      plain(cell.textContent),
+    );
+    expect(cells.slice(4, 6)).toEqual(["0,00 €", ""]);
+  });
+
+  it("TRV-290-E1, E2, E3, TRV-310-E1: a narrow list leaves the payment method out, Alt+4 does nothing, its sort stays", async () => {
+    const { width, resized } = resizable();
+    try {
+      await shown();
+      press("4", { altKey: true, code: "Digit4" });
+      const method = () => screen.queryByRole("columnheader", { name: /Mode/ });
+      expect(method()).toHaveAttribute("aria-sort", "ascending");
+      width.mockReturnValue(800);
+      act(() => resized());
+      // TRV-290-E1, E3: no payment method column; the sort by it stays.
+      expect(method()).not.toBeInTheDocument();
+      expect(within(row("t1") as HTMLElement).queryByText("Virement")).toBeNull();
+      expect(ids()).toEqual(["t2", "t3", "t1"]);
+      // TRV-290-E2: Alt+4 does nothing.
+      press("4", { altKey: true, code: "Digit4" });
+      expect(ids()).toEqual(["t2", "t3", "t1"]);
+      // TRV-310-E1: wide again, the column is back.
+      width.mockReturnValue(1_000);
+      act(() => resized());
+      expect(method()).toHaveAttribute("aria-sort", "ascending");
+    } finally {
+      width.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("TRV-230, TRV-300: in a filter, Alt+5 and Alt+7 sort; a filtered list goes narrow, where Alt+4 does nothing", async () => {
+    const { width, resized } = resizable();
+    try {
+      await shown();
+      const payee = screen.getByRole("textbox", { name: "Tiers" });
+      payee.focus();
+      fireEvent.change(payee, { target: { value: "a" } });
+      const heading = (name: RegExp) => screen.queryByRole("columnheader", { name });
+      // TRV-300: `filtered` becomes `narrow`.
+      width.mockReturnValue(800);
+      act(() => resized());
+      expect(heading(/Mode/)).not.toBeInTheDocument();
+      press("5", { altKey: true, code: "Digit5" });
+      expect(heading(/Débit/)).toHaveAttribute("aria-sort", "ascending");
+      press("4", { altKey: true, code: "Digit4" });
+      expect(heading(/Débit/)).toHaveAttribute("aria-sort", "ascending");
+      press("7", { altKey: true, code: "Digit7" });
+      expect(heading(/Statut/)).toHaveAttribute("aria-sort", "ascending");
+      expect(document.activeElement).toBe(payee);
+    } finally {
+      width.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("TRV-210: the selection stays under sorts; a hidden one passes it on (UXC-100)", async () => {
@@ -628,7 +761,7 @@ describe("view transactions (TRV)", () => {
     const payee = screen.getByRole("textbox", { name: "Tiers" });
     fireEvent.change(payee, { target: { value: "garage" } });
     fireEvent.change(payee, { target: { value: "" } });
-    expect(ids()).toEqual(["t2", "t3", "t1"]);
+    expect(ids()).toEqual(["t3", "t2", "t1"]);
     expect(row("t3")).toHaveAttribute("aria-selected", "true");
   });
 
@@ -660,9 +793,9 @@ describe("view transactions (TRV)", () => {
     const lines = [0, 1, 2].map((i) => document.getElementById(`transactions-line-s-${i}`));
     // Each line shows its category and its amount, nothing else: no note, date or status.
     expect(lines.map((l) => plain(l?.textContent ?? null))).toEqual([
-      "Alimentation › Courses−87,30 €",
-      "Santé−21,40 €",
-      "Alimentation−15,90 €",
+      "Alimentation › Courses87,30 €",
+      "Santé21,40 €",
+      "Alimentation15,90 €",
     ]);
   });
 
@@ -672,7 +805,7 @@ describe("view transactions (TRV)", () => {
       transactions: [...withSplit.transactions, transaction("u", "2026-11-25", -1_000, 342_000)],
     });
     press("5", { altKey: true, code: "Digit5" });
-    expect(drawn()).toEqual(["s", "s:line", "s:line", "s:line", "t2", "t3", "u", "t1"]);
+    expect(drawn()).toEqual(["u", "t3", "t2", "s", "s:line", "s:line", "s:line", "t1"]);
     press("3", { altKey: true, code: "Digit3" });
     expect(drawn()).toEqual(["t2", "t1", "t3", "s", "s:line", "s:line", "s:line", "u"]);
     press("3", { altKey: true, code: "Digit3" });

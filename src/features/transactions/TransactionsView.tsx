@@ -1,12 +1,14 @@
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AccountId } from "../../bindings";
 import { Amount } from "../../ui/Amount";
 import { Button } from "../../ui/Button";
 import { useDialogOpen } from "../../ui/Dialog";
 import { useShortcuts } from "../../ui/shortcuts";
+import { useElementSize } from "../shared/useElementSize";
 import { FilterBar } from "./FilterBar";
 import {
+  NARROW_WIDTH,
   nextSort,
   readFilters,
   SORT_COLUMNS,
@@ -42,6 +44,10 @@ export function TransactionsView({
     [all, filters, sort, i18n.language],
   );
   const dialogOpen = useDialogOpen();
+  // TRV-290, TRV-300, TRV-310: the list is as wide as the view; 0 until measured.
+  const section = useRef<HTMLElement>(null);
+  const { width } = useElementSize(section);
+  const narrow = width > 0 && width < NARROW_WIDTH;
   const [retrying, setRetrying] = useState(false);
   const retry = async () => {
     setRetrying(true);
@@ -66,8 +72,8 @@ export function TransactionsView({
   const clear = () => setFilters(START_FILTERS);
   const leave = () => document.getElementById("transactions-list")?.focus();
 
-  // TRV-090, TRV-120, TRV-130: Ctrl+F, Ctrl+Shift+F and Alt+1 to Alt+6, while there is a list,
-  // in it or in a filter (TRV-230).
+  // TRV-090, TRV-120, TRV-130: Ctrl+F, Ctrl+Shift+F and Alt+1 to Alt+7, while there is a list,
+  // in it or in a filter (TRV-230); Alt+4 does nothing in a narrow list (TRV-290).
   const listed = list !== null;
   useEffect(() => {
     if (dialogOpen || !listed) return;
@@ -80,16 +86,17 @@ export function TransactionsView({
         else document.getElementById("transactions-filter-from")?.focus();
         return;
       }
-      const digit = /^(?:Digit|Numpad)([1-6])$/.exec(event.code)?.[1] ?? /^[1-6]$/.exec(key)?.[0];
+      const digit = /^(?:Digit|Numpad)([1-7])$/.exec(event.code)?.[1] ?? /^[1-7]$/.exec(key)?.[0];
       if (event.altKey && !event.ctrlKey && digit) {
         event.preventDefault();
         const column = SORT_COLUMNS[Number(digit) - 1];
+        if (narrow && column === "payment_method") return;
         setSort((was) => nextSort(was, column));
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [dialogOpen, listed]);
+  }, [dialogOpen, listed, narrow]);
   // KSV-030: the view's keys in the order of its spec, then the common frontend spec's that act here.
   useShortcuts({
     title: t("transactions.title"),
@@ -102,7 +109,7 @@ export function TransactionsView({
               keys: [t("common.keyCtrl"), t("common.keyShift"), "F"],
               label: t("transactions.clearFilters"),
             },
-            { keys: [t("common.keyAlt"), "1…6"], label: t("transactions.shortcutSort") },
+            { keys: [t("common.keyAlt"), "1…7"], label: t("transactions.shortcutSort") },
           ]
         : []),
     ],
@@ -149,6 +156,7 @@ export function TransactionsView({
             rows={rows}
             sort={sort}
             onSort={(column) => setSort((was) => nextSort(was, column))}
+            narrow={narrow}
           />
         ) : (
           // TRV-180: no transaction the filters admit.
@@ -164,7 +172,7 @@ export function TransactionsView({
   }
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col">
+    <section ref={section} className="flex min-h-0 flex-1 flex-col">
       <header className="flex items-end justify-between border-b border-line px-5 pt-3 pb-3">
         <div className="min-w-0">
           <p className="text-small text-muted">
