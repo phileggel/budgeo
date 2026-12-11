@@ -9,7 +9,7 @@ use sqlx::SqlitePool;
 use super::domain::{
     AccountId, Amount, CategoryId, ListedTransaction, PayeeId, PaymentMethod, PaymentMethodBook,
     PaymentMethodId, Transaction, TransactionId, TransactionLine, TransactionStatus,
-    TransactionSums,
+    TransactionSums, Transfer, TransferOf, TransferSide,
 };
 use super::error::TransactionsError;
 use crate::logging;
@@ -62,6 +62,14 @@ pub trait TransactionsRepository: Send + Sync {
         &self,
         work: &mut UnitOfWork,
         transactions: &[Transaction],
+    ) -> impl Future<Output = Result<(), TransactionsError>> + Send;
+
+    /// Keeps new transfers on `work`, which the caller commits, their transactions kept before
+    /// them (TRX-260).
+    fn add_transfers_in(
+        &self,
+        work: &mut UnitOfWork,
+        transfers: &[Transfer],
     ) -> impl Future<Output = Result<(), TransactionsError>> + Send;
 
     /// The accounts that have at least one transaction (IMP-220).
@@ -152,6 +160,23 @@ fn corrupt(column: &'static str) -> TransactionsError {
 
 fn date(text: &str, column: &'static str) -> Result<NaiveDate, TransactionsError> {
     NaiveDate::parse_from_str(text, "%Y-%m-%d").map_err(|_| corrupt(column))
+}
+
+/// TRX-280: the side of the transfer a transaction is on, from the account of the incoming
+/// transaction it sent to, or of the outgoing transaction it received from; none for a plain
+/// transaction.
+fn transfer_of(to_account: Option<String>, from_account: Option<String>) -> Option<TransferOf> {
+    match (to_account, from_account) {
+        (Some(account), _) => Some(TransferOf {
+            side: TransferSide::Outgoing,
+            other_account_id: AccountId(account),
+        }),
+        (None, Some(account)) => Some(TransferOf {
+            side: TransferSide::Incoming,
+            other_account_id: AccountId(account),
+        }),
+        (None, None) => None,
+    }
 }
 
 fn count(value: i64, column: &'static str) -> Result<u32, TransactionsError> {
@@ -315,6 +340,24 @@ impl TransactionsRepository for SqliteTransactionsRepository {
         Ok(())
     }
 
+    async fn add_transfers_in(
+        &self,
+        work: &mut UnitOfWork,
+        transfers: &[Transfer],
+    ) -> Result<(), TransactionsError> {
+        for transfer in transfers {
+            sqlx::query!(
+                "INSERT INTO transfer (outgoing_transaction_id, incoming_transaction_id)
+                 VALUES (?, ?)",
+                transfer.outgoing.0,
+                transfer.incoming.0,
+            )
+            .execute(work.connection())
+            .await?;
+        }
+        Ok(())
+    }
+
     async fn accounts_with_transactions(&self) -> Result<HashSet<AccountId>, TransactionsError> {
         Ok(
             sqlx::query!(r#"SELECT DISTINCT account_id FROM "transaction""#)
@@ -382,17 +425,28 @@ impl TransactionsRepository for SqliteTransactionsRepository {
         }
         // TRX-040 and TRX-050 in one read, for TRV-060's time on 10,000 transactions: the
         // order is the account's index (transaction date, then the order recorded), and each
-        // running balance the opening balance plus the sum of the amounts up to its line.
+        // running balance the opening balance plus the sum of the amounts up to its line. The
+        // account on a transfer's other side (TRX-280): the incoming transaction's, for an
+        // outgoing one; the outgoing transaction's, for an incoming one.
         let rows = sqlx::query!(
-            r#"SELECT transaction_id, transaction_date, value_date, payee_id,
-                      payment_method_id, amount, transaction_status, cheque_number, note,
-                      ? + SUM(amount) OVER (
-                          ORDER BY transaction_date, sequence
+            r#"SELECT t.transaction_id, t.transaction_date, t.value_date, t.payee_id,
+                      t.payment_method_id, t.amount, t.transaction_status, t.cheque_number,
+                      t.note,
+                      ? + SUM(t.amount) OVER (
+                          ORDER BY t.transaction_date, t.sequence
                           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-                      ) AS "running_balance!: i64"
-               FROM "transaction"
-               WHERE account_id = ?
-               ORDER BY transaction_date, sequence"#,
+                      ) AS "running_balance!: i64",
+                      incoming.account_id AS "to_account: String",
+                      outgoing.account_id AS "from_account: String"
+               FROM "transaction" t
+               LEFT JOIN transfer sent ON sent.outgoing_transaction_id = t.transaction_id
+               LEFT JOIN "transaction" incoming
+                   ON incoming.transaction_id = sent.incoming_transaction_id
+               LEFT JOIN transfer received ON received.incoming_transaction_id = t.transaction_id
+               LEFT JOIN "transaction" outgoing
+                   ON outgoing.transaction_id = received.outgoing_transaction_id
+               WHERE t.account_id = ?
+               ORDER BY t.transaction_date, t.sequence"#,
             opening_balance.0,
             account.0
         )
@@ -422,6 +476,7 @@ impl TransactionsRepository for SqliteTransactionsRepository {
                         lines,
                     ),
                     running_balance: Amount(row.running_balance),
+                    transfer: transfer_of(row.to_account, row.from_account),
                 })
             })
             .collect()

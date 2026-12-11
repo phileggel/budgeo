@@ -19,7 +19,7 @@ use crate::context::categories::domain::CategoryId;
 use crate::context::payees::domain::PayeeId;
 use crate::context::transactions::domain::{
     AccountId as TransactionsAccountId, Amount as TransactionsAmount, ListedTransaction,
-    PaymentMethodId, TransactionId, TransactionStatus,
+    PaymentMethodId, TransactionId, TransactionStatus, TransferSide,
 };
 use crate::context::transactions::error::TransactionsError;
 use crate::context::transactions::repository::TransactionsRepository;
@@ -41,6 +41,16 @@ pub struct AccountTransaction {
     pub cheque_number: Option<String>,
     pub note: Option<String>,
     pub running_balance: Amount,
+    /// The transfer it is in; none for a plain transaction (TRX-260, TRX-280).
+    pub transfer: Option<TransactionTransfer>,
+}
+
+/// The transfer a transaction is in, as the window reads it: its side, and the account of the
+/// transfer's other transaction (TRX-260, TRX-280).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct TransactionTransfer {
+    pub side: TransferSide,
+    pub other_account_id: AccountId,
 }
 
 /// A transaction line as the window reads it: its category and its amount (TRX-120, TRX-230);
@@ -87,6 +97,10 @@ fn listed(listed: ListedTransaction) -> AccountTransaction {
         cheque_number: t.cheque_number,
         note: t.note,
         running_balance: amount(listed.running_balance),
+        transfer: listed.transfer.map(|transfer| TransactionTransfer {
+            side: transfer.side,
+            other_account_id: AccountId(transfer.other_account_id.0),
+        }),
     }
 }
 

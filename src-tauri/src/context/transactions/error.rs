@@ -3,8 +3,8 @@
 use serde::Serialize;
 use specta::Type;
 
-/// One refused value: a payment method's name (TRX-090), or a value of a transaction
-/// (TRX-030, TRX-100, TRX-220, TRX-230, TRX-245).
+/// One refused value: a payment method's name (TRX-090), a value of a transaction (TRX-030,
+/// TRX-100, TRX-220, TRX-230, TRX-245), or a transfer (TRX-260, TRX-270).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 #[serde(rename = "TransactionRefusal")]
@@ -20,6 +20,17 @@ pub enum Refusal {
     NoTransactionLine,
     /// TRX-230.
     TransactionLinesAmount,
+    /// TRX-260: a transfer's two transactions are in one account.
+    TransferSameAccount,
+    /// TRX-260: the outgoing transaction's amount is not negative, or the incoming one's is not
+    /// its opposite.
+    TransferAmounts,
+    /// TRX-260: one of the transactions is already in a transfer.
+    AlreadyInATransfer,
+    /// TRX-260: one of the transactions does not exist.
+    TransferTransactionMissing,
+    /// TRX-270: one of the transactions has several transaction lines, or one with a category.
+    TransferLines,
 }
 
 /// Why a command of the transactions domain failed.

@@ -5,6 +5,7 @@
 use chrono::NaiveDate;
 
 use super::rules::{clean_cheque_number, clean_note};
+use super::transfer::TransferOf;
 use super::values::{
     AccountId, Amount, CategoryId, PayeeId, PaymentMethodId, TransactionId, TransactionStatus,
 };
@@ -146,11 +147,12 @@ impl Transaction {
 }
 
 /// A transaction in its account's list, with its running balance (TRX-050), in transaction
-/// order (TRX-040).
+/// order (TRX-040), and the transfer it is in, none for a plain transaction (TRX-280).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListedTransaction {
     pub transaction: Transaction,
     pub running_balance: Amount,
+    pub transfer: Option<TransferOf>,
 }
 
 /// The sums of an account's transactions that its balances take: of all of them (ACC-330),
@@ -222,6 +224,7 @@ mod tests {
         ListedTransaction {
             transaction: transaction.expect("admitted"),
             running_balance: Amount(running),
+            transfer: None,
         }
     }
 

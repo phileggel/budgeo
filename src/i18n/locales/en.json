@@ -253,7 +253,15 @@
     "inAccounts_other": "in {{count, number}} accounts",
     "transactionsAlreadyThere_one": "{{count, number}} account already has its transactions: left as it is.",
     "transactionsAlreadyThere_other": "{{count, number}} accounts already have their transactions: left as they are.",
-    "invalidTransaction": "The transaction at line {{line}} cannot be imported."
+    "invalidTransaction": "The transaction at line {{line}} cannot be imported.",
+    "transfersLinked_one": "{{count, number}} transfer linked between two accounts.",
+    "transfersLinked_other": "{{count, number}} transfers linked between two accounts.",
+    "noOtherSide_one": "{{count, number}} transfer has no other side in the imported accounts: left as a plain transaction.",
+    "noOtherSide_other": "{{count, number}} transfers have no other side in the imported accounts: left as plain transactions.",
+    "notLinkedCount_one": "{{count, number}} transfer not linked: left as a plain transaction",
+    "notLinkedCount_other": "{{count, number}} transfers not linked: left as plain transactions",
+    "candidates_one": "{{count, number}} transaction could be its other side.",
+    "candidates_other": "{{count, number}} transactions could be its other side."
   },
   "payees": {
     "title": "Payees",
@@ -328,6 +336,8 @@
     "filterMaxAmount": "Maximum amount",
     "filterStatuses": "Transaction statuses",
     "split_one": "Split · {{count}} line",
-    "split_other": "Split · {{count}} lines"
+    "split_other": "Split · {{count}} lines",
+    "transferTo": "Transfer to {{account}}",
+    "transferFrom": "Transfer from {{account}}"
   }
 }

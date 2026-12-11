@@ -64,10 +64,13 @@ export function staleKeys(changes: Changes): QueryKey[] | null {
         if (change.facts.includes("payees_merged")) keys.push(queryKeys.transactions.accounts);
         break;
       case "transactions":
-        if (change.account_id === null)
+        if (change.account_id === null) {
           // A payment method's change: the transactions hold it by its identity (TRX-150 to
           // TRX-170).
           keys.push(queryKeys.transactions.paymentMethods);
+          // Transfers linked between accounts (IMP-310): every account's transactions.
+          if (change.facts.includes("transfers_linked")) keys.push(queryKeys.transactions.accounts);
+        }
         // The balances (ACC-330, ACC-340) and the transaction counts (PAY-090, TRX-180) come
         // from them.
         else

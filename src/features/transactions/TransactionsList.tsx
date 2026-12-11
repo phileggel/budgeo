@@ -3,10 +3,10 @@ import { useTranslation } from "react-i18next";
 import { Amount } from "../../ui/Amount";
 import { useDialogOpen } from "../../ui/Dialog";
 import { StatusBadge } from "../../ui/StatusBadge";
+import { dateFormatter } from "../shared/dates";
 import { nextSelection } from "../shared/lists";
 import { useElementSize } from "../shared/useElementSize";
 import {
-  dateFormatter,
   type Sort,
   type SortColumn,
   type SplitLine,
@@ -253,7 +253,16 @@ const TransactionLine = memo(function TransactionLine({
       <td className="font-mono tabular-nums">{formatDate(row.date)}</td>
       <td className="truncate">{row.payee}</td>
       <td className="truncate text-muted">
-        {row.lines.length > 0 ? (
+        {row.transfer ? (
+          <span className="italic">
+            {t(
+              row.transfer.side === "outgoing"
+                ? "transactions.transferTo"
+                : "transactions.transferFrom",
+              { account: row.transfer.account },
+            )}
+          </span>
+        ) : row.lines.length > 0 ? (
           <span className="italic">{t("transactions.split", { count: row.lines.length })}</span>
         ) : (
           row.category

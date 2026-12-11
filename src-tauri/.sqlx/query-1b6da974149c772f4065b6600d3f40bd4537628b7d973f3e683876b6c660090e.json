@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO transfer (outgoing_transaction_id, incoming_transaction_id)\n                 VALUES (?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "1b6da974149c772f4065b6600d3f40bd4537628b7d973f3e683876b6c660090e"
+}

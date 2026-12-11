@@ -1,6 +1,6 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-010, ACC-015, ACC-030, ACC-330 to ACC-360, ACC-390), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-300), `surfaces/frontend/import.md` (IMV-050, IMV-090 to IMV-110, IMV-150, IMV-160, IMV-170), `surfaces/frontend/common.md` (UXC-190, UXC-320), ADR-002, #86, #94, #84, #85, #116, #117, #131, #143, #138, #139
+> Last updated by: `core/accounts.md` (ACC-010, ACC-015, ACC-030, ACC-330 to ACC-360, ACC-390), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-220, IMP-230 to IMP-330), `surfaces/frontend/import.md` (IMV-050, IMV-090 to IMV-110, IMV-150 to IMV-200), `surfaces/frontend/common.md` (UXC-190, UXC-320), ADR-002, #86, #94, #84, #85, #116, #117, #131, #143, #138, #139, #140
 
 ## Commands
 
@@ -72,14 +72,14 @@
   Budgeo started (an import that returned an `ImportResult`; one refused with an
   `ImportError` does not count), none when there was none, and makes it the import's folder again, so a
   folder chosen and left without importing is dropped (IMV-040, IMV-070). Both folders are
-  held until Budgeo closes. The import applies IMP-010 to IMP-300 through `create_account_group`'s,
+  held until Budgeo closes. The import applies IMP-010 to IMP-220 and IMP-230 to IMP-330 (the replacing of IMP-225 to IMP-227 comes with #141) through `create_account_group`'s,
   `create_account`'s, `close_account`'s, `create_category`'s, `create_payee`'s and
-  `create_payment_method`'s rules and TRX-140's, and records their facts and
-  `transactions_imported` and no other (IMP-120); a payee's default category is the category its
+  `create_payment_method`'s rules, TRX-140's, TRX-260's and TRX-270's, and records their facts,
+  `transactions_imported` and `transfers_linked`, and no other (IMP-120); a payee's default category is the category its
   category code designates once the categories are planned (IMP-190); `language` names the account group To sort as ACC-030 names the
   first ones (IMP-080). Each account export gone through sends an `ImportProgress` (IMP-140).
-  It saves the accounts, the categories, the payees, the payment methods and the transactions
-  on one unit of work, then publishes their facts:
+  It saves the accounts, the categories, the payees, the payment methods, the transactions and
+  the transfers on one unit of work, then publishes their facts:
   a creation or a save that fails leaves nothing it created, publishes nothing, and returns
   `storage_failure`; Budgeo closing before the end leaves nothing saved (IMP-200). A folder
   that fails several of IMP-020's checks gives the first in this order: no account export,
@@ -97,7 +97,13 @@
   `payees_created: u32`, `payees_created_with_default_category: u32` (of those created),
   `payees_already_there: u32`, `transactions_imported: u32`,
   `accounts_with_imported_transactions: u32` (the accounts that received a transaction),
-  `accounts_with_transactions_already_there: u32` (IMP-220), `refused: Vec<ImportRefusal>`
+  `accounts_with_transactions_already_there: u32` (IMP-220), `transfers_linked: u32`
+  (IMP-310), `transactions_with_no_other_side: u32` (IMP-330), `not_linked:
+  Vec<NotLinkedTransaction>` (IMP-330), in the order the import brought them,
+  `refused: Vec<ImportRefusal>` (IMP-130).
+- **`NotLinkedTransaction`**: a transaction marked as a move between two accounts that the import
+  did not link though it has a candidate (IMP-330): `account_name: String`, its account's name;
+  `transaction_date: Date`; `amount: Amount`; `candidates: u32`, its number of candidates
   (IMP-130).
 - **`ImportRefusal`**: `what: String`, an account export by its file's name without its
   extension (IMP-040, IMP-135), or an account, an account group, a category or a payee by its
@@ -217,7 +223,8 @@ chooses. Every file is in Windows-1252, whatever an XML declaration says.
     `OPERATIONS/RAPPROCHEMENT/POINTAGE` is `1`, else entered (IMP-260);
   - its parts, the `OPERATIONS/VENTILATION/LIGNEVENTILATION`s in their order, each with its
     category `RUBRIQUE`, its amount `MONTANTS/DEVISEDOSSIER` signed by its `SENS`, and its
-    note `NATURE` (IMP-290).
+    note `NATURE` (IMP-290);
+  - marked as a move between two accounts when `OPERATIONS/TYPE` is `V` (IMP-310).
 - **Refused exports** (IMP-030): a file that cannot be opened is `file_unreadable`; one that
   cannot be parsed is `unreadable` at the line where parsing stopped; one with another root
   is `not_an_account_export`. When every `.xml` file has another root, the folder holds no
@@ -325,3 +332,7 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
   `core/accounts.md` (ACC-010, ACC-015) (#143).
 - 2026-12-06 — a transaction with several parts, or whose parts do not add up to its amount,
   brings its transaction lines, from `core/import.md` (IMP-290, IMP-295) (#139).
+- 2026-12-11 — the import links the transfers: `transfers_linked`,
+  `transactions_with_no_other_side`, `not_linked` and `NotLinkedTransaction`, the transactions
+  contract's event `transfers_linked`, and the move an account export marks, from `core/import.md` (IMP-120,
+  IMP-130, IMP-310 to IMP-330) and `surfaces/frontend/import.md` (IMV-180 to IMV-200) (#140).

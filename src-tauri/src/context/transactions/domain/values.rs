@@ -125,6 +125,8 @@ pub enum Fact {
     PaymentMethodDeleted,
     /// IMP-210: once for each account that receives a transaction.
     TransactionsImported,
+    /// IMP-310: once in an import that links at least one transfer.
+    TransfersLinked,
 }
 
 #[cfg(test)]

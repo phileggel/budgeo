@@ -8,6 +8,7 @@ import type {
   PayeeSummary,
   PaymentMethodSummary,
   TransactionStatus,
+  TransferSide,
 } from "../../bindings";
 import { shownCents } from "../../ui/amounts";
 import { categoryChoices } from "../shared/categories";
@@ -19,6 +20,13 @@ export type SplitLine = {
   amount: number;
 };
 
+/** The transfer a transaction is in, as its row shows it (TRV-270): its side, and the name of
+ * the account of the transfer's other transaction. */
+export type TransferLabel = {
+  side: TransferSide;
+  account: string;
+};
+
 /** A transaction as its row shows it (TRV-010): names in place of identities. */
 export type TransactionRow = {
   id: string;
@@ -27,8 +35,13 @@ export type TransactionRow = {
   /** `YYYY-MM-DD`, formatted when the row is drawn. */
   date: string;
   payee: string;
-  /** Its one transaction line's category (TRV-245); none for a split transaction. */
+  /**
+   * Its one transaction line's category (TRV-245); none for a split transaction or a transfer,
+   * which has no category (TRX-270).
+   */
   category: string;
+  /** The transfer it is in, shown in place of its category (TRV-270); none for a plain one. */
+  transfer: TransferLabel | null;
   /** Its transaction lines when it has several (TRV-240, TRV-250); none when it has one. */
   lines: SplitLine[];
   /**
@@ -65,28 +78,23 @@ export function statusLabel(status: TransactionStatus): string | null {
   }
 }
 
-/** Formats a `YYYY-MM-DD` date in the interface's language, day, month and year in figures. */
-export function dateFormatter(language: string): (date: string) => string {
-  const format = new Intl.DateTimeFormat(language, {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-  return (date) => {
-    const [year, month, day] = date.split("-").map(Number);
-    return format.format(new Date(Date.UTC(year, month - 1, day)));
-  };
-}
-
-/** The account's transactions as their rows show them, in transaction order (TRX-040). */
+/**
+ * The account's transactions as their rows show them, in transaction order (TRX-040), the
+ * accounts on their transfers' other side named from `overview` (TRV-270).
+ */
 export function transactionRows(
   transactions: AccountTransaction[],
   payees: PayeeSummary[],
   nodes: CategoryNode[],
   methods: PaymentMethodSummary[],
   kinds: Record<CategoryKind, string>,
+  overview: AccountsOverview,
 ): TransactionRow[] {
+  const accountNames = new Map(
+    overview.account_groups.flatMap((group) =>
+      group.accounts.map((account) => [account.account_id, account.name] as const),
+    ),
+  );
   const payeeNames = new Map(payees.map((payee) => [payee.payee_id, payee.name]));
   const byId = new Map(nodes.map((node) => [node.category_id, node]));
   const paths = new Map(categoryChoices(nodes, kinds).map((choice) => [choice.id, choice.path]));
@@ -112,6 +120,10 @@ export function transactionRows(
       date: transaction.transaction_date,
       payee: (transaction.payee_id && payeeNames.get(transaction.payee_id)) || "",
       category: split ? "" : label(transaction.lines[0]?.category_id ?? null),
+      transfer: transaction.transfer && {
+        side: transaction.transfer.side,
+        account: accountNames.get(transaction.transfer.other_account_id) ?? "",
+      },
       lines: split
         ? transaction.lines.map((line) => ({
             category: label(line.category_id),
@@ -247,8 +259,9 @@ const STATUS_ORDER: Record<TransactionStatus, number> = { entered: 0, cleared: 1
  * The rows the filters admit, in the order of the sort (TRV-160, TRV-190), for the time the view
  * shows them: it changes nothing in the core. By date, the transaction order, reversed whole
  * when descending; by a text, alphabetically, the empty ones last in both directions, a split
- * transaction counting as an empty one by category; equal rows keep their transaction order,
- * earliest first, in both directions. A split transaction's lines stay with it (TRV-250).
+ * transaction or a transfer counting as an empty one by category; equal rows keep their
+ * transaction order, earliest first, in both directions. A split transaction's lines stay with
+ * it (TRV-250).
  */
 export function shownRows(
   rows: TransactionRow[],

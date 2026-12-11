@@ -7,8 +7,8 @@ use tokio::sync::{Mutex, MutexGuard};
 
 use super::domain::{
     AccountId, Amount, CategoryId, Fact, Language, ListedTransaction, NewTransaction, Outcome,
-    PayeeId, PaymentMethodBook, PaymentMethodId, PaymentMethodSummary, Transaction,
-    TransactionSums, name_key_of,
+    PayeeId, PaymentMethodBook, PaymentMethodId, PaymentMethodSummary, Transaction, TransactionId,
+    TransactionSums, Transfer, name_key_of,
 };
 use super::error::TransactionsError;
 use super::repository::TransactionsRepository;
@@ -133,6 +133,9 @@ impl<R: TransactionsRepository> TransactionsService<R> {
             before,
             with_transactions: self.repository.accounts_with_transactions().await?,
             transactions: Vec::new(),
+            positions: HashMap::new(),
+            transfers: Vec::new(),
+            in_a_transfer: HashSet::new(),
             receiving: Vec::new(),
             payment_method_facts: Vec::new(),
         })
@@ -200,7 +203,8 @@ impl<R: TransactionsRepository> TransactionsService<R> {
     }
 }
 
-/// The transactions an import brings, unsaved, under the writing lock (IMP-210 to IMP-260):
+/// The transactions an import brings and the transfers it links between them, unsaved, under the
+/// writing lock (IMP-210 to IMP-260, IMP-310):
 /// the use case `import` fills it, saves it on its unit of work with the other domains'
 /// changes, commits, then publishes it. Dropped, it saved nothing and publishes nothing.
 pub struct TransactionsImport<'a, R> {
@@ -210,6 +214,11 @@ pub struct TransactionsImport<'a, R> {
     after: PaymentMethodBook,
     with_transactions: HashSet<AccountId>,
     transactions: Vec<Transaction>,
+    /// Each transaction's place in `transactions`.
+    positions: HashMap<TransactionId, usize>,
+    transfers: Vec<Transfer>,
+    /// The transactions of `transfers` (TRX-260).
+    in_a_transfer: HashSet<TransactionId>,
     /// The accounts that receive a transaction, each once, in the order they first do.
     receiving: Vec<AccountId>,
     payment_method_facts: Vec<Fact>,
@@ -245,27 +254,48 @@ impl<R: TransactionsRepository> TransactionsImport<'_, R> {
     }
 
     /// IMP-210: a transaction to bring, with TRX-140's limits; recorded in the order added
-    /// (IMP-215).
-    pub fn add(&mut self, given: NewTransaction) -> Result<(), TransactionsError> {
+    /// (IMP-215). Its identity, by which `link` names it.
+    pub fn add(&mut self, given: NewTransaction) -> Result<TransactionId, TransactionsError> {
         let transaction = Transaction::new(given)?;
         if !self.receiving.contains(&transaction.account_id) {
             self.receiving.push(transaction.account_id.clone());
         }
+        let id = transaction.id.clone();
+        self.positions.insert(id.clone(), self.transactions.len());
         self.transactions.push(transaction);
+        Ok(id)
+    }
+
+    /// IMP-310: a transfer of two transactions this import brings, with TRX-260's and TRX-270's
+    /// limits.
+    pub fn link(
+        &mut self,
+        outgoing: &TransactionId,
+        incoming: &TransactionId,
+    ) -> Result<(), TransactionsError> {
+        let added = |id: &TransactionId| self.positions.get(id).map(|&at| &self.transactions[at]);
+        let transfer = Transfer::link(added(outgoing), added(incoming), |id| {
+            self.in_a_transfer.contains(id)
+        })?;
+        self.in_a_transfer.insert(transfer.outgoing.clone());
+        self.in_a_transfer.insert(transfer.incoming.clone());
+        self.transfers.push(transfer);
         Ok(())
     }
 
-    /// Writes the payment methods created and the transactions on `work`.
+    /// Writes the payment methods created, the transactions and the transfers on `work`.
     pub async fn save_in(&self, work: &mut UnitOfWork) -> Result<(), TransactionsError> {
         let repository = &self.service.repository;
         repository
             .save_payment_methods(work, &self.before, &self.after, false)
             .await?;
-        repository.add_in(work, &self.transactions).await
+        repository.add_in(work, &self.transactions).await?;
+        repository.add_transfers_in(work, &self.transfers).await
     }
 
     /// Once saved: publishes *payment method created* for the payment methods created, then
-    /// *transactions imported* once for each account that received a transaction (IMP-210).
+    /// *transactions imported* once for each account that received a transaction (IMP-210),
+    /// then *transfers linked* once when a transfer was linked (IMP-310).
     pub fn publish(self) -> Vec<(Option<AccountId>, Vec<Fact>)> {
         let mut published = Vec::new();
         if !self.payment_method_facts.is_empty() {
@@ -273,6 +303,9 @@ impl<R: TransactionsRepository> TransactionsImport<'_, R> {
         }
         for account in self.receiving {
             published.push((Some(account), vec![Fact::TransactionsImported]));
+        }
+        if !self.transfers.is_empty() {
+            published.push((None, vec![Fact::TransfersLinked]));
         }
         for (account_id, facts) in &published {
             self.service.bus.publish(Change::Transactions {

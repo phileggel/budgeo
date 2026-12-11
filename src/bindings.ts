@@ -69,6 +69,8 @@ export type AccountTransaction = {
 	cheque_number: string | null,
 	note: string | null,
 	running_balance: Amount,
+	/**  The transfer it is in; none for a plain transaction (TRX-260, TRX-280). */
+	transfer: TransactionTransfer | null,
 };
 
 /**
@@ -353,6 +355,15 @@ export type ImportResult = {
 	accounts_with_imported_transactions: number,
 	/**  The accounts whose transactions were already there (IMP-220). */
 	accounts_with_transactions_already_there: number,
+	/**  IMP-310. */
+	transfers_linked: number,
+	/**  The moves between two accounts with no candidate (IMP-330). */
+	transactions_with_no_other_side: number,
+	/**
+	 *  The moves between two accounts not linked though they have a candidate, in the order
+	 *  the import brought them (IMP-330).
+	 */
+	not_linked: NotLinkedTransaction[],
 	refused: ImportRefusal[],
 };
 
@@ -393,6 +404,19 @@ export type NewerVersionError =
 { code: "nothing_received" } | 
 /**  The installation could not start (SHV-050). */
 { code: "not_installed" };
+
+/**
+ *  A move between two accounts that the import did not link though it has a candidate
+ *  (IMP-130, IMP-330).
+ */
+export type NotLinkedTransaction = {
+	/**  Its account's name. */
+	account_name: string,
+	transaction_date: string,
+	amount: Amount,
+	/**  Its number of candidates (IMP-310). */
+	candidates: number,
+};
 
 /**  A fact a rule records. It is not stored: it names the change (the contract's Events). */
 export type PayeeFact = "payee_created" | "payee_renamed" | "payee_default_category_changed" | "payee_note_changed" | "payees_merged" | "payee_deleted";
@@ -468,14 +492,16 @@ export type Totals = {
 /**  A fact a rule records. It is not stored: it names the change (the contract's Events). */
 export type TransactionFact = "payment_method_created" | "payment_method_renamed" | "payment_method_deleted" | 
 /**  IMP-210: once for each account that receives a transaction. */
-"transactions_imported";
+"transactions_imported" | 
+/**  IMP-310: once in an import that links at least one transfer. */
+"transfers_linked";
 
 /**  A transaction's identity. */
 export type TransactionId = string;
 
 /**
- *  One refused value: a payment method's name (TRX-090), or a value of a transaction
- *  (TRX-030, TRX-100, TRX-220, TRX-230, TRX-245).
+ *  One refused value: a payment method's name (TRX-090), a value of a transaction (TRX-030,
+ *  TRX-100, TRX-220, TRX-230, TRX-245), or a transfer (TRX-260, TRX-270).
  */
 export type TransactionRefusal = "name_empty" | "name_too_long" | "name_taken" | 
 /**  TRX-030. */
@@ -485,10 +511,32 @@ export type TransactionRefusal = "name_empty" | "name_too_long" | "name_taken" |
 /**  TRX-220. */
 "no_transaction_line" | 
 /**  TRX-230. */
-"transaction_lines_amount";
+"transaction_lines_amount" | 
+/**  TRX-260: a transfer's two transactions are in one account. */
+"transfer_same_account" | 
+/**
+ *  TRX-260: the outgoing transaction's amount is not negative, or the incoming one's is not
+ *  its opposite.
+ */
+"transfer_amounts" | 
+/**  TRX-260: one of the transactions is already in a transfer. */
+"already_in_a_transfer" | 
+/**  TRX-260: one of the transactions does not exist. */
+"transfer_transaction_missing" | 
+/**  TRX-270: one of the transactions has several transaction lines, or one with a category. */
+"transfer_lines";
 
 /**  Where a transaction stands against the bank (TRX-110). */
 export type TransactionStatus = "entered" | "cleared" | "reconciled";
+
+/**
+ *  The transfer a transaction is in, as the window reads it: its side, and the account of the
+ *  transfer's other transaction (TRX-260, TRX-280).
+ */
+export type TransactionTransfer = {
+	side: TransferSide,
+	other_account_id: AccountId,
+};
 
 /**  Why a command of the transactions domain failed. */
 export type TransactionsError = 
@@ -502,3 +550,6 @@ export type TransactionsError =
 { code: "has_transactions"; transaction_count: number } | 
 /**  The database could not be read or written, or holds a value the core cannot read. */
 { code: "storage_failure" };
+
+/**  The side of a transfer a transaction is on (TRX-260). */
+export type TransferSide = "outgoing" | "incoming";
