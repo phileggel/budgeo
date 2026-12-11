@@ -61,6 +61,8 @@ pub(crate) struct ExportTransaction {
     pub note: Option<String>,
     /// The parts the export gives for it, in its order (IMP-290).
     pub parts: Vec<ExportPart>,
+    /// Marked as a move between two accounts (IMP-310).
+    pub between_accounts: bool,
 }
 
 /// One part of a transaction of an account export (IMP-290).
@@ -278,6 +280,8 @@ pub(crate) fn read_account_export(stem: &str, text: &str) -> Result<AccountExpor
                     transaction.checked = value.trim() == "1";
                 } else if ends(&["OPERATIONS", "RAPPROCHEMENT", "RAPPROCHEMENT"]) {
                     transaction.reconciled = value.trim() == "1";
+                } else if ends(&["OPERATIONS", "TYPE"]) {
+                    transaction.between_accounts = value.trim() == "V";
                 } else if ends(&["OPERATIONS", "SENS"]) {
                     money.out = value.trim() == "D";
                 } else if ends(&["OPERATIONS", "MONTANTS", "DEVISEDOSSIER"]) {
@@ -756,8 +760,13 @@ mod tests {
                     amount: Some(-1_524_490),
                     note: Some("Reçu 04".to_owned()),
                 }],
+                between_accounts: false,
             }]
         );
+        let moved =
+            read_account_export("x", &OPERATION.replace("<TYPE>N</TYPE>", "<TYPE>V</TYPE>"))
+                .unwrap();
+        assert!(moved.transactions[0].between_accounts);
     }
 
     #[test]

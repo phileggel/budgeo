@@ -122,3 +122,14 @@ describe("the facts carry the account they touch (ADR-002, #86)", () => {
     ]);
   });
 });
+
+describe("the transfers linked (IMP-310, #140)", () => {
+  it("transfers linked make stale every account's transactions", () => {
+    expect(
+      staleKeys({
+        changes: [{ domain: "transactions", account_id: null, facts: ["transfers_linked"] }],
+        everything: false,
+      }),
+    ).toEqual([queryKeys.transactions.paymentMethods, queryKeys.transactions.accounts]);
+  });
+});

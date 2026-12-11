@@ -1,12 +1,14 @@
-import type { KeyboardEvent } from "react";
+import { type KeyboardEvent, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { ImportProgress, ImportResult } from "../../bindings";
+import { Amount } from "../../ui/Amount";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { KeyTip } from "../../ui/KeyTip";
 import { useShortcuts } from "../../ui/shortcuts";
 import { TextField } from "../../ui/TextField";
-import { refusalMessage, refusalPlace, summaryLines } from "./presenter";
+import { dateFormatter } from "../shared/dates";
+import { notLinkedInOrder, refusalMessage, refusalPlace, summaryLines } from "./presenter";
 import { type ImportState, useImport } from "./useImport";
 
 /**
@@ -173,11 +175,17 @@ function Progress({ progress }: { progress: ImportProgress | null }) {
 }
 
 /**
- * IMV-100, IMV-170, IMV-110: what the import brought, the accounts whose transactions were
- * already there, and each refusal with its reason.
+ * IMV-100, IMV-180, IMV-190, IMV-170, IMV-200, IMV-110: what the import brought, the transfers
+ * it linked and those with no other side, the accounts whose transactions were already there,
+ * the transfers not linked, and each refusal with its reason.
  */
 function Result({ result }: { result: ImportResult }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const formatDate = useMemo(() => dateFormatter(i18n.language), [i18n.language]);
+  const notLinked = useMemo(
+    () => notLinkedInOrder(result.not_linked, i18n.language),
+    [result.not_linked, i18n.language],
+  );
   return (
     <div className="flex flex-col gap-3">
       <div>
@@ -191,6 +199,12 @@ function Result({ result }: { result: ImportResult }) {
             )}
           </p>
         ))}
+        {result.transfers_linked > 0 && (
+          <p>{t("import.transfersLinked", { count: result.transfers_linked })}</p>
+        )}
+        {result.transactions_with_no_other_side > 0 && (
+          <p>{t("import.noOtherSide", { count: result.transactions_with_no_other_side })}</p>
+        )}
         {result.accounts_with_transactions_already_there > 0 && (
           <p>
             {t("import.transactionsAlreadyThere", {
@@ -199,6 +213,33 @@ function Result({ result }: { result: ImportResult }) {
           </p>
         )}
       </div>
+      {notLinked.length > 0 && (
+        <div>
+          <p className="mb-1 font-semibold">
+            {t("import.notLinkedCount", { count: notLinked.length })}
+          </p>
+          <ul className="rounded-ui border border-line-strong bg-bg">
+            {notLinked.map((transaction, index) => (
+              <li
+                // Two transfers can share an account, a date and an amount.
+                // biome-ignore lint/suspicious/noArrayIndexKey: the list never reorders
+                key={index}
+                id={`import-not-linked-${index}`}
+                className="flex justify-between gap-4 border-b border-line px-2.5 py-1.5 last:border-b-0"
+              >
+                <span className="whitespace-nowrap">
+                  {transaction.account_name} ·{" "}
+                  <span className="font-mono">{formatDate(transaction.transaction_date)}</span> ·{" "}
+                  <Amount amount={transaction.amount} kind="flow" />
+                </span>
+                <span className="text-right text-muted">
+                  {t("import.candidates", { count: transaction.candidates })}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {result.refused.length > 0 && (
         <div>
           <p className="mb-1 font-semibold text-negative">

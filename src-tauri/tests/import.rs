@@ -5,7 +5,7 @@ use std::path::Path;
 
 use budgeo_lib::changes::{Change, ChangeBus};
 use budgeo_lib::context::accounts::domain::{
-    AccountBook, AccountState, AccountType, Fact, Language,
+    AccountBook, AccountState, AccountType, Amount, Fact, Language,
 };
 use budgeo_lib::context::accounts::error::AccountsError;
 use budgeo_lib::context::accounts::repository::AccountsRepository;
@@ -24,7 +24,7 @@ use budgeo_lib::unit_of_work::{Storage, UnitOfWork};
 use budgeo_lib::use_cases::first_start;
 use budgeo_lib::use_cases::import::{
     Domains, ImportError, ImportLine, ImportProgress, ImportRefusalReason, ImportResult,
-    import_former_software,
+    NotLinkedTransaction, import_former_software,
 };
 use chrono::NaiveDate;
 use sqlx::SqlitePool;
@@ -1688,6 +1688,8 @@ struct Op<'a> {
     note: &'a str,
     /// Each part: its category, its direction, its euro value, its note.
     parts: Vec<(&'a str, &'a str, &'a str, &'a str)>,
+    /// Its `TYPE`: `V` for a move between two accounts (IMP-310).
+    kind: &'a str,
 }
 
 /// A payment of `euros` on 05/01/2026.
@@ -1735,11 +1737,12 @@ fn ops_export(account: &str, ops: &[Op]) -> String {
             })
             .collect();
         xml.push_str(&format!(
-            "<OPERATIONS>\n<COMPTE><LIBELLE>{account}</LIBELLE></COMPTE>\n<DATES>{}{}</DATES>\n<RAPPROCHEMENT><POINTAGE>{}</POINTAGE><RAPPROCHEMENT>{}</RAPPROCHEMENT></RAPPROCHEMENT>\n{}{}\n{}{}{}{}\n<VENTILATION>\n{parts}</VENTILATION>\n</OPERATIONS>\n",
+            "<OPERATIONS>\n<COMPTE><LIBELLE>{account}</LIBELLE></COMPTE>\n<DATES>{}{}</DATES>\n<RAPPROCHEMENT><POINTAGE>{}</POINTAGE><RAPPROCHEMENT>{}</RAPPROCHEMENT></RAPPROCHEMENT>\n{}{}{}\n{}{}{}{}\n<VENTILATION>\n{parts}</VENTILATION>\n</OPERATIONS>\n",
             tag("OPERATION", op.date),
             tag("VALEUR", op.value_date),
             u8::from(op.checked),
             u8::from(op.reconciled),
+            tag("TYPE", op.kind),
             tag("SENS", op.direction),
             money(op.euros),
             tag("MODEPAIEMENT", op.method),
@@ -2568,4 +2571,196 @@ async fn test_imp200_transactions_that_cannot_be_written_undo_the_whole_import()
     assert!(core.category_names().await.is_empty());
     assert_eq!(core.payment_method_names().await, methods_before);
     assert!(changes.try_recv().is_err());
+}
+
+// ---- The transfers (IMP-310 to IMP-330). Invented data only.
+
+/// A move between two accounts of `euros` on 05/03/2026, `D` out or `C` in, with this note.
+fn moved<'a>(direction: &'a str, euros: &'a str, note: &'a str) -> Op<'a> {
+    Op {
+        date: "05/03/2026",
+        direction,
+        euros,
+        note,
+        kind: "V",
+        ..Op::default()
+    }
+}
+
+/// A folder whose account group report lists these accounts under "Banques", each with the
+/// export of its moves.
+fn moves_folder(accounts: &[(&str, &[Op])]) -> TempDir {
+    let dir = folder();
+    for (account, ops) in accounts {
+        write(
+            dir.path(),
+            &format!("{account}.xml"),
+            &ops_export(account, ops),
+        );
+    }
+    let names: Vec<&str> = accounts.iter().map(|(account, _)| *account).collect();
+    write(dir.path(), "classeurs.txt", &report(&[("Banques", &names)]));
+    dir
+}
+
+impl Core {
+    /// The transfer each transaction of the account of this name is in, in transaction order:
+    /// its side and the name of the other transaction's account (TRX-280); none for a plain one.
+    async fn transfers_of(&self, account: &str) -> Vec<Option<(trx::TransferSide, String)>> {
+        let overview = self.accounts.accounts(&Default::default()).await.unwrap();
+        let accounts: Vec<_> = overview
+            .account_groups
+            .iter()
+            .flat_map(|g| &g.accounts)
+            .collect();
+        let id = accounts
+            .iter()
+            .find(|a| a.name == account)
+            .unwrap()
+            .account_id
+            .0
+            .clone();
+        let (listed, _) = self
+            .transactions
+            .account_transactions(&trx::AccountId(id), trx::Amount(0))
+            .await
+            .unwrap();
+        listed
+            .into_iter()
+            .map(|one| {
+                one.transfer.map(|transfer| {
+                    let other = accounts
+                        .iter()
+                        .find(|a| a.account_id.0 == transfer.other_account_id.0)
+                        .unwrap();
+                    (transfer.side, other.name.clone())
+                })
+            })
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn test_imp310_e1_trx280_move_out_and_move_in_form_one_transfer() {
+    let bus = ChangeBus::default();
+    let core = started_on(&bus).await;
+    let dir = moves_folder(&[
+        ("Courant", &[moved("D", "500,00", "")]),
+        ("Livret", &[moved("C", "500,00", "")]),
+    ]);
+    let mut changes = bus.subscribe();
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(result.transfers_linked, 1);
+    assert_eq!(result.transactions_with_no_other_side, 0);
+    assert_eq!(result.not_linked, []);
+    assert_eq!(
+        core.transfers_of("Courant").await,
+        [Some((trx::TransferSide::Outgoing, "Livret".to_owned()))]
+    );
+    assert_eq!(
+        core.transfers_of("Livret").await,
+        [Some((trx::TransferSide::Incoming, "Courant".to_owned()))]
+    );
+    // IMP-120, IMP-310: *transfers linked* once, touching no one account.
+    let mut linked = Vec::new();
+    while let Ok(change) = changes.try_recv() {
+        if let Change::Transactions { account_id, facts } = change
+            && facts.contains(&TransactionsFact::TransfersLinked)
+        {
+            linked.push((account_id, facts));
+        }
+    }
+    assert_eq!(linked, [(None, vec![TransactionsFact::TransfersLinked])]);
+}
+
+#[tokio::test]
+async fn test_imp310_e3_running_again_and_leaving_both_accounts_links_nothing_twice() {
+    let core = started().await;
+    let dir = moves_folder(&[
+        ("Courant", &[moved("D", "500,00", "")]),
+        ("Livret", &[moved("C", "500,00", "")]),
+    ]);
+    core.run(dir.path()).await.unwrap();
+    let again = core.run(dir.path()).await.unwrap();
+    assert_eq!(
+        (
+            again.transfers_linked,
+            again.transactions_with_no_other_side
+        ),
+        (0, 0)
+    );
+    assert_eq!(core.transfers_of("Courant").await.len(), 1);
+    assert!(core.transfers_of("Courant").await[0].is_some());
+}
+
+#[tokio::test]
+async fn test_imp310_e4_move_with_a_category_is_not_linked_and_has_no_other_side() {
+    let core = started().await;
+    let filed = Op {
+        parts: vec![("Courses", "D", "500,00", "")],
+        ..moved("D", "500,00", "")
+    };
+    let dir = moves_folder(&[
+        ("Courant", &[filed]),
+        ("Livret", &[moved("C", "500,00", "")]),
+    ]);
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(result.transfers_linked, 0);
+    assert_eq!(result.transactions_with_no_other_side, 2);
+    assert_eq!(core.transfers_of("Courant").await, [None]);
+}
+
+#[tokio::test]
+async fn test_imp330_e1_imp210_e5_move_to_an_account_not_in_the_folder_stays_plain() {
+    let core = started().await;
+    let dir = moves_folder(&[("Courant", &[moved("D", "500,00", "Vers Livret")])]);
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(result.transactions_with_no_other_side, 1);
+    assert_eq!(result.transfers_linked, 0);
+    assert_eq!(core.transfers_of("Courant").await, [None]);
+    assert_eq!(core.account_names().await, ["Courant"]);
+}
+
+#[tokio::test]
+async fn test_imp320_e2_imp330_note_decides_and_the_one_left_is_listed() {
+    let core = started().await;
+    let dir = moves_folder(&[
+        ("Courant", &[moved("D", "50,00", "Vers Livret")]),
+        ("Joint", &[moved("C", "50,00", "")]),
+        ("Livret", &[moved("C", "50,00", "")]),
+    ]);
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(result.transfers_linked, 1);
+    assert_eq!(
+        core.transfers_of("Livret").await,
+        [Some((trx::TransferSide::Incoming, "Courant".to_owned()))]
+    );
+    assert_eq!(core.transfers_of("Joint").await, [None]);
+    assert_eq!(
+        result.not_linked,
+        [NotLinkedTransaction {
+            account_name: "Joint".to_owned(),
+            transaction_date: NaiveDate::from_ymd_opt(2026, 3, 5).unwrap(),
+            amount: Amount(5_000_000),
+            candidates: 1,
+        }]
+    );
+}
+
+#[tokio::test]
+async fn test_imp320_e3_group_with_no_note_is_listed_with_its_candidates() {
+    let core = started().await;
+    let dir = moves_folder(&[
+        ("Courant", &[moved("D", "50,00", "")]),
+        ("Joint", &[moved("C", "50,00", "")]),
+        ("Livret", &[moved("C", "50,00", "")]),
+    ]);
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(result.transfers_linked, 0);
+    let listed: Vec<(&str, u32)> = result
+        .not_linked
+        .iter()
+        .map(|t| (t.account_name.as_str(), t.candidates))
+        .collect();
+    assert_eq!(listed, [("Courant", 2), ("Joint", 1), ("Livret", 1)]);
 }

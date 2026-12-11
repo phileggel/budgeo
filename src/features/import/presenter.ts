@@ -1,4 +1,10 @@
-import type { ImportError, ImportLine, ImportRefusalReason, ImportResult } from "../../bindings";
+import type {
+  ImportError,
+  ImportLine,
+  ImportRefusalReason,
+  ImportResult,
+  NotLinkedTransaction,
+} from "../../bindings";
 
 /**
  * IMV-090, IMV-120, IMV-150: the message of an import refused or that could not finish. A
@@ -117,4 +123,20 @@ export function summaryLines(result: ImportResult): [string, Record<string, [str
       },
     ],
   ];
+}
+
+/**
+ * IMV-200: the transfers not linked, by account name in the alphabetical order of the
+ * interface's language (UXC-140), then by transaction date.
+ */
+export function notLinkedInOrder(
+  notLinked: NotLinkedTransaction[],
+  language: string,
+): NotLinkedTransaction[] {
+  const collator = new Intl.Collator(language);
+  return [...notLinked].sort(
+    (a, b) =>
+      collator.compare(a.account_name, b.account_name) ||
+      a.transaction_date.localeCompare(b.transaction_date),
+  );
 }

@@ -9,7 +9,6 @@ import { fromCents, shownCents } from "../../ui/amounts";
 import {
   accountHeading,
   categoryLabel,
-  dateFormatter,
   type Filters,
   nextSort,
   readFilters,
@@ -62,9 +61,44 @@ function transaction(
     cheque_number: null,
     note: null,
     running_balance: 9_000_000,
+    transfer: null,
     ...extra,
   };
 }
+
+/** The accounts the transfers name: Courant and Livret, in one account group. */
+function overviewOf(names: Record<string, string>): AccountsOverview {
+  return {
+    account_groups: [
+      {
+        account_group_id: "g1",
+        name: "Banques",
+        position: 1,
+        account_group_total: { real_balance: 0, bank_balance: 0 },
+        accounts: Object.entries(names).map(([account_id, name], at) => ({
+          account_id,
+          name,
+          account_group_id: "g1",
+          position: at + 1,
+          account_type: "current",
+          bank_id: null,
+          holder_ids: [],
+          account_number: null,
+          note: null,
+          opening_date: "2026-11-01",
+          opening_balance: 0,
+          overdraft_limit: null,
+          left_out_of_totals: false,
+          account_state: "open",
+          real_balance: 0,
+          bank_balance: 0,
+        })),
+      },
+    ],
+    overall_total: { real_balance: 0, bank_balance: 0 },
+  };
+}
+const accounts = overviewOf({ a1: "Courant", a2: "Livret" });
 
 describe("transactions presenter (TRV-010)", () => {
   it("TRV-010: a category shows its last two levels; a top category, its name alone", () => {
@@ -79,11 +113,6 @@ describe("transactions presenter (TRV-010)", () => {
     expect(statusLabel("entered")).toBeNull();
     expect(statusLabel("cleared")).toBe("transactions.cleared");
     expect(statusLabel("reconciled")).toBe("transactions.reconciled");
-  });
-
-  it("TRV-010: a date shows in the interface's language", () => {
-    expect(dateFormatter("fr")("2026-11-02")).toBe("02/11/2026");
-    expect(dateFormatter("en-GB")("2026-11-28")).toBe("28/11/2026");
   });
 
   it("TRV-010: each transaction is named from the payees, categories and payment methods", () => {
@@ -112,6 +141,7 @@ describe("transactions presenter (TRV-010)", () => {
       nodes,
       methods,
       { income: "Revenus", expense: "Dépenses" },
+      accounts,
     );
     expect(rows).toEqual([
       {
@@ -120,6 +150,7 @@ describe("transactions presenter (TRV-010)", () => {
         date: "2026-11-02",
         payee: "Marché couvert",
         category: "Logement › Énergie",
+        transfer: null,
         lines: [],
         categoryPaths: ["Dépenses › Maison › Logement › Énergie"],
         paymentMethod: "Carte",
@@ -133,6 +164,7 @@ describe("transactions presenter (TRV-010)", () => {
         date: "2026-11-02",
         payee: "",
         category: "",
+        transfer: null,
         lines: [],
         categoryPaths: [],
         paymentMethod: "",
@@ -141,6 +173,43 @@ describe("transactions presenter (TRV-010)", () => {
         balance: 11_500_000,
       },
     ]);
+  });
+
+  it("TRV-270-E1, TRV-270-E2: a transfer names the account on its other side, in place of its category", () => {
+    const rows = transactionRows(
+      [
+        transaction("t1", {
+          amount: -50_000_000,
+          transfer: { side: "outgoing", other_account_id: "a2" },
+        }),
+        transaction("t2", {
+          amount: 50_000_000,
+          transfer: { side: "incoming", other_account_id: "a1" },
+        }),
+      ],
+      [],
+      nodes,
+      [],
+      { income: "Revenus", expense: "Dépenses" },
+      accounts,
+    );
+    expect(rows.map((r) => [r.category, r.transfer])).toEqual([
+      ["", { side: "outgoing", account: "Livret" }],
+      ["", { side: "incoming", account: "Courant" }],
+    ]);
+  });
+
+  it("TRV-080-E1: a renamed account renames the transfer that shows it", () => {
+    const outgoing = transaction("t1", {
+      amount: -50_000_000,
+      transfer: { side: "outgoing", other_account_id: "a2" },
+    });
+    const kinds = { income: "Revenus", expense: "Dépenses" };
+    const renamed = overviewOf({ a1: "Courant", a2: "Épargne" });
+    expect(transactionRows([outgoing], [], nodes, [], kinds, renamed)[0].transfer).toEqual({
+      side: "outgoing",
+      account: "Épargne",
+    });
   });
 
   it("TRV-010: the heading names the account and its account group", () => {
@@ -198,6 +267,7 @@ function row(
     date,
     payee,
     category: levels.slice(-2).join(" › "),
+    transfer: null,
     lines: [],
     categoryPaths: path === "" ? [] : [path],
     paymentMethod,
@@ -373,6 +443,31 @@ describe("filters and sorts (TRV-140 to TRV-190)", () => {
       "t2",
       "t1",
       "t3",
+    ]);
+  });
+});
+
+describe("transfers in the filters and the sort (TRV-160, TRV-190)", () => {
+  const transfer: TransactionRow = {
+    ...row(5, "2026-11-30", "", "", "Virement", -50_000, "entered"),
+    transfer: { side: "outgoing", account: "Livret" },
+  };
+  const withTransfer = [...rows, transfer];
+
+  it("TRV-160-E6: typing Transfer in the category filter shows no transfer", () => {
+    const filters = { ...START_FILTERS, category: "Virement" };
+    expect(shownRows(withTransfer, filters, START_SORT, "fr").map((r) => r.id)).toEqual([]);
+  });
+
+  it("TRV-190-E4: by category, a transfer comes last with the uncategorised", () => {
+    const sort = { column: "category", descending: false } as const;
+    expect(shownRows(withTransfer, START_FILTERS, sort, "fr").map((r) => r.id)).toEqual([
+      "t1",
+      "t3",
+      "t4",
+      "t0",
+      "t2",
+      "t5",
     ]);
   });
 });

@@ -253,7 +253,15 @@
     "inAccounts_other": "dans {{count, number}} comptes",
     "transactionsAlreadyThere_one": "{{count, number}} compte a déjà ses transactions : laissé tel quel.",
     "transactionsAlreadyThere_other": "{{count, number}} comptes ont déjà leurs transactions : laissés tels quels.",
-    "invalidTransaction": "La transaction de la ligne {{line}} ne peut pas être importée."
+    "invalidTransaction": "La transaction de la ligne {{line}} ne peut pas être importée.",
+    "transfersLinked_one": "{{count, number}} virement lié entre deux comptes.",
+    "transfersLinked_other": "{{count, number}} virements liés entre deux comptes.",
+    "noOtherSide_one": "{{count, number}} virement n'a pas de contrepartie dans les comptes importés : laissé en transaction simple.",
+    "noOtherSide_other": "{{count, number}} virements n'ont pas de contrepartie dans les comptes importés : laissés en transactions simples.",
+    "notLinkedCount_one": "{{count, number}} virement non lié : laissé en transaction simple",
+    "notLinkedCount_other": "{{count, number}} virements non liés : laissés en transactions simples",
+    "candidates_one": "{{count, number}} transaction pourrait être sa contrepartie.",
+    "candidates_other": "{{count, number}} transactions pourraient être sa contrepartie."
   },
   "payees": {
     "title": "Tiers",
@@ -328,6 +336,8 @@
     "filterMaxAmount": "Montant maximum",
     "filterStatuses": "Statuts des transactions",
     "split_one": "Ventilée · {{count}} ligne",
-    "split_other": "Ventilée · {{count}} lignes"
+    "split_other": "Ventilée · {{count}} lignes",
+    "transferTo": "Virement vers {{account}}",
+    "transferFrom": "Virement de {{account}}"
   }
 }

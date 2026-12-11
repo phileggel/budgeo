@@ -175,6 +175,7 @@ function transaction(
     cheque_number: null,
     note: null,
     running_balance: fromCents(balance),
+    transfer: null,
     ...extra,
   };
 }
@@ -426,6 +427,42 @@ describe("view transactions (TRV)", () => {
     await waitFor(() => expect(row("t3")).not.toBeInTheDocument());
     // UXC-100: the selected transaction gone, the one before it is selected.
     expect(row("t2")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("TRV-270-E1, TRV-080-E1: a transfer names the account on its other side, renamed without asking", async () => {
+    let changed: (changes: Changes) => void = () => {};
+    vi.mocked(sharedGateway.onChanges).mockImplementation(async (onChanges) => {
+      changed = onChanges;
+      return () => {};
+    });
+    const savings = { ...overview.account_groups[0].accounts[0], account_id: "a2", name: "Livret" };
+    const withSavings = (name: string): AccountsOverview => ({
+      ...overview,
+      account_groups: [
+        {
+          ...overview.account_groups[0],
+          accounts: [overview.account_groups[0].accounts[0], { ...savings, name }],
+        },
+      ],
+    });
+    gateway.getAccounts.mockResolvedValue(withSavings("Livret"));
+    await shown({
+      ...list,
+      transactions: [
+        transaction("v", "2026-11-02", -50_000, 50_000, {
+          transfer: { side: "outgoing", other_account_id: "a2" },
+        }),
+      ],
+    });
+    expect(within(row("v") as HTMLElement).getByText("Virement vers Livret")).toHaveClass("italic");
+    gateway.getAccounts.mockResolvedValue(withSavings("Épargne"));
+    await act(async () =>
+      changed({
+        changes: [{ domain: "accounts", account_id: "a2", facts: ["account_renamed"] }],
+        everything: false,
+      }),
+    );
+    expect(await screen.findByText("Virement vers Épargne")).toBeInTheDocument();
   });
 
   it("TRV-080: the filters and the sort stay when the core's data changes", async () => {

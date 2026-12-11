@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT transaction_id, transaction_date, value_date, payee_id,\n                      payment_method_id, amount, transaction_status, cheque_number, note,\n                      ? + SUM(amount) OVER (\n                          ORDER BY transaction_date, sequence\n                          ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n                      ) AS \"running_balance!: i64\"\n               FROM \"transaction\"\n               WHERE account_id = ?\n               ORDER BY transaction_date, sequence",
+  "query": "SELECT t.transaction_id, t.transaction_date, t.value_date, t.payee_id,\n                      t.payment_method_id, t.amount, t.transaction_status, t.cheque_number,\n                      t.note,\n                      ? + SUM(t.amount) OVER (\n                          ORDER BY t.transaction_date, t.sequence\n                          ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n                      ) AS \"running_balance!: i64\",\n                      incoming.account_id AS \"to_account: String\",\n                      outgoing.account_id AS \"from_account: String\"\n               FROM \"transaction\" t\n               LEFT JOIN transfer sent ON sent.outgoing_transaction_id = t.transaction_id\n               LEFT JOIN \"transaction\" incoming\n                   ON incoming.transaction_id = sent.incoming_transaction_id\n               LEFT JOIN transfer received ON received.incoming_transaction_id = t.transaction_id\n               LEFT JOIN \"transaction\" outgoing\n                   ON outgoing.transaction_id = received.outgoing_transaction_id\n               WHERE t.account_id = ?\n               ORDER BY t.transaction_date, t.sequence",
   "describe": {
     "columns": [
       {
@@ -107,6 +107,28 @@
         "ordinal": 9,
         "type_info": "Integer",
         "origin": "Expression"
+      },
+      {
+        "name": "to_account: String",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transaction",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "name": "from_account: String",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transaction",
+            "name": "account_id"
+          }
+        }
       }
     ],
     "parameters": {
@@ -122,8 +144,10 @@
       false,
       true,
       true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "469d9a23429af7801cd7efdf9d9586bea7c2e1afc52afcc339ed6c60687808eb"
+  "hash": "02609304e4410a5290b14508d60d9994ace309faf4b2c8b2b0743433f331e5ca"
 }

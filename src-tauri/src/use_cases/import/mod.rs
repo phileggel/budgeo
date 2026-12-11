@@ -6,6 +6,7 @@
 pub mod api;
 mod exports;
 pub mod folder;
+mod transfers;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -17,7 +18,8 @@ use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
 use crate::context::accounts::domain::{
-    AccountBook, AccountGroupId, AccountId, AccountType, Language, NewAccount, name_key_of,
+    AccountBook, AccountGroupId, AccountId, AccountType, Amount as AccountsAmount, Language,
+    NewAccount, name_key_of,
 };
 use crate::context::accounts::error::{AccountsError, Refusal as AccountsRefusal};
 use crate::context::accounts::repository::AccountsRepository;
@@ -37,8 +39,8 @@ use crate::context::payees::repository::PayeesRepository;
 use crate::context::payees::service::PayeesService;
 use crate::context::transactions::domain::{
     AccountId as TransactionsAccountId, Amount, CategoryId as TransactionsCategoryId,
-    NewTransaction, PayeeId as TransactionsPayeeId, TransactionLine, TransactionStatus,
-    name_too_long as payment_method_name_too_long,
+    NewTransaction, PayeeId as TransactionsPayeeId, TransactionId, TransactionLine,
+    TransactionStatus, name_too_long as payment_method_name_too_long,
 };
 use crate::context::transactions::error::TransactionsError;
 use crate::context::transactions::repository::TransactionsRepository;
@@ -186,7 +188,26 @@ pub struct ImportResult {
     pub accounts_with_imported_transactions: u32,
     /// The accounts whose transactions were already there (IMP-220).
     pub accounts_with_transactions_already_there: u32,
+    /// IMP-310.
+    pub transfers_linked: u32,
+    /// The moves between two accounts with no candidate (IMP-330).
+    pub transactions_with_no_other_side: u32,
+    /// The moves between two accounts not linked though they have a candidate, in the order
+    /// the import brought them (IMP-330).
+    pub not_linked: Vec<NotLinkedTransaction>,
     pub refused: Vec<ImportRefusal>,
+}
+
+/// A move between two accounts that the import did not link though it has a candidate
+/// (IMP-130, IMP-330).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct NotLinkedTransaction {
+    /// Its account's name.
+    pub account_name: String,
+    pub transaction_date: NaiveDate,
+    pub amount: AccountsAmount,
+    /// Its number of candidates (IMP-310).
+    pub candidates: u32,
 }
 
 /// How far the import has gone: account exports gone through, of how many (IMP-140).
@@ -246,6 +267,9 @@ where
     let mut result = ImportResult::default();
     let mut filed = Vec::new();
     let mut placed = Vec::new();
+    // The accounts' names, which the moves' notes may hold, and the not linked show (IMP-320,
+    // IMP-330).
+    let mut account_names: HashMap<TransactionsAccountId, String> = HashMap::new();
     let accounts_change = domains
         .accounts
         .stage_plan(|book| {
@@ -253,6 +277,13 @@ where
                 plan_accounts(book, files, report, language, today, progress, &mut result)?;
             filed = planned.filed;
             placed = planned.placed;
+            account_names = placed
+                .iter()
+                .filter_map(|(id, _)| {
+                    let account = book.account(id)?;
+                    Some((TransactionsAccountId(id.0.clone()), account.name.clone()))
+                })
+                .collect();
             Ok(planned.publications)
         })
         .await
@@ -311,7 +342,7 @@ where
         .stage_import()
         .await
         .map_err(|error| failed("the transactions cannot be read", &error))?;
-    bring_transactions(
+    let brought = bring_transactions(
         &mut import,
         &bringing,
         &category_ids,
@@ -319,6 +350,8 @@ where
         &mut result,
     )
     .map_err(|error| failed("the transactions cannot be planned", &error))?;
+    link_transfers(&mut import, &brought, &account_names, &mut result)
+        .map_err(|error| failed("the transfers cannot be planned", &error))?;
     let mut work = domains
         .storage
         .begin()
@@ -516,15 +549,28 @@ fn plan_transaction_payees(
     Ok(facts)
 }
 
+/// A transaction the import brought that its account export marks as a move between two
+/// accounts (IMP-310).
+struct Brought<'a> {
+    id: TransactionId,
+    account: &'a TransactionsAccountId,
+    date: NaiveDate,
+    amount: i64,
+    plain_line: bool,
+    note: Option<&'a str>,
+}
+
 /// IMP-210 to IMP-260, IMP-290: each transaction of the exports to bring, in their order, with
-/// its payee, its payment method and its transaction lines.
-fn bring_transactions<T: TransactionsRepository>(
+/// its payee, its payment method and its transaction lines. The moves between two accounts it
+/// brought, in that order (IMP-310).
+fn bring_transactions<'a, T: TransactionsRepository>(
     import: &mut TransactionsImport<'_, T>,
-    bringing: &[(TransactionsAccountId, AccountExport)],
+    bringing: &'a [(TransactionsAccountId, AccountExport)],
     category_ids: &HashMap<String, CategoryId>,
     payee_ids: &HashMap<String, PayeeId>,
     result: &mut ImportResult,
-) -> Result<(), TransactionsError> {
+) -> Result<Vec<Brought<'a>>, TransactionsError> {
+    let mut brought = Vec::new();
     for (account, export) in bringing {
         // IMP-220: an account that received a transaction since the first read keeps them.
         if import.has_transactions(account) {
@@ -557,7 +603,8 @@ fn bring_transactions<T: TransactionsRepository>(
                     amount: Amount(line.amount),
                     note: line.note.map(str::to_owned),
                 })
-                .collect();
+                .collect::<Vec<_>>();
+            let plain_line = matches!(lines.as_slice(), [line] if line.category_id.is_none());
             // IMP-260.
             let transaction_status = if transaction.reconciled {
                 TransactionStatus::Reconciled
@@ -566,7 +613,7 @@ fn bring_transactions<T: TransactionsRepository>(
             } else {
                 TransactionStatus::Entered
             };
-            import.add(NewTransaction {
+            let id = import.add(NewTransaction {
                 account_id: account.clone(),
                 transaction_date,
                 value_date: transaction.value_date,
@@ -578,6 +625,16 @@ fn bring_transactions<T: TransactionsRepository>(
                 note: transaction.note.clone(),
                 lines,
             })?;
+            if transaction.between_accounts {
+                brought.push(Brought {
+                    id,
+                    account,
+                    date: transaction_date,
+                    amount,
+                    plain_line,
+                    note: transaction.note.as_deref(),
+                });
+            }
             result.transactions_imported += 1;
             received = true;
         }
@@ -585,6 +642,47 @@ fn bring_transactions<T: TransactionsRepository>(
             result.accounts_with_imported_transactions += 1;
         }
     }
+    Ok(brought)
+}
+
+/// IMP-310 to IMP-330: the transfers among the moves the import brought, linked with
+/// TRX-260's and TRX-270's limits; the others counted or listed.
+fn link_transfers<T: TransactionsRepository>(
+    import: &mut TransactionsImport<'_, T>,
+    brought: &[Brought<'_>],
+    account_names: &HashMap<TransactionsAccountId, String>,
+    result: &mut ImportResult,
+) -> Result<(), TransactionsError> {
+    let name_of =
+        |account: &TransactionsAccountId| account_names.get(account).map_or("", String::as_str);
+    let moves: Vec<transfers::Move<'_>> = brought
+        .iter()
+        .map(|one| transfers::Move {
+            account: one.account,
+            account_name: name_of(one.account),
+            date: one.date,
+            amount: one.amount,
+            plain_line: one.plain_line,
+            note: one.note,
+        })
+        .collect();
+    let links = transfers::link_moves(&moves);
+    for &(outgoing, incoming) in &links.linked {
+        import.link(&brought[outgoing].id, &brought[incoming].id)?;
+    }
+    result.transfers_linked = u32::try_from(links.linked.len()).unwrap_or(u32::MAX);
+    result.transactions_with_no_other_side =
+        u32::try_from(links.no_other_side.len()).unwrap_or(u32::MAX);
+    result.not_linked = links
+        .not_linked
+        .iter()
+        .map(|&(at, candidates)| NotLinkedTransaction {
+            account_name: name_of(brought[at].account).to_owned(),
+            transaction_date: brought[at].date,
+            amount: AccountsAmount(brought[at].amount),
+            candidates,
+        })
+        .collect();
     Ok(())
 }
 

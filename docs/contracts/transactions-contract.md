@@ -1,6 +1,6 @@
 # Transactions contract
 
-> Last updated by: `core/transactions.md` (TRX-010 to TRX-250), `core/import.md` (IMP-210, IMP-250), `core/accounts.md` (ACC-310, ACC-330, ACC-340), `surfaces/frontend/transactions.md` (TRV-010, TRV-060, TRV-080, TRV-160, TRV-190, TRV-240 to TRV-260), `surfaces/frontend/accounts.md` (ACV-160, ACV-170, ACV-530, ACV-540, ACV-550), #86, #94, #88, #138, #139
+> Last updated by: `core/transactions.md` (TRX-010 to TRX-280), `core/import.md` (IMP-210, IMP-250, IMP-310), `core/accounts.md` (ACC-310, ACC-330, ACC-340), `surfaces/frontend/transactions.md` (TRV-010, TRV-060, TRV-080, TRV-160, TRV-190, TRV-240 to TRV-270), `surfaces/frontend/accounts.md` (ACV-160, ACV-170, ACV-530, ACV-540, ACV-550), #86, #94, #88, #138, #139, #140
 
 ## Commands
 
@@ -22,6 +22,10 @@
   `TransactionsError`.
 - A transaction's category is its transaction lines' (TRX-120, TRX-220 to TRX-250);
   `AccountTransaction` carries its lines, in their order (TRX-225).
+- A transaction in a transfer carries its side and the account of the transfer's other
+  transaction (TRX-260, TRX-280); the window shows that account's name from `get_accounts`
+  (`accounts-contract.md`), so a renamed account renames the transfer it shows (TRV-080,
+  TRV-270).
 - A transaction holds its payee and payment method, and its lines' categories, by their
   identities; the window
   shows their names from `get_payees` (`payees-contract.md`), `get_categories`
@@ -40,7 +44,10 @@
   `payment_method_not_found` before anything else is checked (TRX-210).
 - No command creates or changes a transaction yet (TRX-140; the entry #21). The import
   creates them (`import_former_software`, `accounts-contract.md`, IMP-210), with TRX-140's
-  limits, and the payment methods they name that do not exist (IMP-250).
+  limits, and the payment methods they name that do not exist (IMP-250). No command creates a
+  transfer yet (TRX-260; the entry #23): the import links them (IMP-310), with TRX-260's and
+  TRX-270's limits. No command removes a transaction yet (TRX-290): the import's replacing
+  (IMP-226, #141) brings it, with the event `transfer_removed`.
 - The transactions' sums give the accounts' balances and totals (`get_accounts`,
   `accounts-contract.md`); their counts give the payees' transaction counts (`get_payees`,
   `delete_payee`, `payees-contract.md`) and refuse a category's deletion (`delete_category`,
@@ -59,11 +66,16 @@
   `payment_method_id: Option<PaymentMethodId>` (none: no payment method), `amount: Amount` (positive when the money came in, TRX-020),
   `transaction_status: TransactionStatus`, `cheque_number: Option<String>` (none: no cheque
   number, TRX-030), `note: Option<String>` (none: no note, TRX-100), `running_balance: Amount`
-  (TRX-050). `AccountId`, `Amount` and `Date` are the accounts contract's, `PayeeId` the
+  (TRX-050), `transfer: Option<TransactionTransfer>` (none: a plain transaction, TRX-260). `AccountId`, `Amount` and `Date` are the accounts contract's, `PayeeId` the
   payees contract's, `CategoryId` the categories contract's.
 - **`AccountTransactionLine`**: a transaction line as the window reads it: `category_id:
   Option<CategoryId>` (none: no category, TRX-120), `amount: Amount` (TRX-230). Its note is
   not read (TRV-255).
+- **`TransactionTransfer`**: the transfer a transaction is in, as the window reads it:
+  `side: TransferSide`, `other_account_id: AccountId`, the account of the transfer's other
+  transaction (TRX-280).
+- **`TransferSide`**: `outgoing`, `incoming`: whether the transaction is the transfer's outgoing
+  or incoming transaction (TRX-260).
 - **`AccountTransactions`**: `account_id: AccountId`, `real_balance: Amount` (ACC-330),
   `bank_balance: Amount` (ACC-340), `transactions: Vec<AccountTransaction>` in transaction
   order (TRX-040).
@@ -72,7 +84,9 @@
 - **`TransactionRefusal`** (`Refusal` in the core): `name_empty`, `name_too_long`,
   `name_taken` (TRX-090); `cheque_number_too_long` (TRX-030), `note_too_long` (TRX-100,
   TRX-245), `no_transaction_line` (TRX-220), `transaction_lines_amount` (TRX-230), which no
-  command returns yet (TRX-140).
+  command returns yet (TRX-140); `transfer_same_account`, `transfer_amounts`,
+  `already_in_a_transfer`, `transfer_transaction_missing` (TRX-260), `transfer_lines`
+  (TRX-270), which no command returns yet (the import links only what they admit, IMP-310).
 - **`TransactionsError`**, by its `code`:
   - `refused`, with `refusals: Vec<TransactionRefusal>`, exactly one (TRX-090);
   - `account_not_found`: the account asked for does not exist (TRX-080, ACC-310);
@@ -85,11 +99,13 @@
   Option<AccountId>, facts: Vec<TransactionFact> }` (the README, § Across domains):
   `account_id` is the account whose transactions the write changed, none when it touched no
   one account's transactions (a payment method). The import publishes one `Change` with
-  `transactions_imported` for each account that received a transaction, and one with no
-  `account_id` for the payment methods it created (IMP-210, IMP-250). When `account_id` is set, the window reads
+  `transactions_imported` for each account that received a transaction, one with no
+  `account_id` for the payment methods it created (IMP-210, IMP-250), and one with no
+  `account_id` holding `transfers_linked` once in a run that links a transfer (IMP-310). When `account_id` is set, the window reads
   that account's transactions again, the accounts' balances, the payees' counts and the payment
   methods' counts. When it is none, it reads the payment methods (`get_payment_methods`) again,
-  and no account's transactions, which hold a payment method by its identity.
+  and no account's transactions, which hold a payment method by its identity; with
+  `transfers_linked`, it also reads every account's transactions again.
 - **`TransactionFact`** (`Fact` in the core): one of the event names below.
 
 ## Events
@@ -102,6 +118,7 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
 | `payment_method_renamed` | TRX-160              |
 | `payment_method_deleted` | TRX-170              |
 | `transactions_imported`  | IMP-210              |
+| `transfers_linked`       | IMP-310              |
 
 ## Changelog
 
@@ -130,3 +147,7 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
 - 2026-12-06 — `AccountTransaction.category_id` is replaced by `lines`, each an
   `AccountTransactionLine`, from `core/transactions.md` (TRX-120, TRX-220, TRX-225, TRX-230)
   and `surfaces/frontend/transactions.md` (TRV-160, TRV-190, TRV-240 to TRV-260) (#139).
+- 2026-12-11 — a transaction in a transfer: `AccountTransaction.transfer`,
+  `TransactionTransfer`, `TransferSide`, new `TransactionRefusal` codes and the event
+  `transfers_linked`, from `core/transactions.md` (TRX-260 to TRX-280), `core/import.md`
+  (IMP-310) and `surfaces/frontend/transactions.md` (TRV-080, TRV-270) (#140).

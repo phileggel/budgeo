@@ -13,8 +13,9 @@ export type TransactionsState =
 
 /**
  * An account's transactions in the view `transactions` (TRV-010), named from the payees, the
- * categories and the payment methods, from the window's cache (ADR-002): the core's changes
- * mark those readings stale, and the view shows them again without the owner asking (TRV-080).
+ * categories, the payment methods and the accounts, from the window's cache (ADR-002): the
+ * core's changes mark those readings stale, and the view shows them again without the owner
+ * asking (TRV-080).
  */
 export function useTransactions(accountId: AccountId): {
   heading: { name: string; group: string } | null;
@@ -58,13 +59,17 @@ export function useTransactions(accountId: AccountId): {
 
   const rows = useMemo(
     () =>
-      transactions.data && payees.data && nodes.data && methods.data
-        ? transactionRows(transactions.data.transactions, payees.data, nodes.data, methods.data, {
-            income,
-            expense,
-          })
+      transactions.data && payees.data && nodes.data && methods.data && overview.data
+        ? transactionRows(
+            transactions.data.transactions,
+            payees.data,
+            nodes.data,
+            methods.data,
+            { income, expense },
+            overview.data,
+          )
         : null,
-    [transactions.data, payees.data, nodes.data, methods.data, income, expense],
+    [transactions.data, payees.data, nodes.data, methods.data, overview.data, income, expense],
   );
 
   let state: TransactionsState;

@@ -41,6 +41,9 @@ const result: ImportResult = {
   transactions_imported: 1,
   accounts_with_imported_transactions: 1,
   accounts_with_transactions_already_there: 0,
+  transfers_linked: 0,
+  transactions_with_no_other_side: 0,
+  not_linked: [],
   refused: [
     { what: "Abîmé", at: null, reason: { code: "unreadable", line: 12 } },
     { what: "Cinquième niveau", at: null, reason: { code: "too_deep" } },
@@ -153,6 +156,78 @@ describe("the dialog import", () => {
   it("IMV-170-E2: with no account that already has its transactions, no line says so", async () => {
     const dialog = await imported(result);
     expect(within(dialog).queryByText(/déjà (ses|leurs) transactions/)).toBeNull();
+  });
+
+  it("IMV-180-E1: the transfers linked are counted", async () => {
+    const dialog = await imported({ ...result, transfers_linked: 1_840 });
+    expect(within(dialog).getByText(/^1\s840 virements liés entre deux comptes\.$/)).toBeVisible();
+  });
+
+  it("IMV-180-E2: with no move between two accounts, no line speaks of transfers", async () => {
+    const dialog = await imported(result);
+    expect(within(dialog).queryByText(/virement/)).toBeNull();
+  });
+
+  it("IMV-190-E1: the transfers with no other side are counted", async () => {
+    const dialog = await imported({ ...result, transactions_with_no_other_side: 35 });
+    expect(
+      within(dialog).getByText(
+        "35 virements n'ont pas de contrepartie dans les comptes importés : laissés en transactions simples.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("IMV-200-E1: each transfer not linked shows its account, date, amount and candidates, by account then date", async () => {
+    const dialog = await imported({
+      ...result,
+      not_linked: [
+        {
+          account_name: "Livret",
+          transaction_date: "2026-03-05",
+          amount: 50_000_000,
+          candidates: 1,
+        },
+        {
+          account_name: "Courant",
+          transaction_date: "2026-03-05",
+          amount: -50_000_000,
+          candidates: 2,
+        },
+        {
+          account_name: "Compte joint",
+          transaction_date: "2026-03-05",
+          amount: 50_000_000,
+          candidates: 1,
+        },
+      ],
+    });
+    expect(
+      within(dialog).getByText("3 virements non liés : laissés en transactions simples"),
+    ).toBeVisible();
+    const items = within(dialog).getAllByRole("listitem");
+    const first = items[0];
+    expect(first).toHaveAttribute("id", "import-not-linked-0");
+    expect(first).toHaveTextContent("Compte joint");
+    const current = items[1];
+    expect(current).toHaveTextContent("Courant");
+    expect(current).toHaveTextContent("05/03/2026");
+    expect(current.textContent?.replace(/\s/g, " ")).toContain("−500,00 €");
+    expect(current).toHaveTextContent("2 transactions pourraient être sa contrepartie.");
+    expect(items[2]).toHaveTextContent("1 transaction pourrait être sa contrepartie.");
+  });
+
+  it("IMV-200: the transfers not linked of one account come by transaction date", async () => {
+    const one = { account_name: "Courant", amount: -5_000_000, candidates: 2 };
+    const dialog = await imported({
+      ...result,
+      not_linked: [
+        { ...one, transaction_date: "2026-03-05" },
+        { ...one, transaction_date: "2025-11-20" },
+      ],
+    });
+    const items = within(dialog).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("20/11/2025");
+    expect(items[1]).toHaveTextContent("05/03/2026");
   });
 
   it("IMV-110-E1: an export refused for a transaction names that transaction's line", async () => {
