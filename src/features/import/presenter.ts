@@ -126,6 +126,21 @@ export function summaryLines(result: ImportResult): [string, Record<string, [str
 }
 
 /**
+ * IMV-260: the parts of the line of the accounts that already had their transactions, when at
+ * least one was replaced; none otherwise, where IMV-170 holds.
+ */
+export function replacedParts(result: ImportResult): Record<string, [string, number]> | null {
+  const left = result.accounts_with_transactions_already_there;
+  const replaced = result.accounts_with_transactions_replaced;
+  if (replaced === 0) return null;
+  return {
+    accounts: ["import.hadTransactionsAccounts", left + replaced],
+    replaced: ["import.replaced", replaced],
+    left: ["import.left", left],
+  };
+}
+
+/**
  * IMV-200: the transfers not linked, by account name in the alphabetical order of the
  * interface's language (UXC-140), then by transaction date.
  */

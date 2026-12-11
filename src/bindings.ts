@@ -353,8 +353,10 @@ export type ImportResult = {
 	transactions_imported: number,
 	/**  The accounts that received a transaction (IMP-210). */
 	accounts_with_imported_transactions: number,
-	/**  The accounts whose transactions were already there (IMP-220). */
+	/**  The accounts whose transactions were already there and left as they are (IMP-220). */
 	accounts_with_transactions_already_there: number,
+	/**  The accounts whose transactions were replaced (IMP-226). */
+	accounts_with_transactions_replaced: number,
 	/**  IMP-310. */
 	transfers_linked: number,
 	/**  The moves between two accounts with no candidate (IMP-330). */
@@ -483,6 +485,16 @@ export type Place = { at: "top"; kind: CategoryKind } | { at: "under"; category_
 /**  One refused value (ACC-020, ACC-170 to ACC-200, ACC-310). */
 export type Refusal = "name_empty" | "name_too_long" | "name_taken" | "account_number_too_long" | "account_number_taken" | "note_too_long" | "negative_overdraft_limit" | "holder_repeated" | "account_group_unknown" | "bank_unknown" | "holder_unknown";
 
+/**  An account the import asks about (IMP-225, IMV-250). */
+export type ReplaceOffer = {
+	account_id: AccountId,
+	account_name: string,
+	/**  The number of transactions the account has. */
+	transaction_count: number,
+	/**  The number of transactions its account export holds. */
+	export_transaction_count: number,
+};
+
 /**  The real balance and the bank balance of a set of accounts. */
 export type Totals = {
 	real_balance: Amount,
@@ -494,7 +506,11 @@ export type TransactionFact = "payment_method_created" | "payment_method_renamed
 /**  IMP-210: once for each account that receives a transaction. */
 "transactions_imported" | 
 /**  IMP-310: once in an import that links at least one transfer. */
-"transfers_linked";
+"transfers_linked" | 
+/**  IMP-226: once for each account whose transactions are replaced. */
+"transactions_replaced" | 
+/**  TRX-290, IMP-226: once for each transfer removed. */
+"transfer_removed";
 
 /**  A transaction's identity. */
 export type TransactionId = string;

@@ -127,6 +127,10 @@ pub enum Fact {
     TransactionsImported,
     /// IMP-310: once in an import that links at least one transfer.
     TransfersLinked,
+    /// IMP-226: once for each account whose transactions are replaced.
+    TransactionsReplaced,
+    /// TRX-290, IMP-226: once for each transfer removed.
+    TransferRemoved,
 }
 
 #[cfg(test)]

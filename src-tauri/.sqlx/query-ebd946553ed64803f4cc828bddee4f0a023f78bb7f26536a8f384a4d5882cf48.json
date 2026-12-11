@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM transfer\n               WHERE outgoing_transaction_id IN\n                       (SELECT transaction_id FROM \"transaction\" WHERE account_id = ?1)\n                  OR incoming_transaction_id IN\n                       (SELECT transaction_id FROM \"transaction\" WHERE account_id = ?1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "ebd946553ed64803f4cc828bddee4f0a023f78bb7f26536a8f384a4d5882cf48"
+}

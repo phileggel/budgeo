@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT f.outgoing_transaction_id, f.incoming_transaction_id,\n                      outgoing.account_id AS outgoing_account, incoming.account_id AS incoming_account\n               FROM transfer f\n               JOIN \"transaction\" outgoing ON outgoing.transaction_id = f.outgoing_transaction_id\n               JOIN \"transaction\" incoming ON incoming.transaction_id = f.incoming_transaction_id\n               WHERE outgoing.account_id = ?1 OR incoming.account_id = ?1\n               ORDER BY outgoing.sequence",
+  "describe": {
+    "columns": [
+      {
+        "name": "outgoing_transaction_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transfer",
+            "name": "outgoing_transaction_id"
+          }
+        }
+      },
+      {
+        "name": "incoming_transaction_id",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transfer",
+            "name": "incoming_transaction_id"
+          }
+        }
+      },
+      {
+        "name": "outgoing_account",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transaction",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "name": "incoming_account",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transaction",
+            "name": "account_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f8c53513869c7f70420730d1633ce57f9648378904a7600f0a6f5727e51cddac"
+}

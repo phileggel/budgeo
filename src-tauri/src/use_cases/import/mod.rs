@@ -186,8 +186,10 @@ pub struct ImportResult {
     pub transactions_imported: u32,
     /// The accounts that received a transaction (IMP-210).
     pub accounts_with_imported_transactions: u32,
-    /// The accounts whose transactions were already there (IMP-220).
+    /// The accounts whose transactions were already there and left as they are (IMP-220).
     pub accounts_with_transactions_already_there: u32,
+    /// The accounts whose transactions were replaced (IMP-226).
+    pub accounts_with_transactions_replaced: u32,
     /// IMP-310.
     pub transfers_linked: u32,
     /// The moves between two accounts with no candidate (IMP-330).
@@ -208,6 +210,17 @@ pub struct NotLinkedTransaction {
     pub amount: AccountsAmount,
     /// Its number of candidates (IMP-310).
     pub candidates: u32,
+}
+
+/// An account the import asks about (IMP-225, IMV-250).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct ReplaceOffer {
+    pub account_id: AccountId,
+    pub account_name: String,
+    /// The number of transactions the account has.
+    pub transaction_count: u32,
+    /// The number of transactions its account export holds.
+    pub export_transaction_count: u32,
 }
 
 /// How far the import has gone: account exports gone through, of how many (IMP-140).
@@ -241,15 +254,73 @@ pub struct Domains<'a, A, C, P, T> {
     pub transactions: &'a TransactionsService<T>,
 }
 
+/// IMP-225: the accounts the import of the folder asks about, in the alphabetical order of their
+/// names (UXC-140): those that exist and have at least one transaction, whose account export
+/// is not refused. The accounts are planned as the import plans them, and nothing is saved.
+pub async fn replace_offers<A, C, P, T>(
+    domains: Domains<'_, A, C, P, T>,
+    folder: &Path,
+    language: Language,
+    today: NaiveDate,
+    progress: impl FnMut(ImportProgress),
+) -> Result<Vec<ReplaceOffer>, ImportError>
+where
+    A: AccountsRepository,
+    C: CategoriesRepository,
+    P: PayeesRepository,
+    T: TransactionsRepository,
+{
+    let Folder { files, report, .. } = read_folder(folder)?;
+    let counts = domains
+        .transactions
+        .counts_by_account()
+        .await
+        .map_err(|error| failed("the transactions cannot be read", &error))?;
+    let mut offers = Vec::new();
+    // The plan is dropped unsaved: it only says which accounts the import would bring into.
+    let _unsaved = domains
+        .accounts
+        .stage_plan(|book| {
+            let mut result = ImportResult::default();
+            let planned =
+                plan_accounts(book, files, report, language, today, progress, &mut result)?;
+            for (id, export) in planned.placed {
+                let Some(&transaction_count) = counts.get(&TransactionsAccountId(id.0.clone()))
+                else {
+                    continue;
+                };
+                let Some(account) = book.account(&id) else {
+                    // The plan placed it in the book: never absent.
+                    tracing::error!(target: logging::IMPORT, "a planned account is not in the book");
+                    continue;
+                };
+                offers.push(ReplaceOffer {
+                    account_name: account.name.clone(),
+                    account_id: id,
+                    transaction_count,
+                    export_transaction_count: u32::try_from(export.transactions.len())
+                        .unwrap_or(u32::MAX),
+                });
+            }
+            Ok(Vec::new())
+        })
+        .await
+        .map_err(|error| failed("the accounts cannot be planned", &error))?;
+    offers.sort_by(|a, b| alphabetical(&a.account_name, &b.account_name));
+    Ok(offers)
+}
+
 /// Imports the account groups, the accounts, the category tree, the payees and the
-/// transactions of the folder's exports (IMP-010 to IMP-300): planned on the account book, the
+/// transactions of the folder's exports (IMP-010 to IMP-330): planned on the account book, the
 /// tree, the payees and the transactions, then saved together on one unit of work, or not at
-/// all.
+/// all. The transactions of the accounts of `replaced` that the import asks about are replaced
+/// (IMP-226); those of the others it asks about are left as they are (IMP-220).
 pub async fn import_former_software<A, C, P, T>(
     domains: Domains<'_, A, C, P, T>,
     folder: &Path,
     language: Language,
     today: NaiveDate,
+    replaced: &[AccountId],
     progress: impl FnMut(ImportProgress),
 ) -> Result<ImportResult, ImportError>
 where
@@ -296,14 +367,20 @@ where
         .accounts_with_transactions()
         .await
         .map_err(|error| failed("the transactions cannot be read", &error))?;
+    // IMP-226: an account the owner replaces is brought as one with no transaction.
     let mut bringing: Vec<(TransactionsAccountId, AccountExport)> = Vec::new();
+    let mut replacing = Vec::new();
     for (account, export) in placed {
+        let chosen = replaced.contains(&account);
         let account = TransactionsAccountId(account.0);
-        if with_transactions.contains(&account) {
+        if with_transactions.contains(&account) && !chosen {
             result.accounts_with_transactions_already_there += 1;
-        } else {
-            bringing.push((account, export));
+            continue;
         }
+        if chosen {
+            replacing.push(account.clone());
+        }
+        bringing.push((account, export));
     }
     let mut category_ids = HashMap::new();
     let categories_change = domains
@@ -342,6 +419,15 @@ where
         .stage_import()
         .await
         .map_err(|error| failed("the transactions cannot be read", &error))?;
+    for account in &replacing {
+        let had_transactions = import
+            .replace(account)
+            .await
+            .map_err(|error| failed("the transactions cannot be read", &error))?;
+        if had_transactions {
+            result.accounts_with_transactions_replaced += 1;
+        }
+    }
     let brought = bring_transactions(
         &mut import,
         &bringing,
