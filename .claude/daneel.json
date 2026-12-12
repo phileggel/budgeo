@@ -17,7 +17,7 @@
     "i18n_import": "src/i18n/config.ts"
   },
   "review": {
-    "glossary": "docs/spec/glossary.md",
+    "glossary": "docs/ubiquitous-language.md",
     "rules": {
       "backend": ["docs/backend-rules.md", "docs/test-rules.md"],
       "frontend": ["docs/frontend-rules.md", "docs/test-rules.md"],
@@ -36,7 +36,10 @@
       "docs/adr/README.md"
     ]
   },
-  "run-batch": {
+  "arch-check": {
+    "components": ["Button", "Checkbox", "TextField"]
+  },
+  "release": {
     "release_check": "harness",
     "version_files": [
       "package.json",

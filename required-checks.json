@@ -1,6 +1,7 @@
 {
   "checks": [
     "quality / Quality",
+    "Common rules",
     "Lanes touched by the diff",
     "reviewer-backend",
     "reviewer-arch",
