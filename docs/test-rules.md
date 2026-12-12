@@ -22,6 +22,7 @@
 - **Storage tests**: a repository against a real SQLite database in memory, with the
   migrations applied.
 - **Flow tests**: a command or a use case from input to stored result, in `src-tauri/tests/`.
-- A test is named `test_<subject>_<condition>_<outcome>`.
+- A test is named `test_<subject>_<condition>_<outcome>`; one that plays a scenario of the
+  spec has the scenario's ID as its subject (`test_imp_s1_<condition>_<outcome>`).
 - The test that writes the bindings keeps the name `export_bindings`: `just generate-types`
   runs it by that name.
