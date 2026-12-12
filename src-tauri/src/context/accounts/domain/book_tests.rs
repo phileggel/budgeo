@@ -2,18 +2,18 @@
 
 use std::collections::HashMap;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 
 use super::*;
 use crate::context::accounts::error::{AccountsError, EntityKind, Refusal};
 
-fn day(y: i32, m: u32, d: u32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(y, m, d).unwrap()
+fn day(y: i16, m: i8, d: i8) -> Date {
+    Date::new(y, m, d).unwrap()
 }
 
-const TODAY: (i32, u32, u32) = (2026, 11, 28);
+const TODAY: (i16, i8, i8) = (2026, 11, 28);
 
-fn today() -> NaiveDate {
+fn today() -> Date {
     day(TODAY.0, TODAY.1, TODAY.2)
 }
 

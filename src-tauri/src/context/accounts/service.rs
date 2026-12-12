@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use tokio::sync::{Mutex, MutexGuard};
 
 use super::domain::{
@@ -176,11 +176,7 @@ impl<R: AccountsRepository> AccountsService<R> {
         self.change(|book| book.delete_holder(id), none).await
     }
 
-    pub async fn create_account(
-        &self,
-        account: NewAccount,
-        today: NaiveDate,
-    ) -> Outcome<AccountId> {
+    pub async fn create_account(&self, account: NewAccount, today: Date) -> Outcome<AccountId> {
         self.change(
             |book| book.create_account(account, today),
             |id| Some(id.clone()),

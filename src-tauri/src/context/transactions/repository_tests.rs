@@ -18,8 +18,8 @@ async fn repository() -> SqliteTransactionsRepository {
     SqliteTransactionsRepository::new(pool)
 }
 
-fn day(text: &str) -> NaiveDate {
-    NaiveDate::parse_from_str(text, "%Y-%m-%d").expect("a date")
+fn day(text: &str) -> Date {
+    Date::strptime("%Y-%m-%d", text).expect("a date")
 }
 
 fn transaction(account: &str, date: &str, amount: i64, status: TransactionStatus) -> Transaction {
@@ -283,7 +283,7 @@ async fn test_trv060_ten_thousand_lines_are_read_well_under_a_second() {
     let start = day("2000-01-01");
     let seeded: Vec<Transaction> = (0..10_000)
         .map(|i| Transaction {
-            transaction_date: start + chrono::Days::new(i / 3),
+            transaction_date: start + jiff::Span::new().days(i64::from(i / 3)),
             ..transaction(
                 "compte-tilleul",
                 "2000-01-01",

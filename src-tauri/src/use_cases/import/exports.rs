@@ -3,7 +3,7 @@
 //! category report (fixed-width text), and the payee export (CSV). All are in Windows-1252,
 //! whatever their declaration says, and the XML leaves `&` unescaped.
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use quick_xml::Reader;
 use quick_xml::events::Event;
 
@@ -14,7 +14,7 @@ use crate::context::categories::domain::Kind;
 pub(crate) struct AccountExport {
     pub name: String,
     /// The transaction date of its earliest transaction; none when it holds no transaction.
-    pub earliest: Option<NaiveDate>,
+    pub earliest: Option<Date>,
     /// Its transactions, in its order (IMP-215).
     pub transactions: Vec<ExportTransaction>,
 }
@@ -44,8 +44,8 @@ pub(crate) struct ExportTransaction {
     /// The line where it starts in the export, from 1 (IMP-300).
     pub line: u32,
     /// None when the export gives none, or one it cannot read (IMP-300).
-    pub date: Option<NaiveDate>,
-    pub value_date: Option<NaiveDate>,
+    pub date: Option<Date>,
+    pub value_date: Option<Date>,
     /// None when blank (IMP-240).
     pub payee: Option<String>,
     /// None when blank (IMP-250).
@@ -265,7 +265,7 @@ pub(crate) fn read_account_export(stem: &str, text: &str) -> Result<AccountExpor
                 };
                 let filled = || Some(value.trim().to_owned()).filter(|v| !v.is_empty());
                 let note = || Some(value.clone()).filter(|v| !v.trim().is_empty());
-                let day = || NaiveDate::parse_from_str(value.trim(), "%d/%m/%Y").ok();
+                let day = || Date::strptime("%d/%m/%Y", value.trim()).ok();
                 if ends(&["OPERATIONS", "TIERS"]) {
                     transaction.payee = filled();
                 } else if ends(&["OPERATIONS", "COMPTE", "LIBELLE"]) {
@@ -578,16 +578,16 @@ mod tests {
             read_account_export("fichier", text),
             Ok(AccountExport {
                 name: "Joint & co".to_owned(),
-                earliest: NaiveDate::from_ymd_opt(2015, 1, 2),
+                earliest: Date::new(2015, 1, 2).ok(),
                 transactions: vec![
                     ExportTransaction {
                         line: 1,
-                        date: NaiveDate::from_ymd_opt(2019, 3, 14),
+                        date: Date::new(2019, 3, 14).ok(),
                         ..ExportTransaction::default()
                     },
                     ExportTransaction {
                         line: 1,
-                        date: NaiveDate::from_ymd_opt(2015, 1, 2),
+                        date: Date::new(2015, 1, 2).ok(),
                         ..ExportTransaction::default()
                     },
                 ],
@@ -745,8 +745,8 @@ mod tests {
             export.transactions,
             [ExportTransaction {
                 line: 2,
-                date: NaiveDate::from_ymd_opt(2026, 3, 7),
-                value_date: NaiveDate::from_ymd_opt(2026, 3, 9),
+                date: Date::new(2026, 3, 7).ok(),
+                value_date: Date::new(2026, 3, 9).ok(),
                 payee: Some("Pharmacie du Saule".to_owned()),
                 payment_method: Some("Chèque".to_owned()),
                 // IMP-230: the euro value, not the 100 francs; negative, the money went out.

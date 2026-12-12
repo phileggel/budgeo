@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::future::Future;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use sqlx::SqlitePool;
 
 use super::domain::{
@@ -144,7 +144,7 @@ impl AccountsRepository for SqliteAccountsRepository {
                 bank_id: row.bank_id.map(BankId),
                 account_number: row.account_number,
                 note: row.note,
-                opening_date: NaiveDate::parse_from_str(&row.opening_date, "%Y-%m-%d")
+                opening_date: Date::strptime("%Y-%m-%d", &row.opening_date)
                     .map_err(|_| corrupt("account.opening_date"))?,
                 opening_balance: Amount(row.opening_balance),
                 overdraft_limit: row.overdraft_limit.map(Amount),
@@ -234,7 +234,7 @@ impl AccountsRepository for SqliteAccountsRepository {
             let position = i64::from(account.position);
             let account_type = account.account_type.code();
             let bank_id = account.bank_id.as_ref().map(|bank| bank.0.as_str());
-            let opening_date = account.opening_date.format("%Y-%m-%d").to_string();
+            let opening_date = account.opening_date.strftime("%Y-%m-%d").to_string();
             let overdraft_limit = account.overdraft_limit.map(|limit| limit.0);
             let left_out_of_totals = i64::from(account.left_out_of_totals);
             let account_state = account.account_state.code();
@@ -393,8 +393,8 @@ mod tests {
         SqliteAccountsRepository::new(pool)
     }
 
-    fn today() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 11, 28).unwrap()
+    fn today() -> Date {
+        Date::new(2026, 11, 28).unwrap()
     }
 
     #[tokio::test]

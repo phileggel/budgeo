@@ -11,7 +11,7 @@ mod transfers;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use serde::Serialize;
 use specta::Type;
 use unicode_normalization::UnicodeNormalization;
@@ -206,7 +206,7 @@ pub struct ImportResult {
 pub struct NotLinkedTransaction {
     /// Its account's name.
     pub account_name: String,
-    pub transaction_date: NaiveDate,
+    pub transaction_date: Date,
     pub amount: AccountsAmount,
     /// Its number of candidates (IMP-310).
     pub candidates: u32,
@@ -261,7 +261,7 @@ pub async fn replace_offers<A, C, P, T>(
     domains: Domains<'_, A, C, P, T>,
     folder: &Path,
     language: Language,
-    today: NaiveDate,
+    today: Date,
     progress: impl FnMut(ImportProgress),
 ) -> Result<Vec<ReplaceOffer>, ImportError>
 where
@@ -319,7 +319,7 @@ pub async fn import_former_software<A, C, P, T>(
     domains: Domains<'_, A, C, P, T>,
     folder: &Path,
     language: Language,
-    today: NaiveDate,
+    today: Date,
     replaced: &[AccountId],
     progress: impl FnMut(ImportProgress),
 ) -> Result<ImportResult, ImportError>
@@ -640,7 +640,7 @@ fn plan_transaction_payees(
 struct Brought<'a> {
     id: TransactionId,
     account: &'a TransactionsAccountId,
-    date: NaiveDate,
+    date: Date,
     amount: i64,
     plain_line: bool,
     note: Option<&'a str>,
@@ -795,7 +795,7 @@ fn plan_accounts(
     files: Vec<Read>,
     report: Vec<ReportGroup>,
     language: Language,
-    today: NaiveDate,
+    today: Date,
     mut progress: impl FnMut(ImportProgress),
     result: &mut ImportResult,
 ) -> Result<PlannedAccounts, AccountsError> {
@@ -1006,7 +1006,7 @@ fn plan_accounts(
 /// The account book as the import changes it, with its result and its facts.
 struct AccountsPlan<'a> {
     book: &'a mut AccountBook,
-    today: NaiveDate,
+    today: Date,
     result: &'a mut ImportResult,
     publications: Publications,
     placed: Vec<(AccountId, AccountExport)>,

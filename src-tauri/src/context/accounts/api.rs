@@ -18,8 +18,8 @@ fn without_facts<T>(outcome: Outcome<T>) -> Result<T, AccountsError> {
     Ok(outcome?.0)
 }
 
-fn today() -> chrono::NaiveDate {
-    chrono::Local::now().date_naive()
+fn today() -> jiff::civil::Date {
+    jiff::Zoned::now().date()
 }
 
 #[tauri::command(rename_all = "snake_case")]

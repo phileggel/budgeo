@@ -7,7 +7,7 @@
 
 pub mod api;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use serde::Serialize;
 use specta::Type;
 
@@ -30,8 +30,8 @@ use crate::context::transactions::service::TransactionsService;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 pub struct AccountTransaction {
     pub transaction_id: TransactionId,
-    pub transaction_date: NaiveDate,
-    pub value_date: Option<NaiveDate>,
+    pub transaction_date: Date,
+    pub value_date: Option<Date>,
     pub payee_id: Option<PayeeId>,
     /// Its transaction lines, one or more, in their order (TRX-220, TRX-225).
     pub lines: Vec<AccountTransactionLine>,

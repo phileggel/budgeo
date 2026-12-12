@@ -26,7 +26,7 @@ use budgeo_lib::use_cases::import::{
     Domains, ImportError, ImportLine, ImportProgress, ImportRefusalReason, ImportResult,
     NotLinkedTransaction, ReplaceOffer, import_former_software, replace_offers,
 };
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use sqlx::SqlitePool;
 use sqlx::sqlite::SqlitePoolOptions;
 use tempfile::TempDir;
@@ -185,8 +185,8 @@ async fn started() -> Core {
     started_on(&ChangeBus::default()).await
 }
 
-fn today() -> NaiveDate {
-    NaiveDate::from_ymd_opt(2026, 11, 30).unwrap()
+fn today() -> Date {
+    Date::new(2026, 11, 30).unwrap()
 }
 
 /// A file written in the former software's encoding (Windows-1252).
@@ -348,10 +348,7 @@ async fn test_imp070_listed_accounts_are_created_open_in_their_group_with_no_hol
     assert_eq!(joint.name, "Compte joint");
     assert_eq!(joint.account_state, AccountState::Open);
     assert!(joint.holder_ids.is_empty());
-    assert_eq!(
-        joint.opening_date,
-        NaiveDate::from_ymd_opt(2015, 1, 2).unwrap()
-    );
+    assert_eq!(joint.opening_date, Date::new(2015, 1, 2).unwrap());
     // IMP-050: "Epargne court terme" is the first start's "Épargne court terme".
     assert_eq!(group("Épargne court terme").accounts[0].name, "Livret");
     assert_eq!(result.account_groups_created, 1);
@@ -980,7 +977,7 @@ async fn test_imp040_a_listed_account_with_no_export_is_created_with_no_transact
         .iter()
         .map(|a| (a.name.as_str(), a.opening_date))
         .collect();
-    let earliest = NaiveDate::from_ymd_opt(2003, 1, 1).unwrap();
+    let earliest = Date::new(2003, 1, 1).unwrap();
     assert_eq!(created, [("Courant", earliest), ("Sans export", today())]);
 }
 
@@ -1877,8 +1874,8 @@ impl Core {
             .map(|one| {
                 let t = one.transaction;
                 Read {
-                    date: t.transaction_date.format("%d/%m/%Y").to_string(),
-                    value_date: t.value_date.map(|d| d.format("%d/%m/%Y").to_string()),
+                    date: t.transaction_date.strftime("%d/%m/%Y").to_string(),
+                    value_date: t.value_date.map(|d| d.strftime("%d/%m/%Y").to_string()),
                     payee: t.payee_id.map(|id| {
                         let payee = payees.iter().find(|p| p.payee_id.0 == id.0);
                         payee.unwrap().name.clone()
@@ -2119,7 +2116,7 @@ async fn test_imp220_e2_an_existing_account_with_no_transaction_receives_its_exp
         .find(|a| a.name == "Courant")
         .unwrap()
         .opening_date;
-    assert!(NaiveDate::from_ymd_opt(2026, 1, 5).unwrap() < opening);
+    assert!(Date::new(2026, 1, 5).unwrap() < opening);
     assert_eq!(
         (
             result.already_there,
@@ -2808,7 +2805,7 @@ async fn test_imp320_e2_imp330_note_decides_and_the_one_left_is_listed() {
         result.not_linked,
         [NotLinkedTransaction {
             account_name: "Joint".to_owned(),
-            transaction_date: NaiveDate::from_ymd_opt(2026, 3, 5).unwrap(),
+            transaction_date: Date::new(2026, 3, 5).unwrap(),
             amount: Amount(5_000_000),
             candidates: 1,
         }]

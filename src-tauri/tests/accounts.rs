@@ -12,7 +12,7 @@ use budgeo_lib::context::transactions::repository::SqliteTransactionsRepository;
 use budgeo_lib::context::transactions::service::TransactionsService;
 use budgeo_lib::unit_of_work::Storage;
 use budgeo_lib::use_cases::first_start;
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use sqlx::SqlitePool;
 use sqlx::sqlite::SqlitePoolOptions;
 
@@ -20,8 +20,8 @@ async fn service() -> (AccountsService<SqliteAccountsRepository>, FirstStart) {
     service_on(&ChangeBus::default()).await
 }
 
-fn today() -> NaiveDate {
-    NaiveDate::from_ymd_opt(2026, 11, 28).unwrap()
+fn today() -> Date {
+    Date::new(2026, 11, 28).unwrap()
 }
 
 #[tokio::test]

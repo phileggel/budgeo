@@ -66,7 +66,7 @@ impl Transfer {
 
 #[cfg(test)]
 mod tests {
-    use chrono::NaiveDate;
+    use jiff::civil::date;
 
     use super::*;
     use crate::context::transactions::domain::{
@@ -83,7 +83,7 @@ mod tests {
         };
         Transaction::new(NewTransaction {
             account_id: AccountId(account.to_owned()),
-            transaction_date: NaiveDate::from_ymd_opt(2026, 3, 5).unwrap_or_default(),
+            transaction_date: date(2026, 3, 5),
             value_date: None,
             payee_id: None,
             payment_method_id: None,

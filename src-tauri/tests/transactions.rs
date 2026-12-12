@@ -31,7 +31,7 @@ use budgeo_lib::unit_of_work::Storage;
 use budgeo_lib::use_cases::payee_categories::PayeeCategories;
 use budgeo_lib::use_cases::payee_transactions::PayeeTransactions;
 use budgeo_lib::use_cases::{account_balances, account_transactions, first_start};
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use sqlx::SqlitePool;
 use sqlx::sqlite::SqlitePoolOptions;
 use tokio::sync::broadcast::Receiver;
@@ -87,8 +87,8 @@ async fn core() -> Core {
     }
 }
 
-fn day(text: &str) -> NaiveDate {
-    NaiveDate::parse_from_str(text, "%Y-%m-%d").expect("a date")
+fn day(text: &str) -> Date {
+    Date::strptime("%Y-%m-%d", text).expect("a date")
 }
 
 fn published(receiver: &mut Receiver<Change>) -> Vec<Change> {
@@ -334,7 +334,8 @@ async fn test_trv060_ten_thousand_transactions_are_read_well_under_a_second() {
     let current = account(&core, "Compte Tilleul", 1, 0).await;
     let seeded: Vec<Transaction> = (0..10_000_u64)
         .map(|i| Transaction {
-            transaction_date: day("2000-01-01") + chrono::Days::new(i / 4),
+            transaction_date: day("2000-01-01")
+                + jiff::Span::new().days(i64::try_from(i / 4).expect("a few days")),
             payee_id: Some(trx::PayeeId(format!("payee-{}", i % 50))),
             lines: vec![line(
                 Some(trx::CategoryId(format!("category-{}", i % 30))),
