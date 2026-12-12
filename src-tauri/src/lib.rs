@@ -142,6 +142,7 @@ pub fn run() -> Result<(), tauri::Error> {
             newer::install_newer_version,
             use_cases::import::api::get_import_folder,
             use_cases::import::api::choose_import_folder,
+            use_cases::import::api::get_replace_offers,
             use_cases::import::api::import_former_software,
             first_start::prepare_first_start,
             account_balances::get_accounts,
@@ -234,6 +235,7 @@ mod bindings {
             .register::<newer_version::DownloadProgress>()
             .register::<newer_version::NewerVersionError>()
             .register::<crate::use_cases::import::ImportResult>()
+            .register::<crate::use_cases::import::ReplaceOffer>()
             .register::<crate::use_cases::import::ImportProgress>()
             .register::<crate::use_cases::import::ImportError>();
         specta_typescript::Typescript::default()

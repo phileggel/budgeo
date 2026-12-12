@@ -77,6 +77,26 @@ pub trait TransactionsRepository: Send + Sync {
         &self,
     ) -> impl Future<Output = Result<HashSet<AccountId>, TransactionsError>> + Send;
 
+    /// The number of transactions each account has (IMP-225); an account with none is absent.
+    fn counts_by_account(
+        &self,
+    ) -> impl Future<Output = Result<HashMap<AccountId, u32>, TransactionsError>> + Send;
+
+    /// The transfers one of the account's transactions is in (TRX-290), each with the accounts
+    /// of its outgoing and its incoming transaction.
+    fn transfers_of_account(
+        &self,
+        account: &AccountId,
+    ) -> impl Future<Output = Result<Vec<(Transfer, AccountId, AccountId)>, TransactionsError>> + Send;
+
+    /// Removes on `work`, which the caller commits, every transaction of the account, its
+    /// transaction lines, and every transfer one of them is in (TRX-290, IMP-226).
+    fn remove_account_transactions_in(
+        &self,
+        work: &mut UnitOfWork,
+        account: &AccountId,
+    ) -> impl Future<Output = Result<(), TransactionsError>> + Send;
+
     /// The sums of each account's transactions (ACC-330, ACC-340); an account with none is
     /// absent.
     fn sums_by_account(
@@ -355,6 +375,83 @@ impl TransactionsRepository for SqliteTransactionsRepository {
             .execute(work.connection())
             .await?;
         }
+        Ok(())
+    }
+
+    async fn counts_by_account(&self) -> Result<HashMap<AccountId, u32>, TransactionsError> {
+        let rows = sqlx::query!(
+            r#"SELECT account_id, COUNT(*) AS "count: i64" FROM "transaction" GROUP BY account_id"#
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|row| {
+                let count = u32::try_from(row.count).map_err(|_| corrupt("transaction count"))?;
+                Ok((AccountId(row.account_id), count))
+            })
+            .collect()
+    }
+
+    async fn transfers_of_account(
+        &self,
+        account: &AccountId,
+    ) -> Result<Vec<(Transfer, AccountId, AccountId)>, TransactionsError> {
+        let rows = sqlx::query!(
+            r#"SELECT f.outgoing_transaction_id, f.incoming_transaction_id,
+                      outgoing.account_id AS outgoing_account, incoming.account_id AS incoming_account
+               FROM transfer f
+               JOIN "transaction" outgoing ON outgoing.transaction_id = f.outgoing_transaction_id
+               JOIN "transaction" incoming ON incoming.transaction_id = f.incoming_transaction_id
+               WHERE outgoing.account_id = ?1 OR incoming.account_id = ?1
+               ORDER BY outgoing.sequence"#,
+            account.0,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                (
+                    Transfer {
+                        outgoing: TransactionId(row.outgoing_transaction_id),
+                        incoming: TransactionId(row.incoming_transaction_id),
+                    },
+                    AccountId(row.outgoing_account),
+                    AccountId(row.incoming_account),
+                )
+            })
+            .collect())
+    }
+
+    async fn remove_account_transactions_in(
+        &self,
+        work: &mut UnitOfWork,
+        account: &AccountId,
+    ) -> Result<(), TransactionsError> {
+        // No cascade (the migration of the transfers): the transfers first, then the lines.
+        sqlx::query!(
+            r#"DELETE FROM transfer
+               WHERE outgoing_transaction_id IN
+                       (SELECT transaction_id FROM "transaction" WHERE account_id = ?1)
+                  OR incoming_transaction_id IN
+                       (SELECT transaction_id FROM "transaction" WHERE account_id = ?1)"#,
+            account.0,
+        )
+        .execute(work.connection())
+        .await?;
+        sqlx::query!(
+            r#"DELETE FROM transaction_line WHERE transaction_id IN
+                   (SELECT transaction_id FROM "transaction" WHERE account_id = ?)"#,
+            account.0,
+        )
+        .execute(work.connection())
+        .await?;
+        sqlx::query!(
+            r#"DELETE FROM "transaction" WHERE account_id = ?"#,
+            account.0
+        )
+        .execute(work.connection())
+        .await?;
         Ok(())
     }
 

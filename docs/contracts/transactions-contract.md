@@ -1,6 +1,6 @@
 # Transactions contract
 
-> Last updated by: `core/transactions.md` (TRX-010 to TRX-280), `core/import.md` (IMP-210, IMP-250, IMP-310), `core/accounts.md` (ACC-310, ACC-330, ACC-340), `surfaces/frontend/transactions.md` (TRV-010, TRV-060, TRV-080, TRV-160, TRV-190, TRV-240 to TRV-270), `surfaces/frontend/accounts.md` (ACV-160, ACV-170, ACV-530, ACV-540, ACV-550), #86, #94, #88, #138, #139, #140
+> Last updated by: `core/transactions.md` (TRX-010 to TRX-290), `core/import.md` (IMP-210, IMP-226, IMP-250, IMP-310), `core/accounts.md` (ACC-310, ACC-330, ACC-340), `surfaces/frontend/transactions.md` (TRV-010, TRV-060, TRV-080, TRV-160, TRV-190, TRV-240 to TRV-270), `surfaces/frontend/accounts.md` (ACV-160, ACV-170, ACV-530, ACV-540, ACV-550), #86, #94, #88, #138, #139, #140, #141
 
 ## Commands
 
@@ -47,7 +47,7 @@
   limits, and the payment methods they name that do not exist (IMP-250). No command creates a
   transfer yet (TRX-260; the entry #23): the import links them (IMP-310), with TRX-260's and
   TRX-270's limits. No command removes a transaction yet (TRX-290): the import's replacing
-  (IMP-226, #141) brings it, with the event `transfer_removed`.
+  does (IMP-226), with the event `transfer_removed`.
 - The transactions' sums give the accounts' balances and totals (`get_accounts`,
   `accounts-contract.md`); their counts give the payees' transaction counts (`get_payees`,
   `delete_payee`, `payees-contract.md`) and refuse a category's deletion (`delete_category`,
@@ -101,7 +101,11 @@
   one account's transactions (a payment method). The import publishes one `Change` with
   `transactions_imported` for each account that received a transaction, one with no
   `account_id` for the payment methods it created (IMP-210, IMP-250), and one with no
-  `account_id` holding `transfers_linked` once in a run that links a transfer (IMP-310). When `account_id` is set, the window reads
+  `account_id` holding `transfers_linked` once in a run that links a transfer (IMP-310). Before
+  them, it publishes one with `transactions_replaced` for each account whose transactions it
+  replaces (IMP-226), and one with `transfer_removed` for each transfer it removes, whose
+  `account_id` is the account of the transaction the transfer leaves (TRX-290), or, when the
+  replacing removes both of its transactions, the account of its outgoing one. When `account_id` is set, the window reads
   that account's transactions again, the accounts' balances, the payees' counts and the payment
   methods' counts. When it is none, it reads the payment methods (`get_payment_methods`) again,
   and no account's transactions, which hold a payment method by its identity; with
@@ -119,6 +123,8 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
 | `payment_method_deleted` | TRX-170              |
 | `transactions_imported`  | IMP-210              |
 | `transfers_linked`       | IMP-310              |
+| `transactions_replaced`  | IMP-226              |
+| `transfer_removed`       | TRX-290, IMP-226     |
 
 ## Changelog
 
@@ -151,3 +157,5 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
   `TransactionTransfer`, `TransferSide`, new `TransactionRefusal` codes and the event
   `transfers_linked`, from `core/transactions.md` (TRX-260 to TRX-280), `core/import.md`
   (IMP-310) and `surfaces/frontend/transactions.md` (TRV-080, TRV-270) (#140).
+- 2026-12-12 — the events `transactions_replaced` and `transfer_removed`, from
+  `core/transactions.md` (TRX-290) and `core/import.md` (IMP-226) (#141).

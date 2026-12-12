@@ -34,6 +34,7 @@ import type {
   PaymentMethodId,
   PaymentMethodSummary,
   Place,
+  ReplaceOffer,
 } from "./bindings";
 
 export const commands = {
@@ -44,11 +45,21 @@ export const commands = {
   installNewerVersion: (): Promise<null> => invoke("install_newer_version"),
   getImportFolder: (): Promise<string | null> => invoke("get_import_folder"),
   chooseImportFolder: (): Promise<string | null> => invoke("choose_import_folder"),
-  importFormerSoftware: (
+  getReplaceOffers: (
     language: Language,
     onProgress: (progress: ImportProgress) => void,
+  ): Promise<ReplaceOffer[]> =>
+    invoke("get_replace_offers", { language, on_progress: new Channel(onProgress) }),
+  importFormerSoftware: (
+    language: Language,
+    replaced: AccountId[],
+    onProgress: (progress: ImportProgress) => void,
   ): Promise<ImportResult> =>
-    invoke("import_former_software", { language, on_progress: new Channel(onProgress) }),
+    invoke("import_former_software", {
+      language,
+      replaced,
+      on_progress: new Channel(onProgress),
+    }),
   prepareFirstStart: (language: Language): Promise<null> =>
     invoke("prepare_first_start", { language }),
   getAccounts: (): Promise<AccountsOverview> => invoke("get_accounts"),

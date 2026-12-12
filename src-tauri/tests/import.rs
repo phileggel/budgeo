@@ -24,7 +24,7 @@ use budgeo_lib::unit_of_work::{Storage, UnitOfWork};
 use budgeo_lib::use_cases::first_start;
 use budgeo_lib::use_cases::import::{
     Domains, ImportError, ImportLine, ImportProgress, ImportRefusalReason, ImportResult,
-    NotLinkedTransaction, import_former_software,
+    NotLinkedTransaction, ReplaceOffer, import_former_software, replace_offers,
 };
 use chrono::NaiveDate;
 use sqlx::SqlitePool;
@@ -77,6 +77,39 @@ impl<A: AccountsRepository> Core<A> {
         core
     }
 
+    fn domains(
+        &self,
+    ) -> Domains<
+        '_,
+        A,
+        SqliteCategoriesRepository,
+        SqlitePayeesRepository,
+        SqliteTransactionsRepository,
+    > {
+        Domains {
+            storage: &self.storage,
+            accounts: &self.accounts,
+            categories: &self.categories,
+            payees: &self.payees,
+            transactions: &self.transactions,
+        }
+    }
+
+    /// The transactions context's identity of the account of this name.
+    async fn transactions_account(&self, name: &str) -> trx::AccountId {
+        let overview = self.accounts.accounts(&Default::default()).await.unwrap();
+        let id = overview
+            .account_groups
+            .iter()
+            .flat_map(|g| &g.accounts)
+            .find(|a| a.name == name)
+            .unwrap()
+            .account_id
+            .0
+            .clone();
+        trx::AccountId(id)
+    }
+
     async fn run(&self, folder: &Path) -> Result<ImportResult, ImportError> {
         self.run_with(folder, |_| {}).await
     }
@@ -86,14 +119,49 @@ impl<A: AccountsRepository> Core<A> {
         folder: &Path,
         progress: impl FnMut(ImportProgress),
     ) -> Result<ImportResult, ImportError> {
-        let domains = Domains {
-            storage: &self.storage,
-            accounts: &self.accounts,
-            categories: &self.categories,
-            payees: &self.payees,
-            transactions: &self.transactions,
-        };
-        import_former_software(domains, folder, Language::Fr, today(), progress).await
+        import_former_software(self.domains(), folder, Language::Fr, today(), &[], progress).await
+    }
+
+    /// The import, replacing the transactions of the accounts of these names (IMP-226).
+    async fn run_replacing(
+        &self,
+        folder: &Path,
+        names: &[&str],
+    ) -> Result<ImportResult, ImportError> {
+        let overview = self.accounts.accounts(&Default::default()).await.unwrap();
+        let replaced: Vec<_> = overview
+            .account_groups
+            .iter()
+            .flat_map(|g| &g.accounts)
+            .filter(|a| names.contains(&a.name.as_str()))
+            .map(|a| a.account_id.clone())
+            .collect();
+        assert_eq!(replaced.len(), names.len());
+        import_former_software(
+            self.domains(),
+            folder,
+            Language::Fr,
+            today(),
+            &replaced,
+            |_| {},
+        )
+        .await
+    }
+
+    /// The accounts the import asks about (IMP-225): each name, its count, its export's.
+    async fn offers(&self, folder: &Path) -> Vec<(String, u32, u32)> {
+        replace_offers(self.domains(), folder, Language::Fr, today(), |_| {})
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|offer: ReplaceOffer| {
+                (
+                    offer.account_name,
+                    offer.transaction_count,
+                    offer.export_transaction_count,
+                )
+            })
+            .collect()
     }
 
     /// Every category's name, in the tree's order of the view (CAT-100).
@@ -2763,4 +2831,255 @@ async fn test_imp320_e3_group_with_no_note_is_listed_with_its_candidates() {
         .map(|t| (t.account_name.as_str(), t.candidates))
         .collect();
     assert_eq!(listed, [("Courant", 2), ("Joint", 1), ("Livret", 1)]);
+}
+
+#[tokio::test]
+async fn test_imp225_e1_e2_the_import_asks_about_each_account_that_has_transactions_by_name() {
+    let core = started().await;
+    let dir = moves_folder(&[
+        ("Livret", &[paid("1,00")]),
+        ("Courant", &[paid("1,00"), paid("2,00")]),
+        ("Joint", &[paid("1,00")]),
+        ("Vide", &[]),
+    ]);
+    core.run(dir.path()).await.unwrap();
+    // Each export now holds one more; Joint's holds a transaction with no date (IMP-300).
+    let undated = Op {
+        date: "",
+        ..paid("1,00")
+    };
+    write(
+        dir.path(),
+        "Livret.xml",
+        &ops_export("Livret", &[paid("1,00"), paid("3,00")]),
+    );
+    write(
+        dir.path(),
+        "Courant.xml",
+        &ops_export("Courant", &[paid("1,00"), paid("2,00"), paid("3,00")]),
+    );
+    write(
+        dir.path(),
+        "Joint.xml",
+        &ops_export("Joint", &[paid("1,00"), undated]),
+    );
+    write(dir.path(), "Vide.xml", &ops_export("Vide", &[paid("1,00")]));
+    write(
+        dir.path(),
+        "Nouveau.xml",
+        &ops_export("Nouveau", &[paid("1,00")]),
+    );
+    let before = core.transactions_of("Courant").await;
+    // IMP-225-E2: by name; IMP-225-E1: none about Joint, whose export is refused; none about
+    // an account with no transaction or a new one.
+    assert_eq!(
+        core.offers(dir.path()).await,
+        [("Courant".to_owned(), 2, 3), ("Livret".to_owned(), 1, 2)]
+    );
+    // Asking saves nothing.
+    assert_eq!(core.transactions_of("Courant").await, before);
+    assert!(core.transactions_of("Nouveau").await.is_empty());
+    assert!(!core.account_names().await.contains(&"Nouveau".to_owned()));
+    // An account the import does not ask about is left as it is, even named to be replaced.
+    let joint = core.transactions_of("Joint").await;
+    core.run_replacing(dir.path(), &["Joint"]).await.unwrap();
+    assert_eq!(core.transactions_of("Joint").await, joint);
+}
+
+#[tokio::test]
+async fn test_imp226_e1_imp130_replacing_brings_the_export_s_transactions_in_place_of_the_account_s()
+ {
+    let bus = ChangeBus::default();
+    let core = started_on(&bus).await;
+    let dir = moves_folder(&[
+        ("Courant", &[paid("1,00"), paid("2,00")]),
+        ("Livret", &[paid("4,00")]),
+    ]);
+    core.run(dir.path()).await.unwrap();
+    write(
+        dir.path(),
+        "Courant.xml",
+        &ops_export("Courant", &[paid("1,00"), paid("2,00"), paid("3,00")]),
+    );
+    write(
+        dir.path(),
+        "Livret.xml",
+        &ops_export("Livret", &[paid("5,00")]),
+    );
+    let mut changes = bus.subscribe();
+    let result = core.run_replacing(dir.path(), &["Courant"]).await.unwrap();
+    let amounts = |read: Vec<Read>| read.into_iter().map(|r| r.amount).collect::<Vec<_>>();
+    assert_eq!(
+        amounts(core.transactions_of("Courant").await),
+        [-100_000, -200_000, -300_000]
+    );
+    // Livret, left as it is (IMP-220).
+    assert_eq!(amounts(core.transactions_of("Livret").await), [-400_000]);
+    assert_eq!(
+        (
+            result.transactions_imported,
+            result.accounts_with_imported_transactions,
+            result.accounts_with_transactions_replaced,
+            result.accounts_with_transactions_already_there
+        ),
+        (3, 1, 1, 1)
+    );
+    // IMP-120, IMP-226: *transactions replaced* once, for Courant, before *transactions
+    // imported*.
+    let mut facts = Vec::new();
+    while let Ok(change) = changes.try_recv() {
+        if let Change::Transactions {
+            account_id: Some(_),
+            facts: these,
+        } = change
+        {
+            facts.extend(these);
+        }
+    }
+    assert_eq!(
+        facts,
+        [
+            TransactionsFact::TransactionsReplaced,
+            TransactionsFact::TransactionsImported
+        ]
+    );
+}
+
+#[tokio::test]
+async fn test_imp226_e2_trx290_e1_a_replaced_account_s_transfer_is_removed_its_other_side_kept() {
+    let bus = ChangeBus::default();
+    let core = started_on(&bus).await;
+    let dir = moves_folder(&[
+        ("Courant", &[moved("D", "500,00", "")]),
+        ("Livret", &[moved("C", "500,00", "")]),
+    ]);
+    core.run(dir.path()).await.unwrap();
+    write(
+        dir.path(),
+        "Courant.xml",
+        &ops_export("Courant", &[paid("1,00")]),
+    );
+    let mut changes = bus.subscribe();
+    let result = core.run_replacing(dir.path(), &["Courant"]).await.unwrap();
+    assert_eq!(core.transfers_of("Courant").await, [None]);
+    // Livret keeps its +500.00 €, as a plain transaction.
+    assert_eq!(core.transfers_of("Livret").await, [None]);
+    assert_eq!(core.transactions_of("Livret").await[0].amount, 50_000_000);
+    assert_eq!(result.transfers_linked, 0);
+    // IMP-226, TRX-290: *transfer removed* once, on Livret, whose transaction it leaves.
+    let livret = core.transactions_account("Livret").await;
+    let mut removed = Vec::new();
+    while let Ok(change) = changes.try_recv() {
+        if let Change::Transactions { account_id, facts } = change
+            && facts.contains(&TransactionsFact::TransferRemoved)
+        {
+            removed.push((account_id, facts));
+        }
+    }
+    assert_eq!(
+        removed,
+        [(Some(livret), vec![TransactionsFact::TransferRemoved])]
+    );
+}
+
+#[tokio::test]
+async fn test_imp226_e3_imp227_e1_replacing_both_sides_links_the_transfer_again() {
+    let core = started().await;
+    let dir = moves_folder(&[
+        ("Courant", &[moved("D", "500,00", "")]),
+        ("Livret", &[moved("C", "500,00", "")]),
+    ]);
+    core.run(dir.path()).await.unwrap();
+    let result = core
+        .run_replacing(dir.path(), &["Courant", "Livret"])
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            result.accounts_with_transactions_replaced,
+            result.accounts_with_transactions_already_there,
+            result.transfers_linked
+        ),
+        (2, 0, 1)
+    );
+    assert_eq!(
+        core.transfers_of("Courant").await,
+        [Some((trx::TransferSide::Outgoing, "Livret".to_owned()))]
+    );
+    assert_eq!(core.transactions_of("Livret").await.len(), 1);
+}
+
+#[tokio::test]
+async fn test_imp120_imp226_replacing_both_sides_records_transfer_removed_once() {
+    let bus = ChangeBus::default();
+    let core = started_on(&bus).await;
+    let dir = moves_folder(&[
+        ("Courant", &[moved("D", "500,00", "")]),
+        ("Livret", &[moved("C", "500,00", "")]),
+    ]);
+    core.run(dir.path()).await.unwrap();
+    let mut changes = bus.subscribe();
+    core.run_replacing(dir.path(), &["Courant", "Livret"])
+        .await
+        .unwrap();
+    let mut facts = Vec::new();
+    while let Ok(change) = changes.try_recv() {
+        if let Change::Transactions { facts: these, .. } = change {
+            facts.extend(these);
+        }
+    }
+    // Courant's, the outgoing side's, names the removed transfer.
+    let count = |fact| facts.iter().filter(|f| **f == fact).count();
+    assert_eq!(count(TransactionsFact::TransferRemoved), 1);
+    assert_eq!(count(TransactionsFact::TransactionsReplaced), 2);
+    assert_eq!(count(TransactionsFact::TransactionsImported), 2);
+    assert_eq!(count(TransactionsFact::TransfersLinked), 1);
+    assert_eq!(facts.len(), 6);
+}
+
+#[tokio::test]
+async fn test_imp226_e4_a_failing_import_undoes_the_replacing() {
+    let pool = database().await;
+    let bus = ChangeBus::default();
+    let core = Core::started(SqliteAccountsRepository::new(pool.clone()), &pool, &bus).await;
+    let dir = ops_folder(&[paid("1,00"), paid("2,00")]);
+    core.run(dir.path()).await.unwrap();
+    write(
+        dir.path(),
+        "Courant.xml",
+        &ops_export("Courant", &[paid("3,00")]),
+    );
+    // The writing of the export's transaction fails, after the replacing removed Courant's.
+    sqlx::query(
+        r#"CREATE TRIGGER fails BEFORE INSERT ON "transaction" WHEN NEW.amount = -300000
+           BEGIN SELECT RAISE(ABORT, 'refused by the test'); END"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut changes = bus.subscribe();
+    let failed = core.run_replacing(dir.path(), &["Courant"]).await;
+    assert_eq!(failed, Err(ImportError::StorageFailure));
+    let amounts: Vec<i64> = core
+        .transactions_of("Courant")
+        .await
+        .into_iter()
+        .map(|r| r.amount)
+        .collect();
+    assert_eq!(amounts, [-100_000, -200_000]);
+    assert!(changes.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn test_imp225_an_account_whose_export_cannot_be_read_is_not_asked_about() {
+    let core = started().await;
+    let dir = ops_folder(&[paid("1,00")]);
+    core.run(dir.path()).await.unwrap();
+    // IMP-030 refuses the export.
+    write(
+        dir.path(),
+        "Courant.xml",
+        "<EXTRAIT>\n<OPERATIONS>\n<COMPTE></EXTRAIT>",
+    );
+    assert_eq!(core.offers(dir.path()).await, []);
 }

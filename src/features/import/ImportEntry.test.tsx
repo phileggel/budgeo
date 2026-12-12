@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ImportProgress, ImportResult } from "../../bindings";
+import type { ImportProgress, ImportResult, ReplaceOffer } from "../../bindings";
 import { renderWithCache } from "../../test-support";
 import { Dialog } from "../../ui/Dialog";
 import { KeyboardHelp } from "../shell/KeyboardHelp";
@@ -10,6 +10,7 @@ vi.mock("./gateway", () => ({
   importGateway: {
     getImportFolder: vi.fn(),
     chooseImportFolder: vi.fn(),
+    getReplaceOffers: vi.fn(),
     importFormerSoftware: vi.fn(),
   },
 }));
@@ -41,6 +42,7 @@ const result: ImportResult = {
   transactions_imported: 1,
   accounts_with_imported_transactions: 1,
   accounts_with_transactions_already_there: 0,
+  accounts_with_transactions_replaced: 0,
   transfers_linked: 0,
   transactions_with_no_other_side: 0,
   not_linked: [],
@@ -68,6 +70,7 @@ async function opened() {
 beforeEach(() => {
   vi.resetAllMocks();
   gateway.getImportFolder.mockResolvedValue(null);
+  gateway.getReplaceOffers.mockResolvedValue([]);
 });
 
 describe("the dialog import", () => {
@@ -156,6 +159,29 @@ describe("the dialog import", () => {
   it("IMV-170-E2: with no account that already has its transactions, no line says so", async () => {
     const dialog = await imported(result);
     expect(within(dialog).queryByText(/déjà (ses|leurs) transactions/)).toBeNull();
+  });
+
+  it("IMV-260-E1: the result counts the accounts replaced and those left, in place of IMV-170", async () => {
+    const dialog = await imported({
+      ...result,
+      accounts_with_transactions_already_there: 1,
+      accounts_with_transactions_replaced: 1,
+    });
+    expect(
+      within(dialog).getByText(
+        "2 comptes avaient déjà leurs transactions : 1 remplacé, 1 laissé tel quel.",
+      ),
+    ).toBeVisible();
+    expect(within(dialog).queryByText(/ont déjà leurs transactions/)).toBeNull();
+  });
+
+  it("IMV-260: one account replaced is said in the singular", async () => {
+    const dialog = await imported({ ...result, accounts_with_transactions_replaced: 1 });
+    expect(
+      within(dialog).getByText(
+        "1 compte avait déjà ses transactions : 1 remplacé, 0 laissé tel quel.",
+      ),
+    ).toBeVisible();
   });
 
   it("IMV-180-E1: the transfers linked are counted", async () => {
@@ -267,7 +293,7 @@ describe("the dialog import", () => {
     gateway.getImportFolder.mockResolvedValue(folder);
     const running = deferred<ImportResult>();
     let report: (progress: ImportProgress) => void = () => {};
-    gateway.importFormerSoftware.mockImplementation((_language, onProgress) => {
+    gateway.importFormerSoftware.mockImplementation((_language, _replaced, onProgress) => {
       report = onProgress;
       return running.promise;
     });
@@ -279,7 +305,7 @@ describe("the dialog import", () => {
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "Importer" }));
     await waitFor(() =>
-      expect(gateway.importFormerSoftware).toHaveBeenCalledWith("fr", expect.any(Function)),
+      expect(gateway.importFormerSoftware).toHaveBeenCalledWith("fr", [], expect.any(Function)),
     );
     act(() => report({ done: 1, count: 3 }));
     expect(
@@ -483,5 +509,167 @@ describe("the keyboard help", () => {
     const help = await screen.findByRole("dialog", { name: "Raccourcis clavier" });
     expect(within(help).getByText("Importer")).toBeVisible();
     expect(within(help).getByText("Annuler")).toBeVisible();
+  });
+
+  describe("the offer to replace an account's transactions", () => {
+    // Invented accounts and counts.
+    const current: ReplaceOffer = {
+      account_id: "a-current",
+      account_name: "Courant",
+      transaction_count: 1_204,
+      export_transaction_count: 1_236,
+    };
+    const savings: ReplaceOffer = {
+      account_id: "a-savings",
+      account_name: "Livret",
+      transaction_count: 1,
+      export_transaction_count: 1,
+    };
+
+    async function offered(offers: ReplaceOffer[]) {
+      gateway.getImportFolder.mockResolvedValue(folder);
+      gateway.getReplaceOffers.mockResolvedValue(offers);
+      gateway.importFormerSoftware.mockResolvedValue(result);
+      const dialog = await opened();
+      await waitFor(() =>
+        expect(within(dialog).getByRole("textbox", { name: "Dossier des exports" })).toHaveValue(
+          folder,
+        ),
+      );
+      fireEvent.click(within(dialog).getByRole("button", { name: "Importer" }));
+      await within(dialog).findByRole("button", { name: "Remplacer ses transactions" });
+      return dialog;
+    }
+
+    const replaced = () => gateway.importFormerSoftware.mock.calls.at(-1)?.[1];
+
+    it("IMV-210, IMV-250-E1: the import asks about an account that has transactions, with its counts", async () => {
+      const dialog = await offered([current]);
+      expect(dialog).toHaveTextContent(
+        "Le compte Courant a déjà 1 204 transactions. Son export en contient 1 236.",
+      );
+      expect(dialog).toHaveTextContent(
+        "Remplacer supprime les 1 204 transactions du compte, modifications faites dans Budgeo comprises, et importe les 1 236 de l'export.",
+      );
+      expect(gateway.importFormerSoftware).not.toHaveBeenCalled();
+    });
+
+    it("IMV-250: one transaction each is said in the singular", async () => {
+      const dialog = await offered([savings]);
+      expect(dialog).toHaveTextContent(
+        "Le compte Livret a déjà 1 transaction. Son export en contient 1.",
+      );
+      expect(dialog).toHaveTextContent(
+        "Remplacer supprime l'unique transaction du compte, modifications faites dans Budgeo comprises, et importe celle de l'export.",
+      );
+    });
+
+    it("IMV-270-E1, IMV-220: Escape leaves the account as it is and the import goes on", async () => {
+      const dialog = await offered([current]);
+      press("Escape");
+      await within(dialog).findByRole("button", { name: "Terminé" });
+      expect(replaced()).toEqual([]);
+    });
+
+    it("IMV-290-E1: Enter alone does nothing; the offer stays", async () => {
+      const dialog = await offered([current]);
+      press("Enter");
+      expect(
+        within(dialog).getByRole("button", { name: "Remplacer ses transactions" }),
+      ).toBeVisible();
+      expect(document.activeElement?.tagName).not.toBe("BUTTON");
+      expect(gateway.importFormerSoftware).not.toHaveBeenCalled();
+    });
+
+    it("IMV-290: each offer opens with no button focused, after a button answered the last one", async () => {
+      const dialog = await offered([current, savings]);
+      expect(document.activeElement?.tagName).not.toBe("BUTTON");
+      const replace = within(dialog).getByRole("button", { name: "Remplacer ses transactions" });
+      replace.focus();
+      fireEvent.click(replace);
+      await waitFor(() => expect(dialog).toHaveTextContent("Le compte Livret"));
+      expect(document.activeElement?.tagName).not.toBe("BUTTON");
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    });
+
+    it("IMV-230-E1: Ctrl+Enter replaces the account's transactions", async () => {
+      const dialog = await offered([current]);
+      press("Enter", { ctrlKey: true });
+      await within(dialog).findByRole("button", { name: "Terminé" });
+      expect(replaced()).toEqual(["a-current"]);
+    });
+
+    it("IMV-220, IMV-230: each account is asked about in turn, by its buttons", async () => {
+      const dialog = await offered([current, savings]);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Le laisser tel quel" }));
+      await waitFor(() => expect(dialog).toHaveTextContent("Le compte Livret"));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Remplacer ses transactions" }));
+      await within(dialog).findByRole("button", { name: "Terminé" });
+      expect(replaced()).toEqual(["a-savings"]);
+    });
+
+    it("IMV-210: a window gone while it asks imports nothing", async () => {
+      gateway.getImportFolder.mockResolvedValue(folder);
+      gateway.getReplaceOffers.mockResolvedValue([current]);
+      const view = renderWithCache(<ImportEntry />);
+      press("i", { ctrlKey: true });
+      const dialog = await screen.findByRole("dialog", {
+        name: "Importer depuis MS Comptes Bancaires",
+      });
+      await waitFor(() =>
+        expect(within(dialog).getByRole("textbox", { name: "Dossier des exports" })).toHaveValue(
+          folder,
+        ),
+      );
+      fireEvent.click(within(dialog).getByRole("button", { name: "Importer" }));
+      await within(dialog).findByRole("button", { name: "Remplacer ses transactions" });
+      view.unmount();
+      await act(async () => {});
+      expect(gateway.importFormerSoftware).not.toHaveBeenCalled();
+    });
+
+    it("IMP-227-E1, IMV-280: the ticked box gives the answer for every other account", async () => {
+      const dialog = await offered([current, savings]);
+      fireEvent.click(
+        within(dialog).getByRole("checkbox", {
+          name: "Faire de même pour tous les autres comptes qui ont déjà des transactions",
+        }),
+      );
+      press("Enter", { ctrlKey: true });
+      await within(dialog).findByRole("button", { name: "Terminé" });
+      expect(dialog).not.toHaveTextContent("Le compte Livret");
+      expect(replaced()).toEqual(["a-current", "a-savings"]);
+    });
+
+    it("IMV-240-E1: each offer opens with the box not ticked, in the next run too", async () => {
+      const dialog = await offered([current, savings]);
+      const box = () =>
+        within(dialog).getByRole("checkbox", {
+          name: "Faire de même pour tous les autres comptes qui ont déjà des transactions",
+        });
+      expect(box()).not.toBeChecked();
+      fireEvent.click(box());
+      press("Escape");
+      await within(dialog).findByRole("button", { name: "Terminé" });
+      expect(replaced()).toEqual([]);
+      press("Escape");
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      press("i", { ctrlKey: true });
+      const again = await screen.findByRole("dialog", {
+        name: "Importer depuis MS Comptes Bancaires",
+      });
+      await waitFor(() =>
+        expect(within(again).getByRole("textbox", { name: "Dossier des exports" })).toHaveValue(
+          folder,
+        ),
+      );
+      fireEvent.click(within(again).getByRole("button", { name: "Importer" }));
+      await within(again).findByRole("button", { name: "Remplacer ses transactions" });
+      expect(
+        within(again).getByRole("checkbox", {
+          name: "Faire de même pour tous les autres comptes qui ont déjà des transactions",
+        }),
+      ).not.toBeChecked();
+    });
   });
 });

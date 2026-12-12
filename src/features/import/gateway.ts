@@ -1,4 +1,11 @@
-import type { ImportError, ImportProgress, ImportResult, Language } from "../../bindings";
+import type {
+  AccountId,
+  ImportError,
+  ImportProgress,
+  ImportResult,
+  Language,
+  ReplaceOffer,
+} from "../../bindings";
 import { commands } from "../../commands";
 
 /**
@@ -31,11 +38,22 @@ export const importGateway = {
   chooseImportFolder(): Promise<string | null> {
     return call(() => commands.chooseImportFolder());
   },
-  /** Imports the chosen folder, reporting how far it has gone (IMV-030, IMV-080). */
-  importFormerSoftware(
+  /** The accounts the import of the chosen folder asks about, reporting its reading (IMV-210). */
+  getReplaceOffers(
     language: Language,
     onProgress: (progress: ImportProgress) => void,
+  ): Promise<ReplaceOffer[]> {
+    return call(() => commands.getReplaceOffers(language, onProgress));
+  },
+  /**
+   * Imports the chosen folder, replacing the transactions of the accounts of `replaced`,
+   * reporting how far it has gone (IMV-030, IMV-080, IMV-230).
+   */
+  importFormerSoftware(
+    language: Language,
+    replaced: AccountId[],
+    onProgress: (progress: ImportProgress) => void,
   ): Promise<ImportResult> {
-    return call(() => commands.importFormerSoftware(language, onProgress));
+    return call(() => commands.importFormerSoftware(language, replaced, onProgress));
   },
 };

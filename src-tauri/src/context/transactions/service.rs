@@ -121,6 +121,11 @@ impl<R: TransactionsRepository> TransactionsService<R> {
         self.repository.accounts_with_transactions().await
     }
 
+    /// IMP-225: the number of transactions each account has; an account with none is absent.
+    pub async fn counts_by_account(&self) -> Result<HashMap<AccountId, u32>, TransactionsError> {
+        self.repository.counts_by_account().await
+    }
+
     /// The import's transactions, to fill: the payment methods and the accounts that have
     /// transactions, read under the writing lock, which it holds until published or dropped.
     pub async fn stage_import(&self) -> Result<TransactionsImport<'_, R>, TransactionsError> {
@@ -136,6 +141,8 @@ impl<R: TransactionsRepository> TransactionsService<R> {
             positions: HashMap::new(),
             transfers: Vec::new(),
             in_a_transfer: HashSet::new(),
+            replacing: Vec::new(),
+            removed: Vec::new(),
             receiving: Vec::new(),
             payment_method_facts: Vec::new(),
         })
@@ -203,8 +210,9 @@ impl<R: TransactionsRepository> TransactionsService<R> {
     }
 }
 
-/// The transactions an import brings and the transfers it links between them, unsaved, under the
-/// writing lock (IMP-210 to IMP-260, IMP-310):
+/// The transactions an import brings, the transfers it links between them and the accounts whose
+/// transactions it replaces, unsaved, under the writing lock (IMP-210 to IMP-260, IMP-226,
+/// IMP-310):
 /// the use case `import` fills it, saves it on its unit of work with the other domains'
 /// changes, commits, then publishes it. Dropped, it saved nothing and publishes nothing.
 pub struct TransactionsImport<'a, R> {
@@ -219,6 +227,10 @@ pub struct TransactionsImport<'a, R> {
     transfers: Vec<Transfer>,
     /// The transactions of `transfers` (TRX-260).
     in_a_transfer: HashSet<TransactionId>,
+    /// The accounts whose transactions are removed before the others are added (IMP-226).
+    replacing: Vec<AccountId>,
+    /// The transfers removed with them (TRX-290), each with the account its change names.
+    removed: Vec<(Transfer, AccountId)>,
     /// The accounts that receive a transaction, each once, in the order they first do.
     receiving: Vec<AccountId>,
     payment_method_facts: Vec<Fact>,
@@ -228,6 +240,39 @@ impl<R: TransactionsRepository> TransactionsImport<'_, R> {
     /// IMP-220: whether an account has at least one stored transaction.
     pub fn has_transactions(&self, account: &AccountId) -> bool {
         self.with_transactions.contains(account)
+    }
+
+    /// IMP-226: the account's transactions are removed, with every transfer one of them is in
+    /// (TRX-290), before this import's are added. False, and nothing done, for an account with
+    /// no transaction. A removed transfer's change names the account of the transaction it
+    /// leaves, or of its outgoing one when both are removed.
+    pub async fn replace(&mut self, account: &AccountId) -> Result<bool, TransactionsError> {
+        if !self.with_transactions.remove(account) {
+            return Ok(false);
+        }
+        let transfers = self
+            .service
+            .repository
+            .transfers_of_account(account)
+            .await?;
+        for (transfer, outgoing_account, incoming_account) in transfers {
+            if let Some((_, named)) = self
+                .removed
+                .iter_mut()
+                .find(|(removed, _)| removed.outgoing == transfer.outgoing)
+            {
+                *named = outgoing_account;
+                continue;
+            }
+            let left = if &outgoing_account == account {
+                incoming_account
+            } else {
+                outgoing_account
+            };
+            self.removed.push((transfer, left));
+        }
+        self.replacing.push(account.clone());
+        Ok(true)
     }
 
     /// IMP-250: the payment method that has this name (TRX-090), created when none has
@@ -283,9 +328,15 @@ impl<R: TransactionsRepository> TransactionsImport<'_, R> {
         Ok(())
     }
 
-    /// Writes the payment methods created, the transactions and the transfers on `work`.
+    /// Writes the replacings, the payment methods created, the transactions and the transfers on
+    /// `work`.
     pub async fn save_in(&self, work: &mut UnitOfWork) -> Result<(), TransactionsError> {
         let repository = &self.service.repository;
+        for account in &self.replacing {
+            repository
+                .remove_account_transactions_in(work, account)
+                .await?;
+        }
         repository
             .save_payment_methods(work, &self.before, &self.after, false)
             .await?;
@@ -293,11 +344,19 @@ impl<R: TransactionsRepository> TransactionsImport<'_, R> {
         repository.add_transfers_in(work, &self.transfers).await
     }
 
-    /// Once saved: publishes *payment method created* for the payment methods created, then
-    /// *transactions imported* once for each account that received a transaction (IMP-210),
-    /// then *transfers linked* once when a transfer was linked (IMP-310).
+    /// Once saved: publishes *transactions replaced* once for each account whose transactions
+    /// were replaced (IMP-226), *transfer removed* once for each transfer removed (TRX-290),
+    /// *payment method created* for the payment methods created, then *transactions imported*
+    /// once for each account that received a transaction (IMP-210), then *transfers linked*
+    /// once when a transfer was linked (IMP-310).
     pub fn publish(self) -> Vec<(Option<AccountId>, Vec<Fact>)> {
         let mut published = Vec::new();
+        for account in self.replacing {
+            published.push((Some(account), vec![Fact::TransactionsReplaced]));
+        }
+        for (_, account) in self.removed {
+            published.push((Some(account), vec![Fact::TransferRemoved]));
+        }
         if !self.payment_method_facts.is_empty() {
             published.push((None, self.payment_method_facts));
         }

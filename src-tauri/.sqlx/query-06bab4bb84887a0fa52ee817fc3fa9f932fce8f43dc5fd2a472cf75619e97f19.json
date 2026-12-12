@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT account_id, COUNT(*) AS \"count: i64\" FROM \"transaction\" GROUP BY account_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "account_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transaction",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "name": "count: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "06bab4bb84887a0fa52ee817fc3fa9f932fce8f43dc5fd2a472cf75619e97f19"
+}

@@ -1,14 +1,21 @@
-import { type KeyboardEvent, useMemo } from "react";
-import { useTranslation } from "react-i18next";
-import type { ImportProgress, ImportResult } from "../../bindings";
+import { type KeyboardEvent, useEffect, useMemo } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import type { ImportProgress, ImportResult, ReplaceOffer } from "../../bindings";
 import { Amount } from "../../ui/Amount";
 import { Button } from "../../ui/Button";
+import { Checkbox } from "../../ui/Checkbox";
 import { Dialog } from "../../ui/Dialog";
 import { KeyTip } from "../../ui/KeyTip";
 import { useShortcuts } from "../../ui/shortcuts";
 import { TextField } from "../../ui/TextField";
 import { dateFormatter } from "../shared/dates";
-import { notLinkedInOrder, refusalMessage, refusalPlace, summaryLines } from "./presenter";
+import {
+  notLinkedInOrder,
+  refusalMessage,
+  refusalPlace,
+  replacedParts,
+  summaryLines,
+} from "./presenter";
 import { type ImportState, useImport } from "./useImport";
 
 /**
@@ -17,8 +24,14 @@ import { type ImportState, useImport } from "./useImport";
  */
 export function ImportDialog({ onDone }: { onDone: () => void }) {
   const { t } = useTranslation();
-  const { folder, state, browse, run } = useImport();
+  const { folder, state, browse, run, answer, tick } = useImport();
   const ctrl = t("common.keyCtrl");
+  // IMV-290: each offer opens with no button focused, whatever answered the last one (a
+  // button keeps its node from one offer to the next): the dialog itself takes the focus.
+  const offered = state.kind === "offer" ? state.offer.account_id : null;
+  useEffect(() => {
+    if (offered !== null) document.getElementById("import")?.focus();
+  }, [offered]);
 
   // KSV-030: the keys that act in the dialog's state.
   useShortcuts({
@@ -29,20 +42,37 @@ export function ImportDialog({ onDone }: { onDone: () => void }) {
             { keys: [ctrl, t("common.keyEnter")], label: t("import.run") },
             { keys: [t("common.keyEscape")], label: t("common.cancel") },
           ]
-        : state.kind === "done"
+        : state.kind === "offer"
           ? [
-              {
-                keys: [t("common.keyEnter"), t("common.keyEscape")],
-                label: t("common.done"),
-              },
+              { keys: [ctrl, t("common.keyEnter")], label: t("import.replace") },
+              { keys: [t("common.keyEscape")], label: t("import.leave") },
             ]
-          : [],
+          : state.kind === "done"
+            ? [
+                {
+                  keys: [t("common.keyEnter"), t("common.keyEscape")],
+                  label: t("common.done"),
+                },
+              ]
+            : [],
   });
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (state.kind === "importing") {
       // IMV-130, IMV-140: nothing leaves or acts while it imports.
       if (event.key !== "F1") event.preventDefault();
+      return;
+    }
+    if (state.kind === "offer") {
+      // IMV-220, IMV-230, IMV-270: Escape answers for the account, not for the dialog; Enter
+      // alone acts only on a button that has the focus (IMV-290).
+      if (event.key === "Escape") {
+        event.preventDefault();
+        answer({ replace: false, forEveryOther: state.forEveryOther });
+      } else if (event.key === "Enter" && event.ctrlKey) {
+        event.preventDefault();
+        answer({ replace: true, forEveryOther: state.forEveryOther });
+      }
       return;
     }
     if (event.key === "Escape") {
@@ -65,6 +95,10 @@ export function ImportDialog({ onDone }: { onDone: () => void }) {
       onBrowse={() => void browse()}
       onRun={() => void run()}
       onDone={onDone}
+      onAnswer={(replace) =>
+        state.kind === "offer" && answer({ replace, forEveryOther: state.forEveryOther })
+      }
+      onTick={tick}
     />
   );
 }
@@ -77,6 +111,8 @@ function ImportDialogView({
   onBrowse,
   onRun,
   onDone,
+  onAnswer,
+  onTick,
 }: {
   folder: string;
   state: ImportState;
@@ -84,10 +120,26 @@ function ImportDialogView({
   onBrowse: () => void;
   onRun: () => void;
   onDone: () => void;
+  onAnswer: (replace: boolean) => void;
+  onTick: (forEveryOther: boolean) => void;
 }) {
   const { t } = useTranslation();
   const actions =
-    state.kind === "done" ? (
+    state.kind === "offer" ? (
+      // IMV-290: no button has the focus as the offer opens.
+      <>
+        <KeyTip label={t("import.leave")} keys={[t("common.keyEscape")]}>
+          <Button id="import-leave" onClick={() => onAnswer(false)}>
+            {t("import.leave")}
+          </Button>
+        </KeyTip>
+        <KeyTip label={t("import.replace")} keys={[t("common.keyCtrl"), t("common.keyEnter")]}>
+          <Button id="import-replace" variant="primary" onClick={() => onAnswer(true)}>
+            {t("import.replace")}
+          </Button>
+        </KeyTip>
+      </>
+    ) : state.kind === "done" ? (
       <KeyTip label={t("common.done")} keys={[t("common.keyEscape")]}>
         <Button id="import-done" variant="primary" onClick={onDone} autoFocus>
           {t("common.done")}
@@ -125,6 +177,8 @@ function ImportDialogView({
     >
       {state.kind === "done" ? (
         <Result result={state.result} />
+      ) : state.kind === "offer" ? (
+        <Offer offer={state.offer} forEveryOther={state.forEveryOther} onTick={onTick} />
       ) : (
         <div className="flex flex-col gap-3">
           <div className="flex items-start gap-2">
@@ -156,6 +210,48 @@ function ImportDialogView({
   );
 }
 
+/** IMV-250, IMV-240: the offer about an account, and the box that answers for every other. */
+function Offer({
+  offer,
+  forEveryOther,
+  onTick,
+}: {
+  offer: ReplaceOffer;
+  forEveryOther: boolean;
+  onTick: (forEveryOther: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const current = offer.transaction_count;
+  const incoming = offer.export_transaction_count;
+  return (
+    <div id="import-offer" className="flex flex-col gap-3">
+      <p>
+        <Trans
+          i18nKey="import.offerCounts"
+          values={{
+            account: offer.account_name,
+            current: t("import.offerHas", { count: current }),
+            incoming: t("import.offerHolds", { count: incoming }),
+          }}
+          components={{ account: <strong /> }}
+        />
+      </p>
+      <p className="text-muted">
+        {t("import.offerWarning", {
+          current: t("import.offerRemoves", { count: current }),
+          incoming: t("import.offerImports", { count: incoming }),
+        })}
+      </p>
+      <Checkbox
+        id="import-for-every-other"
+        label={t("import.forEveryOther")}
+        checked={forEveryOther}
+        onChange={(event) => onTick(event.target.checked)}
+      />
+    </div>
+  );
+}
+
 /** IMV-080: how far the import has gone. */
 function Progress({ progress }: { progress: ImportProgress | null }) {
   const { t } = useTranslation();
@@ -175,9 +271,9 @@ function Progress({ progress }: { progress: ImportProgress | null }) {
 }
 
 /**
- * IMV-100, IMV-180, IMV-190, IMV-170, IMV-200, IMV-110: what the import brought, the transfers
- * it linked and those with no other side, the accounts whose transactions were already there,
- * the transfers not linked, and each refusal with its reason.
+ * IMV-100, IMV-180, IMV-190, IMV-170 or IMV-260, IMV-200, IMV-110: what the import brought,
+ * the transfers it linked and those with no other side, the accounts whose transactions were
+ * already there and those replaced, the transfers not linked, and each refusal with its reason.
  */
 function Result({ result }: { result: ImportResult }) {
   const { t, i18n } = useTranslation();
@@ -186,6 +282,7 @@ function Result({ result }: { result: ImportResult }) {
     () => notLinkedInOrder(result.not_linked, i18n.language),
     [result.not_linked, i18n.language],
   );
+  const replaced = replacedParts(result);
   return (
     <div className="flex flex-col gap-3">
       <div>
@@ -205,12 +302,23 @@ function Result({ result }: { result: ImportResult }) {
         {result.transactions_with_no_other_side > 0 && (
           <p>{t("import.noOtherSide", { count: result.transactions_with_no_other_side })}</p>
         )}
-        {result.accounts_with_transactions_already_there > 0 && (
+        {replaced ? (
           <p>
-            {t("import.transactionsAlreadyThere", {
-              count: result.accounts_with_transactions_already_there,
-            })}
+            {t(
+              "import.hadTransactions",
+              Object.fromEntries(
+                Object.entries(replaced).map(([part, [key, count]]) => [part, t(key, { count })]),
+              ),
+            )}
           </p>
+        ) : (
+          result.accounts_with_transactions_already_there > 0 && (
+            <p>
+              {t("import.transactionsAlreadyThere", {
+                count: result.accounts_with_transactions_already_there,
+              })}
+            </p>
+          )
         )}
       </div>
       {notLinked.length > 0 && (
