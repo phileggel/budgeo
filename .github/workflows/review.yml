@@ -1,8 +1,10 @@
 name: Review
 
-# daneel's reviewers, one job per lane the diff touches, run by the `lanes` and `review`
-# actions of one release of daneel's app plugin: both `uses:` lines carry its commit, the
-# tag in a comment, and move together (daneel's app README, "A reviewer's session in CI").
+# daneel's checks and reviewers, run by the `checks`, `lanes` and `review` actions of one
+# release of daneel's app plugin: the three `uses:` lines carry its commit, the tag in a
+# comment, and move together (daneel's app README, "A reviewer's session in CI").
+# `checks` decides the common rules a script can, against the base branch, on every pull
+# request: it needs no secret. Then one job per lane the diff touches.
 # The release sets the model, its turns, the claude-code-action version, the tools and the
 # prompt; this workflow adds no tool nor prompt line of its own. A lane reviews a pull
 # request once (daneel's loop.md § 5): its report is a PR comment and fails the check on a
@@ -29,6 +31,17 @@ permissions:
   contents: read
 
 jobs:
+  checks:
+    name: Common rules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: phileggel/daneel/plugins/app/actions/checks@086fcfb9c08f7dc0751de2694961f7350aeb8db0 # app--v0.25.0
+
   lanes:
     name: Lanes touched by the diff
     runs-on: ubuntu-24.04
@@ -41,7 +54,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: lanes
-        uses: phileggel/daneel/plugins/app/actions/lanes@028a259c12278f3285572dcb3ba92da069e83010 # app--v0.22.0
+        uses: phileggel/daneel/plugins/app/actions/lanes@086fcfb9c08f7dc0751de2694961f7350aeb8db0 # app--v0.25.0
 
   review:
     name: reviewer-${{ matrix.lane }}
@@ -84,7 +97,7 @@ jobs:
           done
           ssh-add -D 2>/dev/null || true
 
-      - uses: phileggel/daneel/plugins/app/actions/review@028a259c12278f3285572dcb3ba92da069e83010 # app--v0.22.0
+      - uses: phileggel/daneel/plugins/app/actions/review@086fcfb9c08f7dc0751de2694961f7350aeb8db0 # app--v0.25.0
         if: fromJSON(needs.lanes.outputs.lanes)[matrix.lane]
         with:
           lane: ${{ matrix.lane }}

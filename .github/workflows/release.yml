@@ -5,8 +5,8 @@ name: Release
 # the Windows installer is built without the signing key, then one job in the `release`
 # Environment, which only a `v*` tag reaches, signs the update file with its version, writes
 # `latest.json` for the updater (#49) and drafts the release (#33, #55). The installer is not
-# code-signed (owner, 2026-11-28: Windows SmartScreen warns on a manual install). run-batch's
-# release.py waits for this run, then writes the release's notes; the owner publishes it.
+# code-signed (owner, 2026-11-28: Windows SmartScreen warns on a manual install). daneel's
+# release.py (`/app:release`) waits for this run, then writes the release's notes; the owner publishes it.
 # The pin moves with the other tauri-ci calls, at one version.
 
 on:

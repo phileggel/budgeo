@@ -2,7 +2,7 @@
 
 An ADR records why a **technical** choice was made, when the choice is costly to reverse: a
 framework, a runtime, a storage or data representation, a boundary between parts of the code.
-A functional or domain decision is never an ADR: it belongs in the spec or its glossary. How
+A functional or domain decision is never an ADR: it belongs in the spec or the glossary. How
 the spec, the contracts and the ADRs differ: `CLAUDE.md`, "Where knowledge lives".
 
 **The gate**: an ADR is written only when all three hold. (1) The choice has real trade-offs
