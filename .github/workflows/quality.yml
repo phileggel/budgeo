@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   quality:
-    uses: phileggel/tauri-ci/.github/workflows/quality.yml@13e5ac10e29619e9eb3df0753fc227250f284796 # v0.6.3
+    uses: phileggel/tauri-ci/.github/workflows/quality.yml@3c20c5522347bddc6370ab6537c18b3b2ae9c967 # v0.6.4
     permissions:
       contents: read
     with:
