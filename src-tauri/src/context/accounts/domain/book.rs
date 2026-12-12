@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use serde::Deserialize;
 use specta::Type;
 
@@ -58,7 +58,7 @@ pub struct Account {
     pub(crate) holder_ids: Vec<HolderId>,
     pub(crate) account_number: Option<String>,
     pub(crate) note: Option<String>,
-    pub(crate) opening_date: NaiveDate,
+    pub(crate) opening_date: Date,
     pub(crate) opening_balance: Amount,
     pub(crate) overdraft_limit: Option<Amount>,
     pub(crate) left_out_of_totals: bool,
@@ -76,7 +76,7 @@ pub struct NewAccount {
     pub account_type: Option<AccountType>,
     pub account_number: Option<String>,
     pub note: Option<String>,
-    pub opening_date: Option<NaiveDate>,
+    pub opening_date: Option<Date>,
     pub opening_balance: Option<Amount>,
     pub overdraft_limit: Option<Amount>,
     pub left_out_of_totals: Option<bool>,
@@ -93,7 +93,7 @@ pub struct AccountValues {
     pub holder_ids: Vec<HolderId>,
     pub account_number: Option<String>,
     pub note: Option<String>,
-    pub opening_date: NaiveDate,
+    pub opening_date: Date,
     pub opening_balance: Amount,
     pub overdraft_limit: Option<Amount>,
     pub left_out_of_totals: bool,
@@ -631,7 +631,7 @@ impl AccountBook {
     }
 
     /// ACC-150: a new account, open and last in its account group.
-    pub fn create_account(&mut self, new: NewAccount, today: NaiveDate) -> Outcome<AccountId> {
+    pub fn create_account(&mut self, new: NewAccount, today: Date) -> Outcome<AccountId> {
         let values = AccountValues {
             name: new.name,
             account_group_id: new.account_group_id,

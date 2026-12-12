@@ -2,7 +2,7 @@
 //! its account's balances take (TRX entity, TRX-040, TRX-050, TRX-220 to TRX-250, ACC-330,
 //! ACC-340).
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 
 use super::rules::{clean_cheque_number, clean_note};
 use super::transfer::TransferOf;
@@ -26,8 +26,8 @@ pub struct TransactionLine {
 pub struct Transaction {
     pub id: TransactionId,
     pub account_id: AccountId,
-    pub transaction_date: NaiveDate,
-    pub value_date: Option<NaiveDate>,
+    pub transaction_date: Date,
+    pub value_date: Option<Date>,
     pub payee_id: Option<PayeeId>,
     pub payment_method_id: Option<PaymentMethodId>,
     pub amount: Amount,
@@ -41,8 +41,8 @@ pub struct Transaction {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewTransaction {
     pub account_id: AccountId,
-    pub transaction_date: NaiveDate,
-    pub value_date: Option<NaiveDate>,
+    pub transaction_date: Date,
+    pub value_date: Option<Date>,
     pub payee_id: Option<PayeeId>,
     pub payment_method_id: Option<PaymentMethodId>,
     pub amount: Amount,
@@ -120,8 +120,8 @@ impl Transaction {
     pub fn restore(
         id: TransactionId,
         account_id: AccountId,
-        transaction_date: NaiveDate,
-        value_date: Option<NaiveDate>,
+        transaction_date: Date,
+        value_date: Option<Date>,
         payee_id: Option<PayeeId>,
         payment_method_id: Option<PaymentMethodId>,
         amount: Amount,
@@ -197,7 +197,7 @@ mod tests {
     fn given(amount: i64, lines: Vec<TransactionLine>) -> NewTransaction {
         NewTransaction {
             account_id: AccountId("compte-tilleul".to_owned()),
-            transaction_date: NaiveDate::from_ymd_opt(2026, 1, 5).unwrap_or_default(),
+            transaction_date: jiff::civil::date(2026, 1, 5),
             value_date: None,
             payee_id: None,
             payment_method_id: None,

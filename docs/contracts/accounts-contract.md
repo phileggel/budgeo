@@ -1,6 +1,6 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-010, ACC-015, ACC-030, ACC-330 to ACC-360, ACC-390), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-330), `surfaces/frontend/import.md` (IMV-050, IMV-090 to IMV-110, IMV-150 to IMV-290), `surfaces/frontend/common.md` (UXC-190, UXC-320), ADR-002, #86, #94, #84, #85, #116, #117, #131, #143, #138, #139, #140, #141, #151
+> Last updated by: `core/accounts.md` (ACC-010, ACC-015, ACC-030, ACC-330 to ACC-360, ACC-390), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-330), `surfaces/frontend/import.md` (IMV-050, IMV-090 to IMV-110, IMV-150 to IMV-290), `surfaces/frontend/common.md` (UXC-190, UXC-320), ADR-002, #86, #94, #84, #85, #116, #117, #131, #143, #138, #139, #140, #141, #151, #150
 
 ## Commands
 
@@ -152,7 +152,7 @@
   another value or one beyond is rejected by the boundary, not as a `Refusal` (UXC-320 on the
   frontend); beyond the bound the view shows UXC-280. A sum the core sends back is not
   bounded: one beyond 2^53 − 1 is not exact in TypeScript.
-- **`Date`**: `chrono::NaiveDate`, sent as `YYYY-MM-DD`; a `string` in TypeScript.
+- **`Date`**: `jiff::civil::Date`, sent as `YYYY-MM-DD`; a `string` in TypeScript.
 - **`Language`**: `fr`, `en`; the frontend sends `en` for any other interface language
   (ACC-030).
 - **`AccountType`**: `current`, `savings`, `deferred_debit_card`, `loan`, `investment`,
@@ -349,3 +349,4 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
 - 2026-12-12 — an amount refused past `Amount`'s range cites IMP-300, not ACC-015; what a
   transaction of an account export gives moves to the transactions contract, a pointer kept
   here, from `core/import.md` (IMP-300) (#151).
+- 2026-12-12 — `Date` is `jiff::civil::Date`, its form unchanged (#150).

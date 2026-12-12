@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 
 use super::group_key;
 use crate::context::transactions::domain::AccountId;
@@ -16,7 +16,7 @@ pub(super) struct Move<'a> {
     pub account: &'a AccountId,
     /// Its account's name, which another move's note may hold (IMP-320).
     pub account_name: &'a str,
-    pub date: NaiveDate,
+    pub date: Date,
     pub amount: i64,
     /// One transaction line, with no category (IMP-310, TRX-270).
     pub plain_line: bool,
@@ -55,7 +55,7 @@ fn names(note: Option<&str>, account_name: &str) -> bool {
 /// IMP-310 to IMP-330 on the moves the import brings.
 pub(super) fn link_moves(moves: &[Move<'_>]) -> Links {
     // Each move's candidates, found among the moves of its date and its amount's size.
-    let mut by_date_and_size: HashMap<(NaiveDate, u64), Vec<usize>> = HashMap::new();
+    let mut by_date_and_size: HashMap<(Date, u64), Vec<usize>> = HashMap::new();
     for (at, one) in moves.iter().enumerate() {
         by_date_and_size
             .entry((one.date, one.amount.unsigned_abs()))
@@ -162,8 +162,8 @@ mod tests {
 
     const FIFTY: i64 = 5_000_000;
 
-    fn day(day: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 3, day).expect("a day of March")
+    fn day(day: i8) -> Date {
+        Date::new(2026, 3, day).expect("a day of March")
     }
 
     /// The invented accounts of the examples, with their names.

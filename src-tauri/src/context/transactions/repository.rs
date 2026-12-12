@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use sqlx::SqlitePool;
 
 use super::domain::{
@@ -178,8 +178,8 @@ fn corrupt(column: &'static str) -> TransactionsError {
     TransactionsError::StorageFailure
 }
 
-fn date(text: &str, column: &'static str) -> Result<NaiveDate, TransactionsError> {
-    NaiveDate::parse_from_str(text, "%Y-%m-%d").map_err(|_| corrupt(column))
+fn date(text: &str, column: &'static str) -> Result<Date, TransactionsError> {
+    Date::strptime("%Y-%m-%d", text).map_err(|_| corrupt(column))
 }
 
 /// TRX-280: the side of the transfer a transaction is on, from the account of the incoming
@@ -314,10 +314,13 @@ impl TransactionsRepository for SqliteTransactionsRepository {
         transactions: &[Transaction],
     ) -> Result<(), TransactionsError> {
         for transaction in transactions {
-            let transaction_date = transaction.transaction_date.format("%Y-%m-%d").to_string();
+            let transaction_date = transaction
+                .transaction_date
+                .strftime("%Y-%m-%d")
+                .to_string();
             let value_date = transaction
                 .value_date
-                .map(|d| d.format("%Y-%m-%d").to_string());
+                .map(|d| d.strftime("%Y-%m-%d").to_string());
             let payee = transaction.payee_id.as_ref().map(|p| p.0.as_str());
             let payment_method = transaction.payment_method_id.as_ref().map(|p| p.0.as_str());
             let status = transaction.transaction_status.code();

@@ -1,7 +1,7 @@
 //! What the accounts domain gives to read: the overview with its balances and totals, and the
 //! lists with their account counts (ACC-060, ACC-330 to ACC-370).
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use serde::Serialize;
 use specta::Type;
 
@@ -48,7 +48,7 @@ pub struct AccountOverview {
     pub holder_ids: Vec<HolderId>,
     pub account_number: Option<String>,
     pub note: Option<String>,
-    pub opening_date: NaiveDate,
+    pub opening_date: Date,
     pub opening_balance: Amount,
     pub overdraft_limit: Option<Amount>,
     pub left_out_of_totals: bool,

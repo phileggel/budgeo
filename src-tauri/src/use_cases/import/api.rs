@@ -75,7 +75,7 @@ pub async fn get_replace_offers(
     let Some(chosen) = folder.chosen() else {
         return Err(ImportError::NoFolderChosen);
     };
-    let today = chrono::Local::now().date_naive();
+    let today = jiff::Zoned::now().date();
     let domains = super::Domains {
         storage: &storage,
         accounts: &accounts,
@@ -110,7 +110,7 @@ pub async fn import_former_software(
     let Some(chosen) = folder.chosen() else {
         return Err(ImportError::NoFolderChosen);
     };
-    let today = chrono::Local::now().date_naive();
+    let today = jiff::Zoned::now().date();
     let domains = super::Domains {
         storage: &storage,
         accounts: &accounts,
