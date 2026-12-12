@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-12-12
+
+### Added
+
+- running the import again offers to replace an account's transactions, and removes the transfers they were in
+- the list shows each amount in a Debit or a Credit column, and leaves the payment method out when narrow
+- the import links the two sides of a transfer, and the list names the account on its other side
+
 ## [0.7.0] - 2026-12-06
 
 ### Added
