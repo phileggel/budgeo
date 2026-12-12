@@ -423,7 +423,7 @@ where
         let had_transactions = import
             .replace(account)
             .await
-            .map_err(|error| failed("the transactions cannot be read", &error))?;
+            .map_err(|error| failed("the transfers to remove cannot be read", &error))?;
         if had_transactions {
             result.accounts_with_transactions_replaced += 1;
         }
