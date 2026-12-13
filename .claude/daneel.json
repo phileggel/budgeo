@@ -22,9 +22,16 @@
       "backend": ["docs/backend-rules.md", "docs/test-rules.md"],
       "frontend": ["docs/frontend-rules.md", "docs/test-rules.md"],
       "arch": ["ARCHITECTURE.md", "docs/backend-rules.md", "docs/frontend-rules.md"],
+      "sql": ["docs/backend-rules.md"],
       "security": ["docs/backend-rules.md"],
       "infra": ["docs/commit-rules.md"],
       "contract": ["docs/contracts/README.md"]
+    },
+    "lanes": {
+      "security": [
+        "^src-tauri/src/(lib|app_info)\\.rs$",
+        "^src-tauri/src/use_cases/import/folder\\.rs$"
+      ]
     }
   },
   "flow-audit": {
