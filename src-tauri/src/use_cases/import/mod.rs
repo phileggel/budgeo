@@ -773,8 +773,8 @@ fn link_transfers<T: TransactionsRepository>(
 }
 
 /// IMP-200: nothing was imported. The error's kind only: it holds no name or amount.
-fn failed(what: &'static str, error: &dyn std::fmt::Debug) -> ImportError {
-    tracing::error!(target: logging::IMPORT, error = ?error, "{what}");
+fn failed(what: &'static str, error: &dyn logging::Failure) -> ImportError {
+    tracing::error!(target: logging::IMPORT, error = %logging::failure_kind(error), "{what}");
     ImportError::StorageFailure
 }
 

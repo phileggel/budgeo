@@ -3080,3 +3080,82 @@ async fn test_imp225_an_account_whose_export_cannot_be_read_is_not_asked_about()
     );
     assert_eq!(core.offers(dir.path()).await, []);
 }
+
+/// What Budgeo logs under its own targets while it runs, kept in memory.
+#[derive(Clone, Default)]
+struct Log(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Log {
+    fn text(&self) -> String {
+        String::from_utf8_lossy(&self.0.lock().unwrap()).into_owned()
+    }
+}
+
+#[tokio::test]
+async fn test_imp200_a_commit_that_fails_is_logged_by_its_kind_never_by_the_driver_text() {
+    use sqlx::Connection;
+    use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection};
+
+    let folder_of_database = tempfile::tempdir().unwrap();
+    let options = SqliteConnectOptions::new()
+        .filename(folder_of_database.path().join("budgeo.sqlite"))
+        .create_if_missing(true)
+        .foreign_keys(true)
+        .busy_timeout(std::time::Duration::from_millis(50));
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(options.clone())
+        .await
+        .unwrap();
+    sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+    let bus = ChangeBus::default();
+    let core = Core::started(SqliteAccountsRepository::new(pool.clone()), &pool, &bus).await;
+    // Another reader holds the database: the import's commit cannot take it.
+    let mut reader = SqliteConnection::connect_with(&options).await.unwrap();
+    sqlx::query("BEGIN").execute(&mut reader).await.unwrap();
+    sqlx::query("SELECT count(*) FROM account")
+        .execute(&mut reader)
+        .await
+        .unwrap();
+    let dir = folder();
+    write(dir.path(), "a.xml", &export("Courant", &["01/01/2003"]));
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Nouveau classeur", &["Courant"])]),
+    );
+    let log = Log::default();
+    let writer = log.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(move || writer.clone())
+        .with_ansi(false)
+        .finish();
+    let result = {
+        // With one scoped subscriber alone, tracing judges a log line another test thread
+        // meets first by that thread's (none) and never asks again; a second makes it ask
+        // every subscriber alive.
+        let _second = tracing::subscriber::set_default(tracing::subscriber::NoSubscriber::new());
+        let _logging = tracing::subscriber::set_default(subscriber);
+        core.run(dir.path()).await
+    };
+    assert_eq!(result, Err(ImportError::StorageFailure));
+    let text = log.text();
+    let log: Vec<_> = text
+        .lines()
+        .filter(|line| line.contains(" import:"))
+        .collect();
+    let log = log.join("\n");
+    assert!(log.contains("the import cannot be committed"), "{text}");
+    assert!(log.contains("code 5"), "{log}");
+    assert!(!log.contains("database is locked"), "{log}");
+}
