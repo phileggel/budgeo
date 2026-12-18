@@ -41,7 +41,7 @@ export type TransactionRow = {
    */
   category: string;
   /** The transfer it is in, shown in place of its category (TRV-270); none for a plain one. */
-  transfer: TransferLabel | null;
+  transfer?: TransferLabel | null;
   /** Its transaction lines when it has several (TRV-240, TRV-250); none when it has one. */
   lines: SplitLine[];
   /**
@@ -62,7 +62,7 @@ export type TransactionRow = {
 export function categoryLabel(id: CategoryId | null, byId: Map<CategoryId, CategoryNode>): string {
   const node = id === null ? undefined : byId.get(id);
   if (!node) return "";
-  const group = node.category_group_id === null ? undefined : byId.get(node.category_group_id);
+  const group = node.category_group_id == null ? undefined : byId.get(node.category_group_id);
   return group ? `${group.name} › ${node.name}` : node.name;
 }
 
@@ -111,7 +111,7 @@ export function transactionRows(
   return transactions.map((transaction, order) => {
     const split = transaction.lines.length > 1;
     const categoryPaths = transaction.lines.flatMap(({ category_id }) => {
-      const path = category_id === null ? undefined : paths.get(category_id);
+      const path = category_id == null ? undefined : paths.get(category_id);
       return path ? [path] : [];
     });
     return {
@@ -126,7 +126,7 @@ export function transactionRows(
       },
       lines: split
         ? transaction.lines.map((line) => ({
-            category: label(line.category_id),
+            category: label(line.category_id ?? null),
             amount: line.amount,
           }))
         : [],

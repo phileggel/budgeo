@@ -52,8 +52,7 @@ export function staleKeys(changes: Changes): QueryKey[] | null {
       case "accounts":
         keys.push(queryKeys.accounts.all);
         // The account's transactions show its balances (ACC-330, ACC-340).
-        if (change.account_id !== null)
-          keys.push(queryKeys.transactions.account(change.account_id));
+        if (change.account_id != null) keys.push(queryKeys.transactions.account(change.account_id));
         break;
       case "categories":
         keys.push(queryKeys.categories.all);
@@ -64,7 +63,7 @@ export function staleKeys(changes: Changes): QueryKey[] | null {
         if (change.facts.includes("payees_merged")) keys.push(queryKeys.transactions.accounts);
         break;
       case "transactions":
-        if (change.account_id === null) {
+        if (change.account_id == null) {
           // A payment method's change: the transactions hold it by its identity (TRX-150 to
           // TRX-170).
           keys.push(queryKeys.transactions.paymentMethods);

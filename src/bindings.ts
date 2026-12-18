@@ -36,13 +36,13 @@ export type AccountOverview = {
 	account_group_id: AccountGroupId,
 	position: number,
 	account_type: AccountType,
-	bank_id: BankId | null,
+	bank_id?: BankId | null,
 	holder_ids: HolderId[],
-	account_number: string | null,
-	note: string | null,
+	account_number?: string | null,
+	note?: string | null,
 	opening_date: string,
 	opening_balance: Amount,
-	overdraft_limit: Amount | null,
+	overdraft_limit?: Amount | null,
 	left_out_of_totals: boolean,
 	account_state: AccountState,
 	real_balance: Amount,
@@ -59,18 +59,18 @@ export type AccountState = "open" | "closed";
 export type AccountTransaction = {
 	transaction_id: TransactionId,
 	transaction_date: string,
-	value_date: string | null,
-	payee_id: PayeeId | null,
+	value_date?: string | null,
+	payee_id?: PayeeId | null,
 	/**  Its transaction lines, one or more, in their order (TRX-220, TRX-225). */
 	lines: AccountTransactionLine[],
-	payment_method_id: PaymentMethodId | null,
+	payment_method_id?: PaymentMethodId | null,
 	amount: Amount,
 	transaction_status: TransactionStatus,
-	cheque_number: string | null,
-	note: string | null,
+	cheque_number?: string | null,
+	note?: string | null,
 	running_balance: Amount,
 	/**  The transfer it is in; none for a plain transaction (TRX-260, TRX-280). */
-	transfer: TransactionTransfer | null,
+	transfer?: TransactionTransfer | null,
 };
 
 /**
@@ -78,7 +78,7 @@ export type AccountTransaction = {
  *  its note is not shown (TRV-255).
  */
 export type AccountTransactionLine = {
-	category_id: CategoryId | null,
+	category_id?: CategoryId | null,
 	amount: Amount,
 };
 
@@ -101,13 +101,13 @@ export type AccountValues = {
 	name: string,
 	account_group_id: AccountGroupId,
 	account_type: AccountType,
-	bank_id: BankId | null,
+	bank_id?: BankId | null,
 	holder_ids: HolderId[],
-	account_number: string | null,
-	note: string | null,
+	account_number?: string | null,
+	note?: string | null,
 	opening_date: string,
 	opening_balance: Amount,
-	overdraft_limit: Amount | null,
+	overdraft_limit?: Amount | null,
 	left_out_of_totals: boolean,
 };
 
@@ -192,7 +192,7 @@ export type CategoryNode = {
 	category_id: CategoryId,
 	name: string,
 	kind: CategoryKind,
-	category_group_id: CategoryId | null,
+	category_group_id?: CategoryId | null,
 	position: number,
 	level: number,
 	category_count: number,
@@ -211,13 +211,13 @@ export type Change =
  *  `account_id`: the account the write created or changed; none when it touched no
  *  account (an account group, a bank, a holder, the first start).
  */
-{ domain: "accounts"; account_id: AccountId | null; facts: Fact[] } | { domain: "categories"; facts: CategoryFact[] } | { domain: "payees"; facts: PayeeFact[] } | 
+{ domain: "accounts"; account_id?: AccountId | null; facts: Fact[] } | { domain: "categories"; facts: CategoryFact[] } | { domain: "payees"; facts: PayeeFact[] } | 
 /**
  *  `account_id`: the account whose transactions the write changed; none when it touched
  *  no account's transactions (a payment method). The window reads it as an `AccountId`:
  *  the transactions domain holds the accounts domain's identity as its own.
  */
-{ domain: "transactions"; account_id: AccountId | null; facts: TransactionFact[] };
+{ domain: "transactions"; account_id?: AccountId | null; facts: TransactionFact[] };
 
 /**
  *  What the window is told: the changes of a short span, and whether some were lost, so that
@@ -309,7 +309,7 @@ export type ImportProgress = {
  */
 export type ImportRefusal = {
 	what: string,
-	at: ImportLine | null,
+	at?: ImportLine | null,
 	reason: ImportRefusalReason,
 };
 
@@ -377,14 +377,14 @@ export type NewAccount = {
 	name: string,
 	account_group_id: AccountGroupId,
 	holder_ids: HolderId[],
-	bank_id: BankId | null,
-	account_type: AccountType | null,
-	account_number: string | null,
-	note: string | null,
-	opening_date: string | null,
-	opening_balance: Amount | null,
-	overdraft_limit: Amount | null,
-	left_out_of_totals: boolean | null,
+	bank_id?: BankId | null,
+	account_type?: AccountType | null,
+	account_number?: string | null,
+	note?: string | null,
+	opening_date?: string | null,
+	opening_balance?: Amount | null,
+	overdraft_limit?: Amount | null,
+	left_out_of_totals?: boolean | null,
 };
 
 /**  A version newer than the one Budgeo runs, as the window shows it (SHV-070). */
@@ -436,8 +436,8 @@ export type PayeeRefusal = "name_empty" | "name_too_long" | "name_taken" | "defa
 export type PayeeSummary = {
 	payee_id: PayeeId,
 	name: string,
-	default_category_id: DefaultCategoryId | null,
-	note: string | null,
+	default_category_id?: DefaultCategoryId | null,
+	note?: string | null,
 	transaction_count: number,
 };
 
@@ -445,9 +445,9 @@ export type PayeeSummary = {
 export type PayeeValues = {
 	name: string,
 	/**  None: the payee has no default category. */
-	default_category_id: DefaultCategoryId | null,
+	default_category_id?: DefaultCategoryId | null,
 	/**  None: the payee has no note. */
-	note: string | null,
+	note?: string | null,
 };
 
 /**  Why a command of the payees domain failed. */
