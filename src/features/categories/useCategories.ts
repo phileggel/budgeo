@@ -6,9 +6,7 @@ import { categoriesGateway } from "./gateway";
 import { categoryFailure } from "./presenter";
 
 export type CategoriesState =
-  | { status: "loading" }
-  | { status: "failed" }
-  | { status: "ready"; nodes: CategoryNode[] };
+  { status: "loading" } | { status: "failed" } | { status: "ready"; nodes: CategoryNode[] };
 
 /** The category tree, from the window's cache; the core's changes mark it stale (ADR-002). */
 export function useCategories(): { state: CategoriesState; reload: () => Promise<void> } {
