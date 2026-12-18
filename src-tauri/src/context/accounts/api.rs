@@ -19,7 +19,7 @@ fn without_facts<T>(outcome: Outcome<T>) -> Result<T, AccountsError> {
 }
 
 fn today() -> jiff::civil::Date {
-    jiff::Zoned::now().date()
+    jiff::ZonedDateTime::now().date()
 }
 
 #[tauri::command(rename_all = "snake_case")]
