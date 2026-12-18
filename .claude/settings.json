@@ -1,17 +1,8 @@
 {
-  "extraKnownMarketplaces": {
-    "daneel": {
-      "source": {
-        "source": "github",
-        "repo": "phileggel/daneel"
-      }
-    }
-  },
-  "enabledPlugins": {
-    "flow@daneel": true,
-    "app@daneel": true
-  },
   "permissions": {
+    "allow": [
+      "Bash(python3 ~/.claude/plugins/cache/daneel/app/*/skills/release/scripts/release.py*)"
+    ],
     "deny": [
       "Bash(gh api *releases*)",
       "Bash(gh release create *)",
@@ -19,9 +10,19 @@
       "Edit(/docs/spec/**)",
       "Bash(just publish-release*)",
       "Bash(python3 scripts/publish_release.py*)"
-    ],
-    "allow": [
-      "Bash(python3 ~/.claude/plugins/cache/daneel/app/*/skills/release/scripts/release.py*)"
     ]
+  },
+  "enabledPlugins": {
+    "flow@daneel": true,
+    "app@daneel": true
+  },
+  "extraKnownMarketplaces": {
+    "daneel": {
+      "source": {
+        "source": "github",
+        "repo": "phileggel/daneel",
+        "ref": "app--v0.27.1"
+      }
+    }
   }
 }
