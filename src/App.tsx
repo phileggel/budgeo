@@ -19,8 +19,7 @@ import { KeyTip } from "./ui/KeyTip";
  * from (ACV-510), or an account's `transactions` (TRV-010).
  */
 type Shown =
-  | { view: ViewId; cameFrom?: AccountId }
-  | { view: "transactions"; accountId: AccountId };
+  { view: ViewId; cameFrom?: AccountId } | { view: "transactions"; accountId: AccountId };
 
 /** The look of « and », the navigation's fold buttons (SHV-230, SHV-240). */
 const FOLD_BUTTON = "rounded-ui px-1.5 text-[15px] text-muted hover:bg-surface-2 hover:text-text";
