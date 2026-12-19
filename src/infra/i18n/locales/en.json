@@ -343,6 +343,8 @@
     "entered": "Entered",
     "filterFrom": "From date",
     "filterTo": "To date",
+    "filterFromEmpty": "From",
+    "filterToEmpty": "To",
     "filterPayee": "Payee",
     "filterCategory": "Category",
     "filterMin": "Min",

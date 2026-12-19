@@ -52,7 +52,7 @@ export function ListsItemRow({
         setMenu({ item, at: { x: event.clientX, y: event.clientY } });
       }}
       onKeyDown={() => {}}
-      className={`group flex h-[30px] items-center gap-2.5 border-b border-line px-2.5 ${on ? "bg-accent-soft shadow-[inset_3px_0_0_var(--accent)]" : ""} ${dragged ? "opacity-40" : ""}`}
+      className={`group flex h-row items-center gap-2 rounded-ui px-2.5 ${on ? "bg-accent-soft" : "hover:bg-surface-2"} ${dragged ? "opacity-40" : ""}`}
     >
       {groups && (
         <DragHandle
@@ -65,9 +65,9 @@ export function ListsItemRow({
           }}
         />
       )}
-      {groups && <span className="w-4 font-mono text-xs text-muted">{index + 1}</span>}
-      {typing?.id === item.id ? typed : <span className="flex-1">{item.name}</span>}
-      <span className="text-xs text-muted">{t(countKey(kind), { count: item.count })}</span>
+      {groups && <span className="w-4 text-small text-muted tabular-nums">{index + 1}</span>}
+      {typing?.id === item.id ? typed : <span className="flex-1 font-medium">{item.name}</span>}
+      <span className="mr-2 text-small text-muted">{t(countKey(kind), { count: item.count })}</span>
       <MoreMark
         id={`accounts-lists-item-${item.id}-more`}
         label={t("common.moreActions")}

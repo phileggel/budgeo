@@ -13,7 +13,7 @@ export function TextField({
   const errorId = `${fieldId}-error`;
   return (
     <div className={className}>
-      <label htmlFor={fieldId} className="mb-1 block text-xs text-muted">
+      <label htmlFor={fieldId} className="mb-1 block text-small font-medium">
         {label}
       </label>
       <input
@@ -21,7 +21,7 @@ export function TextField({
         id={fieldId}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
-        className={`h-row w-full rounded-ui border bg-surface px-2 text-text outline-hidden focus:border-accent focus:outline-2 focus:outline-solid focus:outline-accent-soft ${error ? "border-negative" : "border-line-strong"}`}
+        className={`h-row w-full rounded-ui border bg-field px-2.5 text-text outline-none focus:border-accent focus:ring-3 focus:ring-ring ${error ? "border-negative" : "border-transparent"}`}
       />
       {error && (
         <p id={errorId} className="mt-1 text-small text-negative">

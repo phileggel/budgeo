@@ -41,9 +41,9 @@ export function NewerVersionFoot({
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={state.percent}
-          className="h-1 w-full overflow-hidden rounded-ui bg-surface-2"
+          className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
         >
-          <div className="h-full bg-accent" style={{ width: `${state.percent}%` }} />
+          <div className="h-full rounded-full bg-accent" style={{ width: `${state.percent}%` }} />
         </div>
       </>
     );

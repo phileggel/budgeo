@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Input } from "../../ui/Input";
 import { KeyTip } from "../../ui/KeyTip";
@@ -22,11 +23,11 @@ export function ListsNameField({
   const { t } = useTranslation();
   return (
     // UXC-480: a click outside the name typed in place keeps it, as Enter does.
-    <span className="flex flex-1 items-center rounded-ui border border-accent bg-surface outline-2 outline-accent-soft">
+    <span className="flex h-[26px] flex-1 items-center rounded-ui border border-accent bg-raised ring-3 ring-ring">
       <Input
         id="accounts-lists-name"
         aria-label={t("accounts.fieldName")}
-        className="h-6 flex-1 bg-transparent px-1.5 outline-none"
+        className="h-full flex-1 bg-transparent px-1.5 outline-none"
         value={typing?.text ?? ""}
         onChange={(e) => typing && setTyping({ ...typing, text: e.target.value })}
         onKeyDown={(e) => {
@@ -54,7 +55,7 @@ export function ListsNameField({
           onClick={drop}
           className="grid h-6 w-6 place-items-center text-muted hover:text-text"
         >
-          ✕
+          <X aria-hidden size={14} />
         </PlainButton>
       </KeyTip>
     </span>

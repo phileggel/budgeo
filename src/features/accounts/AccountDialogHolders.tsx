@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AccountLists } from "../../bindings";
 import { Input } from "../../ui/Input";
@@ -29,20 +30,26 @@ export function AccountDialogHolders({
       error={errors.holder_ids}
       htmlFor="accounts-dialog-add-holder"
     >
-      <div className="relative flex min-h-row flex-wrap items-center gap-1.5 rounded-ui border border-line-strong px-1.5">
+      <div
+        className={`relative flex min-h-row flex-wrap items-center gap-1.5 rounded-ui border bg-field px-1.5 focus-within:border-accent focus-within:ring-3 focus-within:ring-ring ${errors.holder_ids ? "border-negative" : "border-transparent"}`}
+      >
         {byName(
           holders.map((id) => ({ id, name: holderName(id) })),
           language,
         ).map(({ id, name: holder }) => (
-          <span key={id} className="rounded-ui bg-surface-2 px-1.5 text-xs">
+          <span
+            key={id}
+            className="flex h-6 items-center gap-1 rounded-ui bg-raised pr-1 pl-2 text-small"
+          >
             {holder}{" "}
             <PlainButton
               id={`accounts-dialog-remove-holder-${id}`}
               type="button"
               aria-label={t("accounts.removeHolder", { name: holder })}
               onClick={() => changeHolders(holders.filter((h) => h !== id))}
+              className="grid h-4 w-4 place-items-center rounded-full text-muted hover:text-text"
             >
-              ×
+              <X aria-hidden size={12} />
             </PlainButton>
           </span>
         ))}
@@ -58,7 +65,7 @@ export function AccountDialogHolders({
           }
           aria-label={t("accounts.addHolder")}
           aria-invalid={errors.holder_ids ? true : undefined}
-          className="h-6 min-w-16 flex-1 bg-transparent outline-hidden"
+          className="h-6 min-w-16 flex-1 bg-transparent px-1 outline-hidden placeholder:text-muted"
           placeholder={others.length > 0 ? t("accounts.addHolderHint") : ""}
           value={holderQuery}
           onChange={(e) => {
@@ -90,7 +97,7 @@ export function AccountDialogHolders({
           <div
             id="accounts-dialog-holder-choices"
             role="listbox"
-            className="absolute top-full left-0 z-20 mt-1 w-full rounded-ui border border-line-strong bg-surface py-1 shadow"
+            className="absolute top-full left-0 z-20 mt-1 w-full rounded-ui border border-line bg-raised p-1 shadow-lg"
           >
             {matching.map((holder, index) => (
               // UXC-490: a click on a choice adds it, as Enter does.
@@ -108,7 +115,7 @@ export function AccountDialogHolders({
                   setHighlight(0);
                 }}
                 onKeyDown={() => {}}
-                className={`cursor-default px-2 py-1 ${index === highlight ? "bg-accent-soft" : ""}`}
+                className={`flex h-row cursor-default items-center rounded-ui px-2 ${index === highlight ? "bg-accent-soft" : ""}`}
               >
                 {holder.name}
               </div>

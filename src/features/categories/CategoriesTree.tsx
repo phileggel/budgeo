@@ -1,3 +1,4 @@
+import { GripVertical, Plus } from "lucide-react";
 import { Fragment, useCallback } from "react";
 
 import { useTranslation } from "react-i18next";
@@ -142,6 +143,12 @@ export function CategoriesTree({ nodes }: { nodes: CategoryNode[] }) {
     />
   );
 
+  /** The depth of the categories at `place`: one below its kind or its category group. */
+  const depthIn = (place: Place | null) =>
+    !place || place.at === "top"
+      ? 1
+      : (rows.find((r) => r.id === place.category_id)?.depth ?? 0) + 1;
+
   const newRowAt = typing && typing.id === null ? endOf(placeKey(typing.place)) : -1;
   const addRowAt = !typing && addKey ? endOf(addKey) : -1;
 
@@ -165,6 +172,8 @@ export function CategoriesTree({ nodes }: { nodes: CategoryNode[] }) {
       typed={typed}
       addName={addName}
       addPlace={addPlace}
+      newDepth={depthIn(typing ? typing.place : null)}
+      addDepth={depthIn(addPlace)}
       current={current}
       startNew={startNew}
       keyNames={key}
@@ -173,13 +182,14 @@ export function CategoriesTree({ nodes }: { nodes: CategoryNode[] }) {
 
   return (
     <>
-      <div className="flex items-center gap-2 border-b border-line px-5 py-2">
+      <div className="flex items-center gap-2 px-4 pt-3 pb-2">
         <KeyTip label={t("categories.newCategory")} keys={[key.ctrl, "N"]}>
           <Button
             id="categories-new"
             variant="primary"
             onClick={() => current && startNew(current, false)}
           >
+            <Plus aria-hidden size={16} />
             {t("categories.newCategory")}
           </Button>
         </KeyTip>
@@ -199,7 +209,7 @@ export function CategoriesTree({ nodes }: { nodes: CategoryNode[] }) {
               {extraRow(index)}
               {lineBefore(row) && (
                 <div aria-hidden id="categories-drop-line" className="relative h-0">
-                  <div className="absolute -top-px right-0 left-2 h-0.5 bg-accent" />
+                  <div className="absolute -top-px right-2 left-2 h-0.5 bg-accent" />
                 </div>
               )}
               <CategoryRow
@@ -225,13 +235,13 @@ export function CategoriesTree({ nodes }: { nodes: CategoryNode[] }) {
         {extraRow(rows.length)}
         {nodes.length === 0 && !typing && (
           <div className="grid place-items-center py-8 text-center">
-            <p className="mb-1.5 text-base font-semibold">{t("categories.emptyTitle")}</p>
+            <p className="mb-1.5 text-subheading font-semibold">{t("categories.emptyTitle")}</p>
             <p className="text-muted">{t("categories.emptyText")}</p>
           </div>
         )}
       </div>
       {message && (
-        <p role="alert" className="mx-5 my-2 text-negative">
+        <p role="alert" className="mx-3 my-2 text-negative">
           {message}
         </p>
       )}
@@ -239,9 +249,9 @@ export function CategoriesTree({ nodes }: { nodes: CategoryNode[] }) {
         <div
           aria-hidden
           style={{ left: drag.x + 12, top: drag.y + 8 }}
-          className="pointer-events-none fixed z-30 flex h-row items-center gap-2 rounded-ui border border-accent bg-surface px-3 shadow-xl"
+          className="pointer-events-none fixed z-30 flex h-row items-center gap-2 rounded-ui border-2 border-accent bg-raised px-3 shadow-lg"
         >
-          <span className="text-muted">⠿</span>
+          <GripVertical aria-hidden size={14} className="text-muted" />
           {nodes.find((n) => n.category_id === drag.id)?.name}
         </div>
       )}

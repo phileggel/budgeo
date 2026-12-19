@@ -9,9 +9,7 @@ export function StatusBadge({
   className?: string;
 }) {
   return (
-    <span
-      className={`rounded-ui border border-line-strong px-1.5 text-small text-muted ${className}`}
-    >
+    <span className={`rounded-full bg-surface-2 px-2 py-0.5 text-small text-muted ${className}`}>
       {children}
     </span>
   );

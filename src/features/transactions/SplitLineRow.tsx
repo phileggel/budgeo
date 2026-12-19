@@ -28,11 +28,14 @@ export const SplitLineRow = memo(function SplitLineRow({
       id={`transactions-line-${id}-${index}`}
       aria-rowindex={position}
       onClick={() => onSelect(id)}
-      className={`${narrow ? NARROW_COLUMNS : COLUMNS} h-row border-b border-line bg-bg text-small italic`}
+      className={`${narrow ? NARROW_COLUMNS : COLUMNS} h-row text-small text-muted`}
     >
       <td />
       <td />
-      <td className="truncate pl-6">{line.category}</td>
+      {/* The lines hang from their transaction: a rule down their left side. */}
+      <td className="ml-1.5 flex h-full min-w-0 items-center border-l border-line-strong pl-3">
+        <span className="truncate">{line.category}</span>
+      </td>
       {!narrow && <td />}
       <DebitCredit amount={line.amount} />
       <td />

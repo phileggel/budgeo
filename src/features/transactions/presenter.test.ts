@@ -109,8 +109,8 @@ describe("transactions presenter (TRV-010)", () => {
     expect(categoryLabel("inconnue", byId)).toBe("");
   });
 
-  it("TRV-010: a transaction status shows as a label, none when entered", () => {
-    expect(statusLabel("entered")).toBeNull();
+  it("TRV-010: a transaction status shows as a label, entered included", () => {
+    expect(statusLabel("entered")).toBe("transactions.entered");
     expect(statusLabel("cleared")).toBe("transactions.cleared");
     expect(statusLabel("reconciled")).toBe("transactions.reconciled");
   });

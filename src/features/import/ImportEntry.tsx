@@ -1,3 +1,4 @@
+import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDialogOpen } from "../../ui/Dialog";
@@ -39,9 +40,9 @@ export function ImportEntry({ folded = false }: { folded?: boolean }) {
             id="shell-import"
             type="button"
             onClick={() => setOpen(true)}
-            className="flex items-center gap-1.5 text-text hover:text-accent"
+            className="flex h-6 items-center gap-2.5 px-0.5 text-ui text-muted hover:text-text"
           >
-            <span aria-hidden>⤓</span>
+            <Download aria-hidden size={16} />
             {t("import.entry")}
           </PlainButton>
         </KeyTip>

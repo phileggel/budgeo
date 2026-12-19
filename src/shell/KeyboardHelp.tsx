@@ -1,3 +1,4 @@
+import { Keyboard } from "lucide-react";
 import { type KeyboardEvent, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -48,9 +49,9 @@ export function KeyboardHelp({
             {...KEEPS_TYPING}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => setOpen((was) => !was)}
-            className="flex items-center gap-1.5 text-muted hover:text-text"
+            className="flex h-6 items-center gap-2.5 px-0.5 text-ui text-muted hover:text-text"
           >
-            <span aria-hidden>⌨</span>
+            <Keyboard aria-hidden size={16} />
             {t("shell.shortcuts")}
           </PlainButton>
         </KeyTip>
@@ -92,7 +93,7 @@ function ShortcutsDialog({
 
   const section = (id: string, title: string, keys: Shortcut[]) => (
     <section id={id}>
-      <h3 className="mb-2 text-small font-semibold tracking-wider text-muted uppercase">{title}</h3>
+      <h3 className="mb-2 font-semibold">{title}</h3>
       <ul className="flex flex-col gap-1.5">
         {keys.map((shortcut) => (
           <li key={shortcut.label} className="flex items-center justify-between gap-3">

@@ -16,7 +16,7 @@ export function Choice({
 }) {
   return (
     <div className={wide ? "col-span-2" : undefined}>
-      <label htmlFor={htmlFor} className="mb-1 block text-xs text-muted">
+      <label htmlFor={htmlFor} className="mb-1 block text-small font-medium">
         {label}
       </label>
       {children}

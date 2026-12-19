@@ -26,6 +26,8 @@ export function PayeeRow({
   startChange: (payee: PayeeSummary) => void;
 }) {
   const { t } = useTranslation();
+  // The row's ground is drawn on its cells, so its ends can be round.
+  const ground = on ? "bg-accent-soft" : "group-hover:bg-surface-2";
   return (
     <tr
       id={`payees-row-${payee.payee_id}`}
@@ -41,16 +43,12 @@ export function PayeeRow({
         setSelected(payee.payee_id);
         setOpen({ kind: "menu", payee, at: { x: event.clientX, y: event.clientY } });
       }}
-      className={`group h-row ${on ? "bg-accent-soft" : "hover:bg-surface-2"}`}
+      className="group h-row"
     >
-      <td
-        className={`border-b border-line pr-5 pl-8 ${on ? "shadow-[inset_3px_0_0_var(--accent)]" : ""}`}
-      >
-        {payee.name}
-      </td>
-      <td className="border-b border-line px-5 text-muted">{path ?? t("payees.noCategory")}</td>
-      <td className="border-b border-line px-5 py-1 text-muted">{payee.note}</td>
-      <td className="border-b border-line pr-2 text-right">
+      <td className={`rounded-l-ui px-4 font-medium ${ground}`}>{payee.name}</td>
+      <td className={`px-4 text-muted ${ground}`}>{path ?? t("payees.noCategory")}</td>
+      <td className={`px-4 py-1 text-muted ${ground}`}>{payee.note}</td>
+      <td className={`rounded-r-ui pr-2 text-right ${ground}`}>
         <MoreMark
           id={`payees-row-${payee.payee_id}-more`}
           label={t("common.moreActions")}

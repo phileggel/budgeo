@@ -1,3 +1,4 @@
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ImportEntry } from "../features/import/ImportEntry";
@@ -39,10 +40,10 @@ export function Shell({
   // is a rail and the view takes the width it frees (SHV-230).
   return (
     <div
-      className={`grid h-screen ${folded ? "grid-cols-[44px_1fr]" : "grid-cols-[240px_1fr]"} grid-rows-[minmax(0,1fr)] bg-surface text-text`}
+      className={`grid h-screen ${folded ? "grid-cols-[48px_1fr]" : "grid-cols-[216px_1fr]"} grid-rows-[minmax(0,1fr)] bg-bg text-text`}
     >
       <aside
-        className={`flex min-h-0 flex-col overflow-y-auto border-r border-line bg-bg py-3.5 ${folded ? "items-center" : "px-2"}`}
+        className={`flex min-h-0 flex-col overflow-y-auto py-3.5 ${folded ? "items-center" : "px-2"}`}
       >
         {folded ? (
           <KeyTip label={t("shell.openNavigation")} keys={ctrlB} className="flex">
@@ -51,12 +52,12 @@ export function Shell({
               aria-label={t("shell.openNavigation")}
               onClick={navigation.toggle ?? undefined}
             >
-              »
+              <PanelLeftOpen aria-hidden size={16} />
             </IconButton>
           </KeyTip>
         ) : (
           <div className="flex items-center justify-between px-2 pb-3">
-            <p className="text-[15px] font-bold">{t("app.title")}</p>
+            <p className="text-subheading font-bold">{t("app.title")}</p>
             {/* SHV-270: while an update state holds the navigation, « does nothing. */}
             <KeyTip label={t("shell.closeNavigation")} keys={ctrlB} className="flex">
               <IconButton
@@ -65,7 +66,7 @@ export function Shell({
                 disabled={!navigation.toggle}
                 onClick={navigation.toggle ?? undefined}
               >
-                «
+                <PanelLeftClose aria-hidden size={16} />
               </IconButton>
             </KeyTip>
           </div>
@@ -74,9 +75,7 @@ export function Shell({
         <div className={`mt-auto flex flex-col gap-2 text-xs text-muted ${folded ? "" : "px-2"}`}>
           <ImportEntry folded={folded} />
           <KeyboardHelp folded={folded} navigationKey={navigationKey} />
-          {!folded && info && (
-            <p className="font-mono">{t("app.version", { version: info.version })}</p>
-          )}
+          {!folded && info && <p>{t("app.version", { version: info.version })}</p>}
           {!folded && failed && (
             <p role="alert" className="text-negative">
               {t("app.versionUnavailable")}
@@ -85,7 +84,9 @@ export function Shell({
           <NewerVersion onUpdating={setUpdating} />
         </div>
       </aside>
-      <main className="flex min-h-0 flex-col">{children}</main>
+      <main className="my-2 mr-2 flex min-h-0 flex-col overflow-hidden rounded-sheet bg-surface p-2">
+        {children}
+      </main>
     </div>
   );
 }

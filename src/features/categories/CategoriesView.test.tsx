@@ -101,6 +101,17 @@ describe("view categories (CTV, #18)", () => {
     expect(row("groceries")).toBeNull();
   });
 
+  it("CTV-020, CTV-040: a click on a category group's arrow unfolds it, then folds it", async () => {
+    await shown();
+    const arrow = () => document.getElementById("categories-row-food-toggle") as HTMLElement;
+    expect(arrow()).toHaveAccessibleName("Déplier");
+    fireEvent.click(arrow());
+    expect(row("groceries")).toBeInTheDocument();
+    expect(arrow()).toHaveAccessibleName("Replier");
+    fireEvent.click(arrow());
+    expect(row("groceries")).toBeNull();
+  });
+
   it("CTV-070, CTV-100: Ctrl+N then Enter creates a category beside the selected one", async () => {
     await shown();
     fireEvent.click(row("housing"));

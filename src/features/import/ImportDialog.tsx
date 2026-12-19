@@ -254,7 +254,7 @@ function Progress({ progress }: { progress: ImportProgress | null }) {
       <p role="status">{t("import.progress", { count: done, total: count })}</p>
       <progress
         aria-label={t("import.progressLabel")}
-        className="h-1.5 w-full appearance-none overflow-hidden rounded-ui bg-surface-2 [&::-moz-progress-bar]:bg-accent [&::-webkit-progress-bar]:bg-surface-2 [&::-webkit-progress-value]:bg-accent"
+        className="h-1.5 w-full appearance-none overflow-hidden rounded-full bg-surface-2 [&::-moz-progress-bar]:bg-accent [&::-webkit-progress-bar]:bg-surface-2 [&::-moz-progress-bar]:rounded-full [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-accent"
         value={done}
         max={Math.max(count, 1)}
       />

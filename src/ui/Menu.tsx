@@ -102,7 +102,7 @@ export function Menu({
       tabIndex={-1}
       onKeyDown={onKeyDown}
       style={{ left: place.x, top: place.y }}
-      className="fixed z-30 w-60 rounded-ui border border-line-strong bg-surface py-1 text-text shadow-xl outline-none"
+      className="raised fixed z-30 w-60 rounded-ui bg-raised p-1 text-text shadow-xl outline-none"
     >
       {entries.map((entry, index) =>
         entry === "separator" ? (
@@ -118,7 +118,7 @@ export function Menu({
             aria-disabled={entry.disabled || undefined}
             onMouseEnter={() => chosen(entry) && setHighlighted(entry.id)}
             onClick={() => chosen(entry) && choose(entry)}
-            className={`flex h-7 w-full items-center justify-between gap-3 px-3 text-left ${entry.id === highlighted ? "bg-accent-soft" : ""} ${entry.danger ? "text-negative" : ""} ${entry.disabled ? "opacity-40" : "cursor-default"}`}
+            className={`flex h-row w-full items-center justify-between gap-3 rounded-item px-3 text-left ${entry.id === highlighted ? "bg-accent-soft" : ""} ${entry.danger ? "text-negative" : ""} ${entry.disabled ? "opacity-40" : "cursor-default"}`}
           >
             <span>{entry.label}</span>
             <span className="flex gap-0.5">

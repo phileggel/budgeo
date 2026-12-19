@@ -3,6 +3,6 @@
  * has no payment method column (TRV-290).
  */
 export const COLUMNS =
-  "grid grid-cols-[96px_minmax(0,1fr)_minmax(0,1.2fr)_104px_96px_96px_92px_104px] items-center gap-x-4 px-5";
+  "grid grid-cols-[80px_minmax(0,1fr)_minmax(0,1.25fr)_80px_96px_80px_92px_100px] items-center gap-x-4 px-4";
 export const NARROW_COLUMNS =
-  "grid grid-cols-[96px_minmax(0,1fr)_minmax(0,1.2fr)_96px_96px_92px_104px] items-center gap-x-4 px-5";
+  "grid grid-cols-[80px_minmax(0,1fr)_minmax(0,1.25fr)_96px_80px_92px_100px] items-center gap-x-4 px-4";

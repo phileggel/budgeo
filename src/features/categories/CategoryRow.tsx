@@ -1,5 +1,5 @@
+import { ChevronDown, ChevronRight } from "lucide-react";
 import type { PointerEvent, ReactNode } from "react";
-
 import { useTranslation } from "react-i18next";
 import { DragHandle } from "../../ui/DragHandle";
 import { MoreMark } from "../../ui/MoreMark";
@@ -8,8 +8,8 @@ import type { Drag } from "../../ui/useDragReorder";
 import { placeBeside, placeKey, type Row } from "./presenter";
 import type { Typing } from "./useCategoriesTree";
 
-/** A row's indent by its depth: one step per level below the kinds. */
-const INDENT = ["w-0", "w-0", "w-5", "w-10", "w-15"];
+/** A row's indent by its depth: one step per level below the kinds (shared with its extra rows). */
+export const INDENT = ["w-0", "w-[22px]", "w-[44px]", "w-[66px]", "w-[88px]"];
 
 /** A row of the tree: a kind or a category, with its handle, toggle and actions (CTV). */
 export function CategoryRow({
@@ -70,10 +70,10 @@ export function CategoryRow({
       }}
       // The keys are the view's or the dialog's own, on the window or the panel.
       onKeyDown={() => {}}
-      className={`group flex h-row items-center gap-1.5 border-b border-line pr-2 pl-3 ${isKind ? "bg-bg text-small font-semibold tracking-wider text-muted uppercase" : ""} ${on ? "bg-accent-soft shadow-[inset_3px_0_0_var(--accent)]" : ""} ${drag?.id === row.id ? "opacity-40" : ""} ${target === row.id ? "outline-2 -outline-offset-2 outline-accent" : ""}`}
+      className={`group flex items-center rounded-ui pr-2 ${isKind ? "h-11 text-base font-semibold" : "h-row"} ${on ? "bg-accent-soft" : "hover:bg-surface-2"} ${drag?.id === row.id ? "opacity-40" : ""} ${target === row.id ? "outline-2 -outline-offset-2 outline-accent" : ""}`}
     >
       {isKind ? (
-        <span className="w-4" />
+        <span className="w-4 shrink-0" />
       ) : (
         <DragHandle
           label={t("common.dragHandle")}
@@ -85,7 +85,7 @@ export function CategoryRow({
           }}
         />
       )}
-      <span className={INDENT[row.depth] ?? "w-15"} />
+      <span className={`shrink-0 ${INDENT[row.depth] ?? "w-[88px]"}`} />
       <PlainButton
         id={`categories-row-${row.id}-toggle`}
         type="button"
@@ -96,14 +96,18 @@ export function CategoryRow({
           if (open.has(row.id)) fold(row.id);
           else unfold(row.id);
         }}
-        className={`w-4 text-center text-muted ${row.holds ? "" : "invisible"}`}
+        className={`grid w-4 shrink-0 place-items-center text-muted ${row.holds ? "" : "invisible"}`}
       >
-        {open.has(row.id) ? "▾" : "▸"}
+        {open.has(row.id) ? (
+          <ChevronDown aria-hidden size={14} />
+        ) : (
+          <ChevronRight aria-hidden size={14} />
+        )}
       </PlainButton>
       {renaming ? (
         typed
       ) : (
-        <span className={`flex-1 ${row.holds && !isKind ? "font-semibold" : ""}`}>
+        <span className={`ml-1.5 flex-1 truncate ${row.holds && !isKind ? "font-semibold" : ""}`}>
           {isKind ? t(`categories.kind.${row.kind}`) : row.node.name}
         </span>
       )}

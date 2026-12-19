@@ -1,3 +1,4 @@
+import { Ellipsis } from "lucide-react";
 import type { MouseEvent } from "react";
 
 /**
@@ -30,9 +31,9 @@ export function MoreMark({
         onOpen(event);
       }}
       onDoubleClick={(event) => event.stopPropagation()}
-      className={`grid h-6 w-6 place-items-center rounded-ui border text-muted hover:border-line-strong ${open ? "border-line-strong bg-surface-2 text-text" : "border-transparent"} ${selected || open ? "" : "invisible group-hover:visible"}`}
+      className={`grid h-6 w-6 place-items-center rounded-item text-muted hover:bg-bg-hover ${open ? "bg-bg-hover text-text" : ""} ${selected || open ? "" : "invisible group-hover:visible"}`}
     >
-      ⋯
+      <Ellipsis aria-hidden size={16} />
     </button>
   );
 }

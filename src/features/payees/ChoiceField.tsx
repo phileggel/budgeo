@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
 import { Input } from "../../ui/Input";
 import { holds } from "../../ui/text";
@@ -66,7 +67,7 @@ export function ChoiceField({
 
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block text-xs text-muted">
+      <label htmlFor={id} className="mb-1 block text-small font-medium">
         {label}
       </label>
       <div className="relative">
@@ -96,20 +97,19 @@ export function ChoiceField({
             onChange(text === "" ? null : (choices.find((c) => holds(c.label, text))?.id ?? null));
           }}
           onKeyDown={onKeyDown}
-          className={`h-row w-full rounded-ui border bg-surface pr-7 pl-2 text-text outline-hidden focus:border-accent focus:outline-2 focus:outline-solid focus:outline-accent-soft ${error ? "border-negative" : "border-line-strong"}`}
+          className={`h-row w-full rounded-ui border bg-field pr-8 pl-2.5 text-text outline-none focus:border-accent focus:ring-3 focus:ring-ring ${error ? "border-negative" : "border-transparent"}`}
         />
-        <span
+        <ChevronDown
           aria-hidden
-          className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-small text-muted"
-        >
-          ▾
-        </span>
+          size={16}
+          className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted"
+        />
         {open && shown.length > 0 && (
           <div
             id={listId}
             role="listbox"
             aria-label={label}
-            className="absolute top-full left-0 z-20 mt-1 max-h-56 w-full overflow-auto rounded-ui border border-line-strong bg-surface py-1 shadow-xl"
+            className="absolute top-full left-0 z-20 mt-1 max-h-56 w-full overflow-auto rounded-ui border border-line-strong bg-raised p-1 shadow-lg"
           >
             {shown.map((choice) => (
               // UXC-490: a click on a choice chooses it.
@@ -123,7 +123,7 @@ export function ChoiceField({
                 onClick={() => choose(choice.id)}
                 // The keys are the field's own.
                 onKeyDown={() => {}}
-                className={`cursor-default px-2 py-1 ${choice.id === value ? "bg-accent-soft" : "hover:bg-surface-2"}`}
+                className={`flex h-[30px] cursor-default items-center rounded-ui px-2 ${choice.id === value ? "bg-accent-soft" : "hover:bg-surface-2"}`}
               >
                 {choice.label}
               </div>

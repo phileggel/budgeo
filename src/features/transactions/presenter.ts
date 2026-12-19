@@ -66,11 +66,11 @@ export function categoryLabel(id: CategoryId | null, byId: Map<CategoryId, Categ
   return group ? `${group.name} › ${node.name}` : node.name;
 }
 
-/** The translation key of a transaction status's label; none for a transaction entered. */
-export function statusLabel(status: TransactionStatus): string | null {
+/** The translation key of a transaction status's label, "Entered" included (#173). */
+export function statusLabel(status: TransactionStatus): string {
   switch (status) {
     case "entered":
-      return null;
+      return "transactions.entered";
     case "cleared":
       return "transactions.cleared";
     case "reconciled":

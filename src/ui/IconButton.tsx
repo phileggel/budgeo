@@ -12,7 +12,7 @@ export function IconButton({
   return (
     <button
       type={type}
-      className={`rounded-ui px-1.5 text-[15px] text-muted hover:bg-surface-2 hover:text-text disabled:opacity-40 disabled:hover:bg-transparent ${className}`}
+      className={`grid h-7 w-7 place-items-center rounded-ui text-muted hover:bg-bg-hover hover:text-text disabled:opacity-40 disabled:hover:bg-transparent ${className}`}
       {...props}
     />
   );

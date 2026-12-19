@@ -108,7 +108,7 @@ export function MoveToDialog({
       <div
         role="listbox"
         aria-label={t("categories.moveToTitle", { name: node.name })}
-        className="max-h-72 overflow-auto rounded-ui border border-line"
+        className="-mx-2 max-h-72 overflow-auto"
       >
         {options.map((option, index) => (
           <div
@@ -121,13 +121,13 @@ export function MoveToDialog({
             onDoubleClick={() => onMove(option.place)}
             // The keys are the view's or the dialog's own, on the window or the panel.
             onKeyDown={() => {}}
-            className={`flex h-[30px] items-center border-b border-line pr-2.5 last:border-b-0 ${PADDING[option.depth] ?? "pl-17.5"} ${option.depth === 0 ? "text-small font-semibold tracking-wider text-muted uppercase" : ""} ${index === chosen ? "bg-accent-soft shadow-[inset_3px_0_0_var(--accent)]" : ""}`}
+            className={`flex h-row items-center rounded-ui pr-2.5 ${PADDING[option.depth] ?? "pl-17.5"} ${option.depth === 0 ? "font-semibold" : ""} ${index === chosen ? "bg-accent-soft" : "hover:bg-surface-2"}`}
           >
             {option.label}
           </div>
         ))}
       </div>
-      <p className="text-xs text-muted">{t("categories.moveToNote", { name: node.name })}</p>
+      <p className="text-small text-muted">{t("categories.moveToNote", { name: node.name })}</p>
     </Dialog>
   );
 }

@@ -1,27 +1,25 @@
-import type { KeyboardEvent } from "react";
+import { Calendar } from "lucide-react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { TransactionStatus } from "../../bindings";
 import { Button } from "../../ui/Button";
-import { Checkbox } from "../../ui/Checkbox";
 import { Input } from "../../ui/Input";
 import { KeyTip } from "../../ui/KeyTip";
 import { SHELL_KEYS_ACT } from "../../ui/shortcuts";
 import { type Filters, type ReadField, START_FILTERS } from "./filters";
+import { StatusToggles } from "./StatusToggles";
 
-/** A text field of the bar: the field's own text, its label read aloud as it shows none. */
-const FIELD =
-  "h-row rounded-ui border bg-surface px-2 text-text outline-hidden focus:border-accent focus:outline-2 focus:outline-solid focus:outline-accent-soft";
+/** A filled field of the bar, framed in accent while the focus is in it. */
+const FRAME =
+  "flex h-row items-center rounded-ui border bg-field focus-within:border-accent focus-within:ring-3 focus-within:ring-ring";
 
-const STATUSES: { status: TransactionStatus; label: string }[] = [
-  { status: "entered", label: "transactions.entered" },
-  { status: "cleared", label: "transactions.cleared" },
-  { status: "reconciled", label: "transactions.reconciled" },
-];
+/** A field's own text inside its frame: no look of its own. */
+const TEXT =
+  "h-full min-w-0 bg-transparent text-text outline-none placeholder:text-muted [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:left-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-8 [&::-webkit-calendar-picker-indicator]:opacity-0";
 
 /**
  * The filter bar (TRV-090 to TRV-120, TRV-160, TRV-170, TRV-230): dates, payee, category,
  * amounts and transaction statuses. Each field changes the filters at once; Escape sets it back
- * (TRV-110). Once a filter is set, the count and "Clear filters".
+ * (TRV-110). Once a filter is set, the count and "Clear filters" take a second line.
  */
 export function FilterBar({
   filters,
@@ -52,7 +50,7 @@ export function FilterBar({
 
   /** TRV-110, TRV-230: Escape sets the field back; Enter does nothing. */
   function keys<K extends keyof Filters>(field: K) {
-    return (event: KeyboardEvent<HTMLInputElement>) => {
+    return (event: KeyboardEvent<HTMLElement>) => {
       if (event.key === "Escape") {
         event.preventDefault();
         change(field, START_FILTERS[field]);
@@ -63,11 +61,16 @@ export function FilterBar({
     };
   }
 
+  const frame = (problem: boolean, width: string, children: ReactNode) => (
+    <div className={`${FRAME} ${width} ${problem ? "border-negative" : "border-transparent"}`}>
+      {children}
+    </div>
+  );
+
   /** A text field; an amount's may not read what is typed (`problem`). */
   const text = (
     field: "payee" | "category" | "min" | "max",
     label: string,
-    width: string,
     placeholder = label,
   ) => {
     const problem = field === "min" || field === "max" ? problems[field] : undefined;
@@ -82,93 +85,99 @@ export function FilterBar({
         onChange={(e) => change(field, e.target.value)}
         onKeyDown={keys(field)}
         aria-invalid={problem ? true : undefined}
-        className={`${FIELD} ${width} ${field === "min" || field === "max" ? "text-right" : ""} ${problem ? "border-negative" : "border-line-strong"}`}
+        className={`${TEXT} w-full px-2.5`}
       />
     );
   };
 
-  const date = (field: "from" | "to", label: string) => (
-    <Input
-      id={`transactions-filter-${field}`}
-      {...SHELL_KEYS_ACT}
-      type="date"
-      aria-label={t(label)}
-      value={/^\d{4}-\d{2}-\d{2}$/.test(filters[field]) ? filters[field] : ""}
-      // A date the field cannot read leaves it empty: it is told apart, so that it says so.
-      onChange={(e) => change(field, e.target.validity.badInput ? "?" : e.target.value)}
-      onKeyDown={keys(field)}
-      aria-invalid={problems[field] ? true : undefined}
-      className={`${FIELD} w-[104px] font-mono text-small ${problems[field] ? "border-negative" : "border-line-strong"}`}
-    />
-  );
-
-  const messages = [...new Set(Object.values(problems))];
-  const arrow = (
-    <span aria-hidden className="text-muted">
-      →
-    </span>
-  );
-
-  return (
-    <div
-      id="transactions-filters"
-      className="flex flex-col gap-2.5 border-b border-line px-5 py-2.5"
-    >
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="flex items-center gap-1.5">
-          {date("from", "transactions.filterFrom")}
-          {arrow}
-          {date("to", "transactions.filterTo")}
-        </span>
-        {text("payee", "transactions.filterPayee", "w-[150px]")}
-        {text("category", "transactions.filterCategory", "w-[150px]")}
-        <span className="flex items-center gap-1.5">
-          {text("min", "transactions.filterMinAmount", "w-[78px]", "transactions.filterMin")}
-          {arrow}
-          {text("max", "transactions.filterMaxAmount", "w-[78px]", "transactions.filterMax")}
-        </span>
-      </div>
-      <div className="flex min-h-7 items-center gap-2.5">
-        <fieldset
-          aria-label={t("transactions.filterStatuses")}
-          className="m-0 flex items-center gap-2.5 border-0 p-0"
-        >
-          {STATUSES.map(({ status, label }) => (
-            <Checkbox
-              key={status}
-              id={`transactions-filter-${status}`}
-              {...SHELL_KEYS_ACT}
-              label={t(label)}
-              checked={filters.statuses[status]}
-              onChange={(e) =>
-                change("statuses", { ...filters.statuses, [status]: e.target.checked })
-              }
-              onKeyDown={keys("statuses")}
-              className="text-small"
-            />
-          ))}
-        </fieldset>
-        {messages.length > 0 && (
-          <p role="alert" className="text-small text-negative">
-            {messages.map((key) => t(key)).join(" ")}
-          </p>
-        )}
-        {set && (
-          <span className="ml-auto flex items-center gap-3">
-            <span id="transactions-count" className="text-small text-muted">
-              {t("transactions.shownOf", { shown, count })}
-            </span>
-            <KeyTip
-              label={t("transactions.clearFilters")}
-              keys={[t("common.keyCtrl"), t("common.keyShift"), "F"]}
-            >
-              <Button id="transactions-clear-filters" onClick={onClear}>
-                {t("transactions.clearFilters")}
-              </Button>
-            </KeyTip>
+  /** A date field: a calendar sign, and "From" or "To" while it is empty. */
+  const date = (field: "from" | "to", label: string, empty: string) => {
+    const blank = filters[field] === "";
+    return (
+      <span className="relative flex h-full min-w-0 flex-1 items-center">
+        <Calendar
+          aria-hidden
+          size={14}
+          className="pointer-events-none absolute left-2.5 text-muted"
+        />
+        <Input
+          id={`transactions-filter-${field}`}
+          {...SHELL_KEYS_ACT}
+          type="date"
+          aria-label={t(label)}
+          value={/^\d{4}-\d{2}-\d{2}$/.test(filters[field]) ? filters[field] : ""}
+          // A date the field cannot read leaves it empty: it is told apart, so that it says so.
+          onChange={(e) => change(field, e.target.validity.badInput ? "?" : e.target.value)}
+          onKeyDown={keys(field)}
+          aria-invalid={problems[field] ? true : undefined}
+          className={`peer relative w-full pr-2 pl-8 tabular-nums ${TEXT} ${blank ? "text-transparent focus:text-text" : ""}`}
+        />
+        {blank && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute left-8 text-muted peer-focus:hidden"
+          >
+            {t(empty)}
           </span>
         )}
+      </span>
+    );
+  };
+
+  const messages = [...new Set(Object.values(problems))];
+
+  return (
+    <div id="transactions-filters" className="flex flex-col gap-2 px-4 pt-3 pb-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {frame(
+          Boolean(problems.from || problems.to),
+          "w-[246px]",
+          <>
+            {date("from", "transactions.filterFrom", "transactions.filterFromEmpty")}
+            {date("to", "transactions.filterTo", "transactions.filterToEmpty")}
+          </>,
+        )}
+        {frame(false, "w-[110px]", text("payee", "transactions.filterPayee"))}
+        {frame(false, "w-[110px]", text("category", "transactions.filterCategory"))}
+        {frame(
+          Boolean(problems.min || problems.max),
+          "w-[131px]",
+          <>
+            {text("min", "transactions.filterMinAmount", "transactions.filterMin")}
+            {text("max", "transactions.filterMaxAmount", "transactions.filterMax")}
+          </>,
+        )}
+        <StatusToggles
+          statuses={filters.statuses}
+          onChange={(statuses) => change("statuses", statuses)}
+          onKeyDown={keys("statuses")}
+        />
       </div>
+      {/* The second line, only while a filter is set or a field cannot be read. */}
+      {(set || messages.length > 0) && (
+        <div className="flex min-h-row flex-wrap items-center justify-end gap-3">
+          {messages.length > 0 && (
+            <p role="alert" className="mr-auto text-small text-negative">
+              {messages.map((key) => t(key)).join(" ")}
+            </p>
+          )}
+          {set && (
+            <>
+              <span id="transactions-count" className="text-small text-muted">
+                {t("transactions.shownOf", { shown, count })}
+              </span>
+              <KeyTip
+                label={t("transactions.clearFilters")}
+                keys={[t("common.keyCtrl"), t("common.keyShift"), "F"]}
+              >
+                <Button id="transactions-clear-filters" onClick={onClear}>
+                  {t("transactions.clearFilters")}
+                </Button>
+              </KeyTip>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
