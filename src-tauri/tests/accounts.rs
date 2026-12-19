@@ -64,7 +64,8 @@ async fn test_acc030_first_start_on_existing_data_is_noted_as_done() {
     start.run(&accounts, Language::Fr).await;
     accounts.delete_account_group(&group).await.unwrap();
     start.run(&accounts, Language::Fr).await;
-    assert!(accounts.lists().await.unwrap().account_groups.is_empty());
+    let lists = accounts.lists().await.unwrap();
+    assert!(lists.account_groups.is_empty());
 }
 
 #[tokio::test]
