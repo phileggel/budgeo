@@ -6,14 +6,12 @@ import type {
   PaymentMethodSummary,
 } from "../../bindings";
 import { fromCents, shownCents } from "../../ui/amounts";
+import { type Filters, readFilters, START_FILTERS } from "./filters";
 import {
   accountHeading,
   amountColumn,
   categoryLabel,
-  type Filters,
   nextSort,
-  readFilters,
-  START_FILTERS,
   START_SORT,
   shownRows,
   statusLabel,

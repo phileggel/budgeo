@@ -7,15 +7,8 @@ import { useDialogOpen } from "../../ui/Dialog";
 import { useShortcuts } from "../../ui/shortcuts";
 import { useElementSize } from "../../ui/useElementSize";
 import { FilterBar } from "./FilterBar";
-import {
-  NARROW_WIDTH,
-  nextSort,
-  readFilters,
-  SORT_COLUMNS,
-  START_FILTERS,
-  START_SORT,
-  shownRows,
-} from "./presenter";
+import { readFilters, START_FILTERS } from "./filters";
+import { NARROW_WIDTH, nextSort, SORT_COLUMNS, START_SORT, shownRows } from "./presenter";
 import { TransactionsList } from "./TransactionsList";
 import { useTransactions } from "./useTransactions";
 
