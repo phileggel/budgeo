@@ -41,7 +41,7 @@ export type TransactionRow = {
    */
   category: string;
   /** The transfer it is in, shown in place of its category (TRV-270); none for a plain one. */
-  transfer?: TransferLabel | null;
+  transfer: TransferLabel | null;
   /** Its transaction lines when it has several (TRV-240, TRV-250); none when it has one. */
   lines: SplitLine[];
   /**
@@ -120,10 +120,12 @@ export function transactionRows(
       date: transaction.transaction_date,
       payee: (transaction.payee_id && payeeNames.get(transaction.payee_id)) || "",
       category: split ? "" : label(transaction.lines[0]?.category_id ?? null),
-      transfer: transaction.transfer && {
-        side: transaction.transfer.side,
-        account: accountNames.get(transaction.transfer.other_account_id) ?? "",
-      },
+      transfer: transaction.transfer
+        ? {
+            side: transaction.transfer.side,
+            account: accountNames.get(transaction.transfer.other_account_id) ?? "",
+          }
+        : null,
       lines: split
         ? transaction.lines.map((line) => ({
             category: label(line.category_id ?? null),
