@@ -155,39 +155,7 @@ pub(super) fn plan_accounts(
         }
     }
 
-    // IMP-080: the accounts the report does not list, closed in To sort, by name.
-    exports.sort_by(|a, b| alphabetical(&a.name, &b.name));
-    let mut to_sort: Option<AccountGroupId> = None;
-    for export in exports {
-        step();
-        let group = match &to_sort {
-            Some(group) => group.clone(),
-            None => match plan.group_named(&mut groups, to_sort_name(language)) {
-                Ok(group) => {
-                    to_sort = Some(group.clone());
-                    group
-                }
-                Err(_) => {
-                    plan.refuse(export.name, MigrationRefusalReason::AccountGroupRefused);
-                    continue;
-                }
-            },
-        };
-        if let Some(id) = plan.create(&export, &group, None) {
-            match plan.book.close_account(&id) {
-                Ok(((), facts)) => {
-                    plan.publications.push((Some(id.clone()), facts));
-                    plan.result.accounts_to_sort += 1;
-                    plan.placed.push((id, export));
-                }
-                // An account just created is open: ACC-280 admits its closing. Were it refused,
-                // the migration would stop (IMP-200).
-                Err(error) => {
-                    plan.failure.get_or_insert(error);
-                }
-            }
-        }
-    }
+    plan.place_unlisted(&mut groups, exports, language, step);
     if let Some(failure) = plan.failure {
         return Err(failure);
     }
@@ -279,6 +247,48 @@ impl AccountsPlan<'_> {
                 let reason = self.reason(error);
                 self.refuse(export.name.clone(), reason);
                 None
+            }
+        }
+    }
+
+    /// IMP-080: the accounts the report does not list, closed in To sort, by name.
+    fn place_unlisted(
+        &mut self,
+        groups: &mut Vec<(AccountGroupId, String)>,
+        mut exports: Vec<AccountExport>,
+        language: Language,
+        mut step: impl FnMut(),
+    ) {
+        exports.sort_by(|a, b| alphabetical(&a.name, &b.name));
+        let mut to_sort: Option<AccountGroupId> = None;
+        for export in exports {
+            step();
+            let group = match &to_sort {
+                Some(group) => group.clone(),
+                None => match self.group_named(groups, to_sort_name(language)) {
+                    Ok(group) => {
+                        to_sort = Some(group.clone());
+                        group
+                    }
+                    Err(_) => {
+                        self.refuse(export.name, MigrationRefusalReason::AccountGroupRefused);
+                        continue;
+                    }
+                },
+            };
+            if let Some(id) = self.create(&export, &group, None) {
+                match self.book.close_account(&id) {
+                    Ok(((), facts)) => {
+                        self.publications.push((Some(id.clone()), facts));
+                        self.result.accounts_to_sort += 1;
+                        self.placed.push((id, export));
+                    }
+                    // An account just created is open: ACC-280 admits its closing. Were it refused,
+                    // the migration would stop (IMP-200).
+                    Err(error) => {
+                        self.failure.get_or_insert(error);
+                    }
+                }
             }
         }
     }
