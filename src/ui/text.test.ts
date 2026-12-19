@@ -1,8 +1,8 @@
-import { holds, kindAndPath, readAmount } from "./text";
+import { holds, joinedPath, readAmount } from "./text";
 
-describe("a category's label", () => {
-  it("PYV-270: is its kind's label, then its path", () => {
-    expect(kindAndPath("Dépenses", ["Alimentation", "Courses"])).toBe(
+describe("a path", () => {
+  it("is its parts from the top down, as one text", () => {
+    expect(joinedPath(["Dépenses", "Alimentation", "Courses"])).toBe(
       "Dépenses › Alimentation › Courses",
     );
   });

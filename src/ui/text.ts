@@ -29,7 +29,7 @@ export function readAmount(text: string): AmountInput {
   return { amount: fromCents(sign === "-" ? -cents : cents) };
 }
 
-/** A category as the window names it: its kind's label, then its path (CAT-130, PYV-270). */
-export function kindAndPath(kind: string, path: string[]): string {
-  return [kind, ...path].join(" › ");
+/** The parts of a path, from the top down, as one text. */
+export function joinedPath(parts: string[]): string {
+  return parts.join(" › ");
 }

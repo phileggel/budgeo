@@ -11,7 +11,7 @@ import type {
   TransferSide,
 } from "../../bindings";
 import { shownCents } from "../../ui/amounts";
-import { holds, kindAndPath, readAmount } from "../../ui/text";
+import { holds, joinedPath, readAmount } from "../../ui/text";
 
 /** A transaction line of a split transaction, as the list shows it under it (TRV-250). */
 export type SplitLine = {
@@ -96,7 +96,7 @@ export function transactionRows(
   );
   const payeeNames = new Map(payees.map((payee) => [payee.payee_id, payee.name]));
   const byId = new Map(nodes.map((node) => [node.category_id, node]));
-  const paths = new Map(nodes.map((n) => [n.category_id, kindAndPath(kinds[n.kind], n.path)]));
+  const paths = new Map(nodes.map((n) => [n.category_id, joinedPath([kinds[n.kind], ...n.path])]));
   const methodNames = new Map(methods.map((method) => [method.payment_method_id, method.name]));
   const categories = new Map<CategoryId, string>();
   const label = (id: CategoryId | null) => {

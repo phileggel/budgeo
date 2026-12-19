@@ -8,7 +8,7 @@ import { nextSelection } from "../../ui/lists";
 import { Menu, type MenuEntry } from "../../ui/Menu";
 import { MoreMark } from "../../ui/MoreMark";
 import { SHELL_KEYS_ACT, type Shortcut, useShortcuts } from "../../ui/shortcuts";
-import { holds, kindAndPath } from "../../ui/text";
+import { holds, joinedPath } from "../../ui/text";
 import { useSelectedInSight } from "../../ui/useSelectedInSight";
 import { MergeDialog } from "./MergeDialog";
 import { PayeeDialog } from "./PayeeDialog";
@@ -46,7 +46,7 @@ export function PayeesList({ payees, nodes }: { payees: PayeeSummary[]; nodes: C
     () =>
       nodes.map((node) => ({
         id: node.category_id,
-        label: kindAndPath(node.kind === "income" ? incomeLabel : expenseLabel, node.path),
+        label: joinedPath([node.kind === "income" ? incomeLabel : expenseLabel, ...node.path]),
       })),
     [nodes, incomeLabel, expenseLabel],
   );
