@@ -5,6 +5,7 @@
 
 mod accounts;
 pub mod api;
+mod categories;
 mod error;
 pub mod preview;
 mod reading;
@@ -21,10 +22,7 @@ use specta::Type;
 use crate::context::accounts::domain::{AccountId, Language};
 use crate::context::accounts::repository::AccountsRepository;
 use crate::context::accounts::service::{AccountsChange, AccountsService};
-use crate::context::categories::domain::{
-    CategoryId, CategoryTree, Fact as CategoriesFact, Kind, Place, name_key_of as category_name_key,
-};
-use crate::context::categories::error::{CategoriesError, Refusal as CategoriesRefusal};
+use crate::context::categories::domain::{CategoryId, name_key_of as category_name_key};
 use crate::context::categories::repository::CategoriesRepository;
 use crate::context::categories::service::{CategoriesChange, CategoriesService};
 use crate::context::payees::domain::{
@@ -40,14 +38,14 @@ use crate::context::transactions::service::{TransactionsMigration, TransactionsS
 use crate::logging;
 use crate::unit_of_work::Storage;
 use accounts::plan_accounts;
+use categories::{plan_categories, plan_line_categories};
 pub use error::{FolderProblem, MigrationError};
 use preview::{Holdings, PreviewAccount};
 use reading::account_export::{AccountExport, FiledTransaction};
 pub use reading::folder;
 use reading::folder::{Folder, FolderContents, ReadExports, read_files, read_folder};
 use reading::payee_export::ExportPayee;
-use reading::reports::ReportCategory;
-use transactions::{Unlinked, bring_transactions, export_lines, link_transfers};
+use transactions::{Unlinked, bring_transactions, link_transfers};
 
 /// Why an account export, an account, an account group, a category or a payee was refused
 /// (IMP-030, IMP-060, IMP-090, IMP-160, IMP-180, IMP-300).
@@ -374,48 +372,6 @@ where
     Ok(staged.result)
 }
 
-/// IMP-280 on the category tree, after the report's categories: a category that a transaction
-/// line names and that does not exist is created at the top of the kind its first naming
-/// line's amount gives; a name CAT-010 refuses creates none.
-fn plan_line_categories(
-    tree: &mut CategoryTree,
-    bringing: &[(AccountId, AccountExport)],
-    result: &mut MigrationResult,
-) -> Result<Vec<CategoriesFact>, CategoriesError> {
-    let mut seen: HashSet<String> = tree
-        .categories()
-        .iter()
-        .map(|c| category_name_key(&c.name))
-        .collect();
-    let mut facts = Vec::new();
-    let lines = bringing
-        .iter()
-        .flat_map(|(_, export)| &export.transactions)
-        .flat_map(export_lines);
-    for line in lines {
-        let Some(name) = line.category else {
-            continue;
-        };
-        if !seen.insert(category_name_key(name)) {
-            continue;
-        }
-        let kind = if line.amount > 0 {
-            Kind::Income
-        } else {
-            Kind::Expense
-        };
-        match tree.create(name, &Place::Top { kind }) {
-            Ok((_, created)) => {
-                facts.extend(created);
-                result.categories_created += 1;
-            }
-            Err(CategoriesError::Refused { .. }) => {}
-            Err(error) => return Err(error),
-        }
-    }
-    Ok(facts)
-}
-
 /// IMP-240 on the payees, after the payee export's: a payee that a transaction names and that
 /// does not exist is created with that name alone.
 fn plan_transaction_payees(
@@ -453,98 +409,6 @@ fn plan_transaction_payees(
 fn failed(what: &'static str, error: &dyn logging::Failure) -> MigrationError {
     tracing::error!(target: logging::MIGRATION, error = %logging::failure_kind(error), "{what}");
     MigrationError::StorageFailure
-}
-
-/// IMP-150, IMP-160 on the category tree: the report's categories matched by name, or created
-/// at their place, in its order; their facts.
-fn plan_categories(
-    tree: &mut CategoryTree,
-    report: Vec<ReportCategory>,
-    result: &mut MigrationResult,
-) -> Result<Vec<CategoriesFact>, CategoriesError> {
-    let mut existing: HashMap<String, CategoryId> = tree
-        .categories()
-        .iter()
-        .map(|c| (category_name_key(&c.name), c.id.clone()))
-        .collect();
-    let mut seen: HashSet<String> = HashSet::new();
-    let mut facts = Vec::new();
-    // The category each level above holds; none when it was refused.
-    let mut above: Vec<Option<CategoryId>> = Vec::new();
-    for ReportCategory {
-        level,
-        name,
-        kind,
-        line,
-    } in report
-    {
-        let at = MigrationLine::CategoryReport { line };
-        above.truncate(usize::try_from(level.saturating_sub(1)).unwrap_or(usize::MAX));
-        // IMP-160: every category of the report counts as one before the next, refused or not.
-        let key = category_name_key(&name);
-        let repeated = !seen.insert(key.clone());
-        let place = match above.last() {
-            None => Place::Top { kind },
-            Some(Some(group)) => Place::Under {
-                category_id: group.clone(),
-            },
-            Some(None) => {
-                result.refused.push(MigrationRefusal::placed(
-                    name,
-                    at,
-                    MigrationRefusalReason::CategoryGroupRefused,
-                ));
-                above.push(None);
-                continue;
-            }
-        };
-        if repeated {
-            result.refused.push(MigrationRefusal::placed(
-                name,
-                at,
-                MigrationRefusalReason::CategoryNameRepeated,
-            ));
-            above.push(None);
-            continue;
-        }
-        if let Some(id) = existing.get(&key) {
-            above.push(Some(id.clone()));
-            continue;
-        }
-        let refused = |reason| MigrationRefusal::placed(name.clone(), at, reason);
-        match tree.create(&name, &place) {
-            Ok((id, created)) => {
-                facts.extend(created);
-                result.categories_created += 1;
-                existing.insert(key, id.clone());
-                above.push(Some(id));
-            }
-            Err(CategoriesError::TooDeep) => {
-                result
-                    .refused
-                    .push(refused(MigrationRefusalReason::TooDeep));
-                above.push(None);
-            }
-            Err(CategoriesError::Refused { refusals })
-                if refusals.contains(&CategoriesRefusal::NameTooLong) =>
-            {
-                result
-                    .refused
-                    .push(refused(MigrationRefusalReason::NameTooLong));
-                above.push(None);
-            }
-            Err(CategoriesError::Refused { refusals })
-                if refusals.contains(&CategoriesRefusal::NameEmpty) =>
-            {
-                result
-                    .refused
-                    .push(refused(MigrationRefusalReason::NameEmpty));
-                above.push(None);
-            }
-            Err(error) => return Err(error),
-        }
-    }
-    Ok(facts)
 }
 
 /// IMP-190: the category each category code designates: the name its payees' transactions
