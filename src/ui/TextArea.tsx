@@ -7,7 +7,7 @@ export function TextArea({
 }: TextareaHTMLAttributes<HTMLTextAreaElement> & { id: string }) {
   return (
     <textarea
-      className={`h-14 w-full border-transparent py-1.5 rounded-ui border bg-field px-2.5 text-text outline-none focus:border-accent focus:ring-3 focus:ring-ring aria-invalid:border-negative ${className}`}
+      className={`h-14 w-full rounded-ui border border-transparent bg-field px-2.5 py-1.5 text-text outline-none focus:border-accent focus:ring-3 focus:ring-ring aria-invalid:border-negative ${className}`}
       {...props}
     />
   );

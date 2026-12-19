@@ -31,7 +31,7 @@ export function MoreMark({
         onOpen(event);
       }}
       onDoubleClick={(event) => event.stopPropagation()}
-      className={`grid h-6 w-6 place-items-center rounded-[7px] text-muted hover:bg-bg-hover ${open ? "bg-bg-hover text-text" : ""} ${selected || open ? "" : "invisible group-hover:visible"}`}
+      className={`grid h-6 w-6 place-items-center rounded-item text-muted hover:bg-bg-hover ${open ? "bg-bg-hover text-text" : ""} ${selected || open ? "" : "invisible group-hover:visible"}`}
     >
       <Ellipsis aria-hidden size={16} />
     </button>

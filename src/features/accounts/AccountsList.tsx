@@ -170,7 +170,7 @@ export function AccountsList({
       {allAccounts.length === 0 ? (
         <div className="grid flex-1 place-items-center text-center">
           <div>
-            <p className="mb-1.5 text-[15px] font-semibold">{t("accounts.emptyTitle")}</p>
+            <p className="mb-1.5 text-subheading font-semibold">{t("accounts.emptyTitle")}</p>
             <p className="mb-3.5 text-muted">{t("accounts.emptyText")}</p>
             <div className="flex justify-center gap-2">
               {newButton}

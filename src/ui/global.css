@@ -99,13 +99,18 @@
   --color-on-tip: var(--on-tip);
   --font-sans: "Onest", system-ui, sans-serif;
   --radius-ui: 9px;
+  --radius-item: 7px;
+  --radius-mark: 5px;
   --radius-band: 11px;
   --radius-sheet: 16px;
   --radius-dialog: 18px;
   --spacing-row: 32px;
+  --spacing-band: 74px;
   --text-ui: 13px;
   --text-small: 12px;
   --text-title: 22px;
+  --text-heading: 17px;
+  --text-subheading: 15px;
   --text-balance: 28px;
 }
 

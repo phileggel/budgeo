@@ -235,7 +235,7 @@ export function CategoriesTree({ nodes }: { nodes: CategoryNode[] }) {
         {extraRow(rows.length)}
         {nodes.length === 0 && !typing && (
           <div className="grid place-items-center py-8 text-center">
-            <p className="mb-1.5 text-[15px] font-semibold">{t("categories.emptyTitle")}</p>
+            <p className="mb-1.5 text-subheading font-semibold">{t("categories.emptyTitle")}</p>
             <p className="text-muted">{t("categories.emptyText")}</p>
           </div>
         )}

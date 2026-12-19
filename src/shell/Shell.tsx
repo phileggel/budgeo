@@ -57,7 +57,7 @@ export function Shell({
           </KeyTip>
         ) : (
           <div className="flex items-center justify-between px-2 pb-3">
-            <p className="text-[15px] font-bold">{t("app.title")}</p>
+            <p className="text-subheading font-bold">{t("app.title")}</p>
             {/* SHV-270: while an update state holds the navigation, « does nothing. */}
             <KeyTip label={t("shell.closeNavigation")} keys={ctrlB} className="flex">
               <IconButton

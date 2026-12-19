@@ -19,7 +19,7 @@ export function Band({
   aside?: ReactNode;
 }) {
   return (
-    <header className="band flex min-h-[74px] shrink-0 items-center justify-between gap-6 rounded-band bg-band px-[18px] py-3 text-on-band">
+    <header className="band flex min-h-band shrink-0 items-center justify-between gap-6 rounded-band bg-band px-4.5 py-3 text-on-band">
       <div className="min-w-0">
         {above && <div className="text-small text-on-band-muted">{above}</div>}
         <h1 className="truncate text-title font-semibold">{title}</h1>
@@ -31,7 +31,7 @@ export function Band({
             <div key={balance.label} className="text-right">
               <dt className="text-small text-on-band-muted">{balance.label}</dt>
               <dd
-                className={`m-0 font-semibold ${balance.main ? "text-balance leading-tight" : "text-[17px]"}`}
+                className={`m-0 font-semibold ${balance.main ? "text-balance leading-tight" : "text-heading"}`}
               >
                 {balance.amount}
               </dd>

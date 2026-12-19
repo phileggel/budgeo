@@ -120,7 +120,7 @@ export function Dialog({
         onKeyDown={keep}
         className={`raised ${widths[size]} rounded-dialog bg-raised text-text shadow-2xl`}
       >
-        <h2 id={titleId} className="px-6 pt-5 pb-1 text-[17px] font-semibold">
+        <h2 id={titleId} className="px-6 pt-5 pb-1 text-heading font-semibold">
           {title}
         </h2>
         <div className="flex flex-col gap-3 px-6 py-3">{children}</div>

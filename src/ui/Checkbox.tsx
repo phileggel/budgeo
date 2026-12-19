@@ -13,7 +13,7 @@ export function Checkbox({
         <input
           {...props}
           type="checkbox"
-          className="peer h-4 w-4 appearance-none rounded-[5px] border border-mark bg-raised checked:border-accent checked:bg-accent disabled:opacity-50 focus-visible:ring-3 focus-visible:ring-ring"
+          className="peer h-4 w-4 appearance-none rounded-mark border border-mark bg-raised checked:border-accent checked:bg-accent disabled:opacity-50 focus-visible:ring-3 focus-visible:ring-ring"
         />
         <Check
           aria-hidden

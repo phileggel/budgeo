@@ -118,7 +118,7 @@ export function Menu({
             aria-disabled={entry.disabled || undefined}
             onMouseEnter={() => chosen(entry) && setHighlighted(entry.id)}
             onClick={() => chosen(entry) && choose(entry)}
-            className={`flex h-row w-full items-center justify-between gap-3 rounded-[7px] px-3 text-left ${entry.id === highlighted ? "bg-accent-soft" : ""} ${entry.danger ? "text-negative" : ""} ${entry.disabled ? "opacity-40" : "cursor-default"}`}
+            className={`flex h-row w-full items-center justify-between gap-3 rounded-item px-3 text-left ${entry.id === highlighted ? "bg-accent-soft" : ""} ${entry.danger ? "text-negative" : ""} ${entry.disabled ? "opacity-40" : "cursor-default"}`}
           >
             <span>{entry.label}</span>
             <span className="flex gap-0.5">
