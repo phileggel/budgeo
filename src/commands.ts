@@ -5,8 +5,8 @@
 // the view `shell`'s (SHV-100 to SHV-140); one that fails rejects with its NewerVersionError.
 // The categories commands are those of docs/contracts/categories-contract.md; a failed one
 // rejects with its CategoriesError. The payees commands are those of
-// docs/contracts/payees-contract.md; a failed one rejects with its PayeesError. The import's
-// commands are in the accounts contract; one that fails rejects with its ImportError. The
+// docs/contracts/payees-contract.md; a failed one rejects with its PayeesError. The migration's
+// commands are in the accounts contract; one that fails rejects with its MigrationError. The
 // transactions commands are those of docs/contracts/transactions-contract.md; a failed one
 // rejects with its TransactionsError.
 import { Channel, invoke } from "@tauri-apps/api/core";
@@ -23,9 +23,10 @@ import type {
   CategoryNode,
   DownloadProgress,
   HolderId,
-  ImportProgress,
-  ImportResult,
   Language,
+  MigrationPreview,
+  MigrationProgress,
+  MigrationResult,
   NewAccount,
   NewerVersion,
   PayeeId,
@@ -34,7 +35,6 @@ import type {
   PaymentMethodId,
   PaymentMethodSummary,
   Place,
-  ReplaceOffer,
 } from "./bindings";
 
 export const commands = {
@@ -43,21 +43,20 @@ export const commands = {
   receiveNewerVersion: (onProgress: (progress: DownloadProgress) => void): Promise<null> =>
     invoke("receive_newer_version", { on_progress: new Channel(onProgress) }),
   installNewerVersion: (): Promise<null> => invoke("install_newer_version"),
-  getImportFolder: (): Promise<string | null> => invoke("get_import_folder"),
-  chooseImportFolder: (): Promise<string | null> => invoke("choose_import_folder"),
-  getReplaceOffers: (
+  chooseMigrationFolder: (): Promise<string | null> => invoke("choose_migration_folder"),
+  previewMigration: (
     language: Language,
-    onProgress: (progress: ImportProgress) => void,
-  ): Promise<ReplaceOffer[]> =>
-    invoke("get_replace_offers", { language, on_progress: new Channel(onProgress) }),
-  importFormerSoftware: (
+    onProgress: (progress: MigrationProgress) => void,
+  ): Promise<MigrationPreview> =>
+    invoke("preview_migration", { language, on_progress: new Channel(onProgress) }),
+  migrateFormerSoftware: (
     language: Language,
-    replaced: AccountId[],
-    onProgress: (progress: ImportProgress) => void,
-  ): Promise<ImportResult> =>
-    invoke("import_former_software", {
+    erase: boolean,
+    onProgress: (progress: MigrationProgress) => void,
+  ): Promise<MigrationResult> =>
+    invoke("migrate_former_software", {
       language,
-      replaced,
+      erase,
       on_progress: new Channel(onProgress),
     }),
   prepareFirstStart: (language: Language): Promise<null> =>

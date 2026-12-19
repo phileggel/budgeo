@@ -67,8 +67,8 @@ describe("the facts carry the account they touch (ADR-002, #86)", () => {
           {
             domain: "transactions",
             account_id: "compte-tilleul",
-            // IMP-210: the import's transactions in that account.
-            facts: ["transactions_imported"],
+            // IMP-210: the migration's transactions in that account.
+            facts: ["transactions_migrated"],
           },
         ],
         everything: false,
@@ -128,6 +128,15 @@ describe("the transfers linked (IMP-310, #140)", () => {
     expect(
       staleKeys({
         changes: [{ domain: "transactions", account_id: null, facts: ["transfers_linked"] }],
+        everything: false,
+      }),
+    ).toEqual([queryKeys.transactions.paymentMethods, queryKeys.transactions.accounts]);
+  });
+
+  it("IMP-016: Budgeo emptied makes stale every account's transactions", () => {
+    expect(
+      staleKeys({
+        changes: [{ domain: "transactions", account_id: null, facts: ["budgeo_emptied"] }],
         everything: false,
       }),
     ).toEqual([queryKeys.transactions.paymentMethods, queryKeys.transactions.accounts]);

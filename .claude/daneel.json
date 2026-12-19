@@ -30,7 +30,7 @@
     "lanes": {
       "security": [
         "^src-tauri/src/(lib|app_info)\\.rs$",
-        "^src-tauri/src/use_cases/import/folder\\.rs$"
+        "^src-tauri/src/use_cases/migration/folder\\.rs$"
       ]
     }
   },

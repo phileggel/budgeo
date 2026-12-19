@@ -179,7 +179,9 @@ export type CategoriesError =
 { code: "storage_failure" };
 
 /**  A fact a rule records. It is not stored: it names the change (the contract's Events). */
-export type CategoryFact = "category_created" | "category_renamed" | "categories_reordered" | "category_moved" | "category_deleted";
+export type CategoryFact = "category_created" | "category_renamed" | "categories_reordered" | "category_moved" | "category_deleted" | 
+/**  IMP-016: recorded by each domain, which then holds nothing the owner made. */
+"budgeo_emptied";
 
 /**  A category's identity. */
 export type CategoryId = string;
@@ -249,7 +251,24 @@ export type DownloadProgress = {
 export type EntityKind = "account_group" | "bank" | "holder" | "account";
 
 /**  A fact a rule records. It is not stored: it names the change (the contract's Events). */
-export type Fact = "account_group_created" | "account_group_renamed" | "account_groups_reordered" | "account_group_deleted" | "bank_created" | "bank_renamed" | "bank_deleted" | "holder_created" | "holder_renamed" | "holder_deleted" | "account_created" | "account_renamed" | "account_moved" | "accounts_reordered" | "opening_balance_changed" | "opening_date_changed" | "account_details_changed" | "account_left_out_of_totals" | "account_counted_in_totals" | "account_closed" | "account_reopened";
+export type Fact = "account_group_created" | "account_group_renamed" | "account_groups_reordered" | "account_group_deleted" | "bank_created" | "bank_renamed" | "bank_deleted" | "holder_created" | "holder_renamed" | "holder_deleted" | "account_created" | "account_renamed" | "account_moved" | "accounts_reordered" | "opening_balance_changed" | "opening_date_changed" | "account_details_changed" | "account_left_out_of_totals" | "account_counted_in_totals" | "account_closed" | "account_reopened" | 
+/**  IMP-016: recorded by each domain, which then holds nothing the owner made. */
+"budgeo_emptied";
+
+/**  One thing that makes the folder unusable (IMP-020). */
+export type FolderProblem = 
+/**  The folder does not exist or cannot be read. */
+"folder_unreadable" | "no_account_export" | 
+/**  It holds account exports, and the migration can bring none of them. */
+"no_usable_account_export" | "no_account_group_report" | "several_account_group_reports" | 
+/**  The account group report has no column headings. */
+"account_group_report_unreadable" | "no_category_report" | "several_category_reports" | 
+/**  The category report holds a line the migration cannot read. */
+"category_report_unreadable" | "no_payee_export" | "several_payee_exports" | 
+/**  The payee export cannot be opened, or its content cannot be read. */
+"payee_export_unreadable" | 
+/**  The folder's CSV files are not the payee export. */
+"not_a_payee_export";
 
 /**  A holder's identity. */
 export type HolderId = string;
@@ -261,68 +280,79 @@ export type HolderSummary = {
 	account_count: number,
 };
 
+/**  What a Budgeo that is not empty holds (IMP-012). */
+export type Holdings = {
+	account_count: number,
+	transaction_count: number,
+};
+
+/**  The interface's language, which names the first account groups and holder (ACC-030). */
+export type Language = "fr" | "en";
+
 /**
- *  Why the import was refused before it changed anything (IMP-020), or could not finish
- *  (IMP-200).
+ *  Why the migration or its preview was refused before it changed anything (IMP-014, IMP-020,
+ *  IMP-022), or could not finish (IMP-200).
  */
-export type ImportError = 
-/**  The folder does not exist or cannot be read (IMP-020). */
-{ code: "folder_unreadable" } | 
-/**  IMP-020. */
-{ code: "no_account_export" } | 
-/**  IMP-020. */
-{ code: "no_account_group_report" } | 
-/**  IMP-020. */
-{ code: "several_account_group_reports" } | 
-/**  The account group report has no column headings (IMP-020). */
-{ code: "account_group_report_unreadable" } | 
-/**  IMP-020. */
-{ code: "no_category_report" } | 
-/**  IMP-020. */
-{ code: "several_category_reports" } | 
-/**  The category report holds a line the import cannot read (IMP-020). */
-{ code: "category_report_unreadable" } | 
-/**  IMP-020. */
-{ code: "no_payee_export" } | 
-/**  IMP-020. */
-{ code: "several_payee_exports" } | 
-/**  The payee export cannot be opened (IMP-020). */
-{ code: "payee_export_unreadable" } | 
-/**  The folder's one CSV file is not the payee export (IMP-020). */
-{ code: "not_a_payee_export" } | 
-/**  No folder was chosen before the import (IMV-120). */
+export type MigrationError = 
+/**
+ *  Every problem of the folder, with the account exports it holds and those refused
+ *  (IMP-020).
+ */
+{ code: "folder_unusable"; problems: FolderProblem[]; account_export_count: number; refused: MigrationRefusal[] } | 
+/**  A file of the folder is no longer what the preview read, or no preview read it (IMP-022). */
+{ code: "folder_changed" } | 
+/**  Budgeo is not empty, and the owner did not confirm that it is emptied (IMP-014). */
+{ code: "not_empty" } | 
+/**  No folder was chosen. */
 { code: "no_folder_chosen" } | 
 /**
- *  A creation failed, or the stored data could not be read: nothing was imported
+ *  A creation or a removal failed, or the stored data could not be read: nothing changed
  *  (IMP-200).
  */
 { code: "storage_failure" };
 
 /**  Where a refused category or payee is: its line in its file, from 1 (IMP-135). */
-export type ImportLine = { file: "category_report"; line: number } | { file: "payee_export"; line: number };
+export type MigrationLine = { file: "category_report"; line: number } | { file: "payee_export"; line: number };
 
-/**  How far the import has gone: account exports gone through, of how many (IMP-140). */
-export type ImportProgress = {
+/**  What the migration of the folder would do (IMP-018). */
+export type MigrationPreview = {
+	/**  Each account it would create, in the order it would, closed ones last. */
+	accounts: PreviewAccount[],
+	/**  The result it would have. */
+	result: MigrationResult,
+	/**  The moves between two accounts whose other side is in no account it brings (IMP-330). */
+	one_sided: PreviewMove[],
+	/**  The moves between two accounts that several transactions could match (IMP-390). */
+	several: PreviewChoice[],
+	/**  What Budgeo holds and the migration would erase; none when Budgeo is empty (IMP-012). */
+	holdings?: Holdings | null,
+};
+
+/**
+ *  How far the preview or the migration has gone: account exports gone through, of how many
+ *  (IMP-140).
+ */
+export type MigrationProgress = {
 	done: number,
 	count: number,
 };
 
 /**
- *  One thing the import refused: an account export by its own name (IMP-040), or an account, an
+ *  One thing the migration refused: an account export by its own name (IMP-040), or an account, an
  *  account group, a category or a payee by its name, as read; a category or a payee whose name
  *  is empty also by its line (IMP-135).
  */
-export type ImportRefusal = {
+export type MigrationRefusal = {
 	what: string,
-	at?: ImportLine | null,
-	reason: ImportRefusalReason,
+	at?: MigrationLine | null,
+	reason: MigrationRefusalReason,
 };
 
 /**
  *  Why an account export, an account, an account group, a category or a payee was refused
  *  (IMP-030, IMP-060, IMP-090, IMP-160, IMP-180, IMP-300).
  */
-export type ImportRefusalReason = { code: "unreadable"; line: number } | 
+export type MigrationRefusalReason = { code: "unreadable"; line: number } | 
 /**  The file could not be read at all. */
 { code: "file_unreadable" } | { code: "not_an_account_export" } | { code: "name_repeated" } | 
 /**
@@ -343,39 +373,23 @@ export type ImportRefusalReason = { code: "unreadable"; line: number } |
 /**  A payee's note past 2,000 characters (IMP-180). */
 { code: "note_too_long" };
 
-/**  The import result (IMP-130). */
-export type ImportResult = {
-	created_open: number,
-	created_to_sort: number,
-	already_there: number,
-	account_groups_created: number,
+/**  The migration result (IMP-130). */
+export type MigrationResult = {
+	/**  The accounts created, open or closed. */
+	accounts_created: number,
+	/**  Those of them in To sort, closed (IMP-080). */
+	accounts_to_sort: number,
+	/**  The account groups that hold an account created. */
+	account_groups: number,
 	categories_created: number,
-	categories_already_there: number,
 	payees_created: number,
-	payees_created_with_default_category: number,
-	payees_already_there: number,
-	/**  IMP-210. */
-	transactions_imported: number,
-	/**  The accounts that received a transaction (IMP-210). */
-	accounts_with_imported_transactions: number,
-	/**  The accounts whose transactions were already there and left as they are (IMP-220). */
-	accounts_with_transactions_already_there: number,
-	/**  The accounts whose transactions were replaced (IMP-226). */
-	accounts_with_transactions_replaced: number,
-	/**  IMP-310. */
-	transfers_linked: number,
-	/**  The moves between two accounts with no candidate (IMP-330). */
-	transactions_with_no_other_side: number,
-	/**
-	 *  The moves between two accounts not linked though they have a candidate, in the order
-	 *  the import brought them (IMP-330).
-	 */
-	not_linked: NotLinkedTransaction[],
-	refused: ImportRefusal[],
+	transactions_created: number,
+	/**  IMP-310, IMP-320. */
+	transfers_created: number,
+	/**  The transactions marked as a move between two accounts that are in no transfer. */
+	moves_left_plain: number,
+	refused: MigrationRefusal[],
 };
-
-/**  The interface's language, which names the first account groups and holder (ACC-030). */
-export type Language = "fr" | "en";
 
 /**  A new account; a value left out takes its ACC-150 default. */
 export type NewAccount = {
@@ -412,21 +426,10 @@ export type NewerVersionError =
 /**  The installation could not start (SHV-050). */
 { code: "not_installed" };
 
-/**
- *  A move between two accounts that the import did not link though it has a candidate
- *  (IMP-130, IMP-330).
- */
-export type NotLinkedTransaction = {
-	/**  Its account's name. */
-	account_name: string,
-	transaction_date: string,
-	amount: Amount,
-	/**  Its number of candidates (IMP-310). */
-	candidates: number,
-};
-
 /**  A fact a rule records. It is not stored: it names the change (the contract's Events). */
-export type PayeeFact = "payee_created" | "payee_renamed" | "payee_default_category_changed" | "payee_note_changed" | "payees_merged" | "payee_deleted";
+export type PayeeFact = "payee_created" | "payee_renamed" | "payee_default_category_changed" | "payee_note_changed" | "payees_merged" | "payee_deleted" | 
+/**  IMP-016: recorded by each domain, which then holds nothing the owner made. */
+"budgeo_emptied";
 
 /**  A payee's identity. */
 export type PayeeId = string;
@@ -487,18 +490,29 @@ export type PaymentMethodSummary = {
  */
 export type Place = { at: "top"; kind: CategoryKind } | { at: "under"; category_id: CategoryId };
 
+/**  An account the migration would create. */
+export type PreviewAccount = {
+	account_name: string,
+	transaction_count: number,
+};
+
+/**  A move between two accounts, and the transactions that could be its other side (IMP-310). */
+export type PreviewChoice = {
+	transaction: PreviewMove,
+	candidates: PreviewMove[],
+};
+
+/**  A transaction the exports mark as a move between two accounts. */
+export type PreviewMove = {
+	account_name: string,
+	transaction_date: string,
+	amount: Amount,
+	payee_name?: string | null,
+	note?: string | null,
+};
+
 /**  One refused value (ACC-020, ACC-170 to ACC-200, ACC-310). */
 export type Refusal = "name_empty" | "name_too_long" | "name_taken" | "account_number_too_long" | "account_number_taken" | "note_too_long" | "negative_overdraft_limit" | "holder_repeated" | "account_group_unknown" | "bank_unknown" | "holder_unknown";
-
-/**  An account the import asks about (IMP-225, IMV-250). */
-export type ReplaceOffer = {
-	account_id: AccountId,
-	account_name: string,
-	/**  The number of transactions the account has. */
-	transaction_count: number,
-	/**  The number of transactions its account export holds. */
-	export_transaction_count: number,
-};
 
 /**  The real balance and the bank balance of a set of accounts. */
 export type Totals = {
@@ -509,13 +523,11 @@ export type Totals = {
 /**  A fact a rule records. It is not stored: it names the change (the contract's Events). */
 export type TransactionFact = "payment_method_created" | "payment_method_renamed" | "payment_method_deleted" | 
 /**  IMP-210: once for each account that receives a transaction. */
-"transactions_imported" | 
-/**  IMP-310: once in an import that links at least one transfer. */
+"transactions_migrated" | 
+/**  IMP-310: once in a migration that links at least one transfer. */
 "transfers_linked" | 
-/**  IMP-226: once for each account whose transactions are replaced. */
-"transactions_replaced" | 
-/**  TRX-290, IMP-226: once for each transfer removed. */
-"transfer_removed";
+/**  IMP-016: recorded by each domain, which then holds nothing the owner made. */
+"budgeo_emptied";
 
 /**  A transaction's identity. */
 export type TransactionId = string;

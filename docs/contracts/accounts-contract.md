@@ -1,34 +1,33 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-010, ACC-015, ACC-030, ACC-330 to ACC-360, ACC-390), `core/transactions.md` (TRX-010), `core/import.md` (IMP-010 to IMP-330), `surfaces/frontend/import.md` (IMV-050, IMV-090 to IMV-110, IMV-150 to IMV-290), `surfaces/frontend/common.md` (UXC-190, UXC-320), ADR-002, #86, #94, #84, #85, #116, #117, #131, #143, #138, #139, #140, #141, #151, #150
+> Last updated by: `core/accounts.md` (ACC-010, ACC-015, ACC-030, ACC-330 to ACC-360, ACC-390), `core/transactions.md` (TRX-010, TRX-245), `core/migration.md` (IMP-010 to IMP-280, IMP-290 to IMP-310, IMP-320, IMP-330, IMP-390), `surfaces/frontend/migration.md` (IMV-020, IMV-070), `surfaces/frontend/common.md` (UXC-190, UXC-320), ADR-002, #86, #94, #84, #85, #116, #117, #131, #143, #138, #139, #140, #141, #151, #150, #166
 
 ## Commands
 
-| Command                  | Args                                                                                     | Return              | Errors                                                                                                                                                                                                                                                                                                                                                      |
-| ------------------------ | ---------------------------------------------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `prepare_first_start`    | `language: Language`                                                                     | `()`                | `StorageFailure`                                                                                                                                                                                                                                                                                                                                            |
-| `get_accounts`           | —                                                                                        | `AccountsOverview`  | `StorageFailure`                                                                                                                                                                                                                                                                                                                                            |
-| `get_account_lists`      | —                                                                                        | `AccountLists`      | `StorageFailure`                                                                                                                                                                                                                                                                                                                                            |
-| `create_account_group`   | `name: String`                                                                           | `AccountGroupId`    | `Refused` (ACC-020), `StorageFailure`                                                                                                                                                                                                                                                                                                                       |
-| `rename_account_group`   | `account_group_id: AccountGroupId`, `name: String`                                       | `()`                | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                                                                                                                 |
-| `reorder_account_group`  | `account_group_id: AccountGroupId`, `position: u32`                                      | `()`                | `PositionOutOfRange` (ACC-070), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                                                                                                      |
-| `delete_account_group`   | `account_group_id: AccountGroupId`                                                       | `()`                | `InUse` (ACC-080), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                                                                                                                   |
-| `create_bank`            | `name: String`                                                                           | `BankId`            | `Refused` (ACC-020), `StorageFailure`                                                                                                                                                                                                                                                                                                                       |
-| `rename_bank`            | `bank_id: BankId`, `name: String`                                                        | `()`                | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                                                                                                                 |
-| `delete_bank`            | `bank_id: BankId`                                                                        | `()`                | `InUse` (ACC-110), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                                                                                                                   |
-| `create_holder`          | `name: String`                                                                           | `HolderId`          | `Refused` (ACC-020), `StorageFailure`                                                                                                                                                                                                                                                                                                                       |
-| `rename_holder`          | `holder_id: HolderId`, `name: String`                                                    | `()`                | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                                                                                                                 |
-| `delete_holder`          | `holder_id: HolderId`                                                                    | `()`                | `InUse` (ACC-140), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                                                                                                                   |
-| `create_account`         | `account: NewAccount`                                                                    | `AccountId`         | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), the boundary's argument error (a host string, ACC-015), `StorageFailure`                                                                                                                                                                                                                         |
-| `change_account`         | `account_id: AccountId`, `account: AccountValues`                                        | `()`                | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-015), `StorageFailure`                                                                                                                                                                                                   |
-| `check_account`          | `account_id: Option<AccountId>`, `account: AccountValues`                                | `()`                | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-015), `StorageFailure`                                                                                                                                                                                                   |
-| `reorder_account`        | `account_id: AccountId`, `position: u32`                                                 | `()`                | `PositionOutOfRange` (ACC-230), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                                                                                                      |
-| `close_account`          | `account_id: AccountId`                                                                  | `()`                | `AlreadyClosed` (ACC-280), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                                                                                                           |
-| `reopen_account`         | `account_id: AccountId`                                                                  | `()`                | `AlreadyOpen` (ACC-290), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                                                                                                             |
-| `get_import_folder`      | —                                                                                        | `Option<String>`    | _Cannot fail: it reads the folder Budgeo holds since it started (IMV-070)._                                                                                                                                                                                                                                                                                 |
-| `choose_import_folder`   | —                                                                                        | `Option<String>`    | _Cannot fail: none when the owner chooses no folder (IMV-020)._                                                                                                                                                                                                                                                                                             |
-| `get_replace_offers`     | `language: Language`, `on_progress: Channel<ImportProgress>`                             | `Vec<ReplaceOffer>` | `NoFolderChosen` (IMV-120), `FolderUnreadable`, `NoAccountExport`, `NoAccountGroupReport`, `SeveralAccountGroupReports`, `AccountGroupReportUnreadable`, `NoCategoryReport`, `SeveralCategoryReports`, `CategoryReportUnreadable`, `NoPayeeExport`, `SeveralPayeeExports`, `PayeeExportUnreadable`, `NotAPayeeExport` (IMP-020), `StorageFailure`           |
-| `import_former_software` | `language: Language`, `replaced: Vec<AccountId>`, `on_progress: Channel<ImportProgress>` | `ImportResult`      | `NoFolderChosen` (IMV-120), `FolderUnreadable`, `NoAccountExport`, `NoAccountGroupReport`, `SeveralAccountGroupReports`, `AccountGroupReportUnreadable`, `NoCategoryReport`, `SeveralCategoryReports`, `CategoryReportUnreadable`, `NoPayeeExport`, `SeveralPayeeExports`, `PayeeExportUnreadable`, `NotAPayeeExport` (IMP-020), `StorageFailure` (IMP-200) |
+| Command                   | Args                                                                           | Return             | Errors                                                                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------ | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prepare_first_start`     | `language: Language`                                                           | `()`               | `StorageFailure`                                                                                                                                          |
+| `get_accounts`            | —                                                                              | `AccountsOverview` | `StorageFailure`                                                                                                                                          |
+| `get_account_lists`       | —                                                                              | `AccountLists`     | `StorageFailure`                                                                                                                                          |
+| `create_account_group`    | `name: String`                                                                 | `AccountGroupId`   | `Refused` (ACC-020), `StorageFailure`                                                                                                                     |
+| `rename_account_group`    | `account_group_id: AccountGroupId`, `name: String`                             | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                               |
+| `reorder_account_group`   | `account_group_id: AccountGroupId`, `position: u32`                            | `()`               | `PositionOutOfRange` (ACC-070), `NotFound` (ACC-310), `StorageFailure`                                                                                    |
+| `delete_account_group`    | `account_group_id: AccountGroupId`                                             | `()`               | `InUse` (ACC-080), `NotFound` (ACC-310), `StorageFailure`                                                                                                 |
+| `create_bank`             | `name: String`                                                                 | `BankId`           | `Refused` (ACC-020), `StorageFailure`                                                                                                                     |
+| `rename_bank`             | `bank_id: BankId`, `name: String`                                              | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                               |
+| `delete_bank`             | `bank_id: BankId`                                                              | `()`               | `InUse` (ACC-110), `NotFound` (ACC-310), `StorageFailure`                                                                                                 |
+| `create_holder`           | `name: String`                                                                 | `HolderId`         | `Refused` (ACC-020), `StorageFailure`                                                                                                                     |
+| `rename_holder`           | `holder_id: HolderId`, `name: String`                                          | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                               |
+| `delete_holder`           | `holder_id: HolderId`                                                          | `()`               | `InUse` (ACC-140), `NotFound` (ACC-310), `StorageFailure`                                                                                                 |
+| `create_account`          | `account: NewAccount`                                                          | `AccountId`        | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), the boundary's argument error (a host string, ACC-015), `StorageFailure`                       |
+| `change_account`          | `account_id: AccountId`, `account: AccountValues`                              | `()`               | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-015), `StorageFailure` |
+| `check_account`           | `account_id: Option<AccountId>`, `account: AccountValues`                      | `()`               | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-015), `StorageFailure` |
+| `reorder_account`         | `account_id: AccountId`, `position: u32`                                       | `()`               | `PositionOutOfRange` (ACC-230), `NotFound` (ACC-310), `StorageFailure`                                                                                    |
+| `close_account`           | `account_id: AccountId`                                                        | `()`               | `AlreadyClosed` (ACC-280), `NotFound` (ACC-310), `StorageFailure`                                                                                         |
+| `reopen_account`          | `account_id: AccountId`                                                        | `()`               | `AlreadyOpen` (ACC-290), `NotFound` (ACC-310), `StorageFailure`                                                                                           |
+| `choose_migration_folder` | —                                                                              | `Option<String>`   | _Cannot fail: none when the owner chooses no folder (IMV-020)._                                                                                           |
+| `preview_migration`       | `language: Language`, `on_progress: Channel<MigrationProgress>`                | `MigrationPreview` | `NoFolderChosen` (IMV-070), `FolderUnusable` (IMP-020), `StorageFailure`                                                                                  |
+| `migrate_former_software` | `language: Language`, `erase: bool`, `on_progress: Channel<MigrationProgress>` | `MigrationResult`  | `NoFolderChosen` (IMV-070), `FolderUnusable` (IMP-020), `FolderChanged` (IMP-022), `NotEmpty` (IMP-014), `StorageFailure` (IMP-200)                       |
 
 - `prepare_first_start` applies ACC-030, then TRX-010 (`transactions-contract.md`): it is the
   use case `first_start`'s. The frontend calls it when Budgeo starts, before `get_accounts`
@@ -65,83 +64,89 @@
   change. Its facts come in the order renamed, moved, opening balance, opening date,
   details, totals; one `account_details_changed` however many details differ.
 
-- `choose_import_folder` opens the system's folder chooser; the folder chosen becomes the
-  import's, and `import_former_software` reads that folder and no other (backend rules:
-  a path from outside is read only where the owner chose it); none: the owner chose no folder,
-  and the folder held for the import stays as it was (IMV-020).
-  `get_import_folder`, called as the dialog opens, gives the folder of the last import since
-  Budgeo started (an import that returned an `ImportResult`; one refused with an
-  `ImportError` does not count), none when there was none, and makes it the import's folder again, so a
-  folder chosen and left without importing is dropped (IMV-040, IMV-070). Both folders are
-  held until Budgeo closes. The import applies IMP-010 to IMP-330 through `create_account_group`'s,
-  `create_account`'s, `close_account`'s, `create_category`'s, `create_payee`'s and
-  `create_payment_method`'s rules, TRX-140's, TRX-260's, TRX-270's and TRX-290's, and records
-  their facts, `transactions_imported`, `transfers_linked`, `transactions_replaced` and
-  `transfer_removed`, and no other (IMP-120); a payee's default category is the category its
-  category code designates once the categories are planned (IMP-190); `language` names the account group To sort as ACC-030 names the
-  first ones (IMP-080). Each account export gone through sends an `ImportProgress` (IMP-140).
-  It saves the accounts, the categories, the payees, the payment methods, the transactions,
-  the transfers and the replacings on one unit of work, then publishes their facts:
-  a creation or a save that fails leaves nothing it created, publishes nothing, and returns
-  `storage_failure`; Budgeo closing before the end leaves nothing saved (IMP-200). A folder
-  that fails several of IMP-020's checks gives the first in this order: no account export,
-  the account group report, the category report, the payee export, then XML files none of
-  which is an account export.
-- `get_replace_offers` reads the chosen folder as `import_former_software` does, with the same
-  errors and the same `ImportProgress` (IMP-140), `language` serving the account plan as
-  there (IMP-080), and saves nothing: it gives the accounts the import asks about (IMP-225), in the
-  alphabetical order of their names (UXC-140). The window asks about each, one at a time
-  (IMV-210 to IMV-230); an answer given for every other account (IMP-227, IMV-280) is the
-  window's, which asks no more. `import_former_software` then receives in `replaced` the
-  accounts whose transactions the owner replaces (IMP-226); an account asked about and not in
-  `replaced` is left as it is (IMP-220). An account in `replaced` that has no transaction when
-  the import runs receives its export's as any account with none does (IMP-210); one that has
-  transactions and is not in `replaced`, asked about or not, is left as it is. An account in
-  `replaced` that the import would not ask about (unknown, with no account export, or whose
-  account export IMP-030, IMP-060 or IMP-300 refuses) is as if it were not in it.
+- `choose_migration_folder` opens the system's folder chooser; the folder chosen becomes the
+  migration's, and `preview_migration` and `migrate_former_software` read that folder and no
+  other (backend rules: a path from outside is read only where the owner chose it); none: the
+  owner chose no folder, and the folder held stays as it was (IMV-020). It is held until
+  Budgeo closes. No command gives it back: the dialog opens with no folder (IMV-070).
+- `preview_migration` reads the chosen folder and plans its migration as if Budgeo were empty
+  when it is not (IMP-016); it saves nothing and publishes nothing (IMP-018). It sends one
+  `MigrationProgress` for each account export read (IMP-140). The core then holds a digest of
+  each file it read.
+- `migrate_former_software` reads the folder again, and fails with `folder_changed` when a file
+  it reads is not the one the preview read, or when no preview read the folder (IMP-022): so a report gone since the
+  preview is `folder_changed`, and only a folder that can no longer be read is
+  `folder_unusable`. It
+  then fails with `not_empty` when Budgeo holds an account or a transaction and `erase` is
+  false (IMP-012, IMP-014). `erase` is the owner's confirmation; it removes nothing from an
+  empty Budgeo (IMP-016).
+  The migration applies IMP-016 to IMP-280, IMP-290 to IMP-310 and IMP-320 (not yet the
+  default categories of IMP-285 nor the late candidates of IMP-315, #210: a transaction line the
+  export gives no category has none) through the rules of `prepare_first_start` (after an
+  emptying), `create_account_group`, `create_account`, `close_account`, `create_category`,
+  `create_payee` and `create_payment_method`, and TRX-140's, TRX-260's and TRX-270's, and
+  records their facts, `budgeo_emptied`, `transactions_migrated` and `transfers_linked`, and no
+  other (IMP-120); a payee's default category is the category its category code designates once
+  the categories are planned (IMP-190); `language` names the account group To sort (IMP-080),
+  and what the first start creates, as ACC-030 and TRX-010 say. Each account export brought
+  sends a `MigrationProgress` (IMP-140).
+  It saves the emptying and everything it creates on one unit of work, then publishes their
+  facts: a removal, a creation or a save that fails leaves Budgeo as it was, publishes nothing,
+  and returns `storage_failure`; so does Budgeo closing before the end (IMP-200).
 
 ## Shared types
 
 - **`Channel<T>`**: the host's channel from the core to the window, which the frontend makes
   (`Channel` of `@tauri-apps/api/core`) and listens to; each message is one `T`.
-- **`ImportProgress`**: `done: u32`, `count: u32`, account exports gone through of how many the
-  folder holds (IMP-140).
-- **`ImportResult`**: `created_open: u32`, `created_to_sort: u32`, `already_there: u32`,
-  `account_groups_created: u32`, `categories_created: u32`, `categories_already_there: u32`,
-  `payees_created: u32`, `payees_created_with_default_category: u32` (of those created),
-  `payees_already_there: u32`, `transactions_imported: u32`,
-  `accounts_with_imported_transactions: u32` (the accounts that received a transaction),
-  `accounts_with_transactions_already_there: u32` (the accounts left as they are, IMP-220),
-  `accounts_with_transactions_replaced: u32` (IMP-226), `transfers_linked: u32`
-  (IMP-310), `transactions_with_no_other_side: u32` (IMP-330), `not_linked:
-  Vec<NotLinkedTransaction>` (IMP-330), in the order the import brought them,
-  `refused: Vec<ImportRefusal>` (IMP-130).
-- **`ReplaceOffer`**: an account the import asks about (IMP-225, IMV-250): `account_id:
-  AccountId`; `account_name: String`; `transaction_count: u32`, the number of transactions it
-  has; `export_transaction_count: u32`, the number its account export holds.
-- **`NotLinkedTransaction`**: a transaction marked as a move between two accounts that the import
-  did not link though it has a candidate (IMP-330): `account_name: String`, its account's name;
-  `transaction_date: Date`; `amount: Amount`; `candidates: u32`, its number of candidates
-  (IMP-130).
-- **`ImportRefusal`**: `what: String`, an account export by its file's name without its
+- **`MigrationProgress`**: `done: u32`, `count: u32`, account exports gone through of how many
+  the folder holds (IMP-140).
+- **`MigrationPreview`** (IMP-018): `accounts: Vec<PreviewAccount>`, each account the migration
+  would create, in the order it would; `result: MigrationResult`, what it would give;
+  `one_sided: Vec<PreviewMove>`, the moves between two accounts that meet
+  IMP-330's conditions and have no candidate (IMP-310); `several: Vec<PreviewChoice>`, every
+  move of a set of candidates that IMP-320 does not pair, outgoing and incoming alike, each
+  with its one or more candidates (IMP-390): none of them is in `one_sided`;
+  `holdings: Option<Holdings>`, none when Budgeo is empty (IMP-012).
+- **`PreviewAccount`**: `account_name: String`, `transaction_count: u32`.
+- **`PreviewMove`**: a transaction as the owner recognises it: `account_name: String`,
+  `transaction_date: Date`, `amount: Amount`, `payee_name: Option<String>`,
+  `note: Option<String>`, none when the account export gives none.
+- **`PreviewChoice`**: `transaction: PreviewMove`, `candidates: Vec<PreviewMove>` (IMP-310).
+- **`Holdings`**: `account_count: u32`, open and closed, and `transaction_count: u32`, what
+  Budgeo holds and a confirmed migration removes.
+- **`MigrationResult`** (IMP-130): `accounts_created: u32`, `accounts_to_sort: u32` (of those
+  created, the ones in To sort and closed), `account_groups: u32` (those that hold an account
+  created), `categories_created: u32`, `payees_created: u32`, `transactions_created: u32`,
+  `transfers_created: u32`, `moves_left_plain: u32` (the transactions marked as a move between
+  two accounts that became an expense or an income), `refused: Vec<MigrationRefusal>`.
+- **`MigrationRefusal`**: `what: String`, an account export by its file's name without its
   extension (IMP-040, IMP-135), or an account, an account group, a category or a payee by its
-  name; `at: Option<ImportLine>`, set for a category or a payee whose name is empty, none
-  otherwise (IMP-135); `reason: ImportRefusalReason`.
-- **`ImportLine`**, by its `file`: `category_report` with `line: u32`, a category's line in the
-  category report; `payee_export` with `line: u32`, the line where a payee's row starts in the
-  payee export (IMP-135).
-- **`ImportRefusalReason`**, by its `code`: `unreadable` with `line: u32`, `file_unreadable`,
+  name; `at: Option<MigrationLine>`, set for a category or a payee whose name is empty, none
+  otherwise (IMP-135); `reason: MigrationRefusalReason`.
+- **`MigrationLine`**, by its `file`: `category_report` with `line: u32`, a category's line in
+  the category report; `payee_export` with `line: u32`, the line where a payee's row starts in
+  the payee export (IMP-135).
+- **`MigrationRefusalReason`**, by its `code`: `unreadable` with `line: u32`, `file_unreadable`,
   `not_an_account_export` (IMP-030), `name_repeated` (IMP-060), `invalid_transaction` with
   `line: u32`, the line where the export's first such transaction starts (IMP-300), `name_empty`,
   `name_too_long` (IMP-090, IMP-160, IMP-180), `account_group_refused` (IMP-090),
   `category_name_repeated`, `too_deep`, `category_group_refused` (IMP-160),
   `payee_name_repeated`, `note_too_long` (IMP-180).
-- **`ImportError`**, by its `code`: `no_folder_chosen` (IMV-120), `folder_unreadable`,
-  `no_account_export`, `no_account_group_report`, `several_account_group_reports`,
+- **`MigrationError`**, by its `code`:
+  - `no_folder_chosen`: the dialog opens with no folder, and none was chosen since
+    (IMV-070);
+  - `folder_unusable`, with `problems: Vec<FolderProblem>`, every one of them (IMP-020),
+    `account_export_count: u32`, the account exports the folder holds, and `refused:
+    Vec<MigrationRefusal>`, every one of them that is refused, whatever the problems; empty
+    when the folder cannot be read or holds no account export;
+  - `folder_changed` (IMP-022); `not_empty` (IMP-014);
+  - `storage_failure`: the stored data could not be read or written, and nothing changed
+    (IMP-200).
+- **`FolderProblem`** (IMP-020): `folder_unreadable`, `no_account_export`,
+  `no_usable_account_export`, `no_account_group_report`, `several_account_group_reports`,
   `account_group_report_unreadable`, `no_category_report`, `several_category_reports`,
   `category_report_unreadable`, `no_payee_export`, `several_payee_exports`,
-  `payee_export_unreadable`, `not_a_payee_export` (IMP-020); `storage_failure`: the stored data
-  could not be read or written, and nothing was imported (IMP-200).
+  `payee_export_unreadable`, `not_a_payee_export`.
 - **`AccountGroupId`, `BankId`, `HolderId`, `AccountId`**: `struct AccountGroupId(String)`,
   `struct BankId(String)`, `struct HolderId(String)`, `struct AccountId(String)`, each an
   identity the core makes (a UUID), never reused; a `string` in TypeScript.
@@ -209,18 +214,18 @@
   Option<AccountId>, facts: Vec<Fact> }`, the facts of one saved write, in the order recorded
   (the README, § Across domains). `account_id` is the account the write created or changed
   (`create_account`, `change_account`, `reorder_account`, `close_account`, `reopen_account`,
-  and the import's creations and closings); none when it touched no account (an account
-  group, a bank, a holder, the first start). The window reads the accounts again whole, and
+  and the migration's creations and closings); none when it touched no account (an account
+  group, a bank, a holder, the first start, the emptying of IMP-016). The window reads the accounts again whole, and
   the transactions (`get_account_transactions`) of that account only.
 - **`Fact`**: one of the event names below.
 
 ## The former software's exports
 
-What the import (`core/import.md`, IMP; `use_cases/import/`) reads in the folder the owner
+What the migration (`core/migration.md`, IMP; `use_cases/migration/`) reads in the folder the owner
 chooses. Every file is in Windows-1252, whatever an XML declaration says.
 
 - **An account export**: a file whose name ends in `.xml` (any case). Its root is `EXTRAIT`;
-  another root is not an account export (IMP-030). Each transaction is an `OPERATIONS`
+  another root, or a file that is not blank and has none, is not an account export (IMP-030). Each transaction is an `OPERATIONS`
   element; the account's name is the text of the first `OPERATIONS/COMPTE/LIBELLE`, and a
   transaction date the text of `OPERATIONS/DATES/OPERATION`, as `DD/MM/YYYY` (IMP-040,
   IMP-070); a transaction with none, or one in another form, refuses its export (IMP-300). A `&` is never escaped: it is read as itself.
@@ -230,13 +235,13 @@ chooses. Every file is in Windows-1252, whatever an XML declaration says.
   What a transaction of an account export gives: the transactions contract, § The former
   software's account export.
 - **Refused exports** (IMP-030): a file that cannot be opened is `file_unreadable`; one that
-  cannot be parsed is `unreadable` at the line where parsing stopped; one with another root
-  is `not_an_account_export`. When every `.xml` file has another root, the folder holds no
+  cannot be parsed is `unreadable` at the line where parsing stopped; one with another root,
+  or none, is `not_an_account_export`. When every `.xml` file has another root, the folder holds no
   account export (IMP-020). An export with a transaction that cannot be brought is
   `invalid_transaction` at the line where the first such transaction starts (IMP-300): no
   transaction date; an amount, or a part's amount, missing, that is no number, with more than
   five decimals, or past `Amount`'s range; a cheque number or a note TRX-030 or TRX-100
-  refuses; a payee's or a payment method's name too long (PAY-010, TRX-090).
+  refuses, or a part's note TRX-245 refuses; a payee's or a payment method's name too long (PAY-010, TRX-090).
 - **The account group report**: a file whose name ends in `.txt` (any case) holding a line
   that reads `Détail des soldes par classeur`; a `.txt` file that cannot be opened is not
   one (IMP-020). One with no column headings on any page is
@@ -279,6 +284,7 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
 | `account_counted_in_totals`  | ACC-270              |
 | `account_closed`             | ACC-280              |
 | `account_reopened`           | ACC-290              |
+| `budgeo_emptied`             | IMP-016              |
 
 ## Changelog
 
@@ -350,3 +356,11 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
   transaction of an account export gives moves to the transactions contract, a pointer kept
   here, from `core/import.md` (IMP-300) (#151).
 - 2026-12-12 — `Date` is `jiff::civil::Date`, its form unchanged (#150).
+- 2026-12-19 — the import becomes the migration, in one shot, into an empty Budgeo:
+  `choose_migration_folder`, `preview_migration` and `migrate_former_software` with its `erase`
+  replace `get_import_folder`, `choose_import_folder`, `get_replace_offers` and
+  `import_former_software`; `MigrationPreview`, its types and `FolderProblem` added; the types
+  `Import*` renamed `Migration*`; `ReplaceOffer` and `NotLinkedTransaction` removed; the result
+  counts what was created only; every problem of the folder at once; the event
+  `budgeo_emptied`; a part's note TRX-245 refuses named in `invalid_transaction` (IMP-300), from `core/migration.md` (IMP-012 to IMP-022, IMP-120, IMP-130, IMP-320,
+  IMP-330) and `surfaces/frontend/migration.md` (IMV-070) (#166).

@@ -6,8 +6,7 @@ import { KeyboardHelp } from "../../shell/KeyboardHelp";
 import { Navigation } from "../../shell/Navigation";
 import { useNavigation } from "../../shell/useNavigation";
 import { layOut, renderWithCache } from "../../test-support";
-import { importGateway } from "../import/gateway";
-import { ImportEntry } from "../import/ImportEntry";
+import { MigrationEntry } from "../migration/MigrationEntry";
 import { payeesGateway } from "./gateway";
 import { PayeesView } from "./PayeesView";
 
@@ -15,11 +14,10 @@ vi.mock("../../infra/gateway", () => ({
   changesGateway: { onChanges: vi.fn(async () => () => {}) },
 }));
 
-vi.mock("../import/gateway", () => ({
-  importGateway: {
-    getImportFolder: vi.fn(),
-    chooseImportFolder: vi.fn(),
-    importFormerSoftware: vi.fn(),
+vi.mock("../migration/gateway", () => ({
+  migrationGateway: {
+    chooseMigrationFolder: vi.fn(),
+    migrateFormerSoftware: vi.fn(),
   },
 }));
 
@@ -43,7 +41,7 @@ function Window() {
   return (
     <>
       <Navigation shown="payees" onShow={onShow} />
-      <ImportEntry />
+      <MigrationEntry />
       <KeyboardHelp />
       <PayeesView />
     </>
@@ -118,7 +116,6 @@ async function shown(data: PayeeSummary[] = payees) {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(changesGateway.onChanges).mockImplementation(async () => () => {});
-  vi.mocked(importGateway.getImportFolder).mockResolvedValue(null);
   gateway.getCategories.mockResolvedValue(nodes);
   gateway.createPayee.mockResolvedValue("p9");
   gateway.changePayee.mockResolvedValue(null);

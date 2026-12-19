@@ -409,3 +409,10 @@ fn test_cat090_category_no_payee_has_records_no_fact() {
     assert_eq!(book.clear_default_category(&housing()), Ok(((), vec![])));
     assert_eq!(book, before);
 }
+
+#[test]
+fn test_imp016_emptying_removes_every_payee() {
+    let (mut book, _) = book();
+    assert_eq!(book.empty(), [Fact::BudgeoEmptied]);
+    assert_eq!(book, PayeeBook::default());
+}

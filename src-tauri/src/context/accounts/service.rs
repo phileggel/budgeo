@@ -94,7 +94,7 @@ impl<R: AccountsRepository> AccountsService<R> {
     }
 
     /// Several writes on the account book under the writing lock, unsaved: the use case
-    /// `import` saves them with its other domains' changes (IMP-200). `plan` applies the rules
+    /// `migration` saves them with its other domains' changes (IMP-200). `plan` applies the rules
     /// and gives each write's facts, in order, with the account they touch; its error drops
     /// every write.
     pub async fn stage_plan(

@@ -1,11 +1,13 @@
-//! The import of the former software's account groups, accounts, category tree, payees and
-//! transactions (`core/import.md`, IMP), through the accounts, categories, payees and
+//! The migration of the former software's account groups, accounts, category tree, payees and
+//! transactions (`core/migration.md`, IMP), through the accounts, categories, payees and
 //! transactions contexts' public surfaces, on one unit of work. The exports' formats:
 //! `exports.rs`.
 
 pub mod api;
+mod error;
 mod exports;
 pub mod folder;
+pub mod preview;
 mod transfers;
 
 use std::collections::{HashMap, HashSet};
@@ -23,90 +25,44 @@ use crate::context::accounts::domain::{
 };
 use crate::context::accounts::error::{AccountsError, Refusal as AccountsRefusal};
 use crate::context::accounts::repository::AccountsRepository;
-use crate::context::accounts::service::{AccountsService, Publications};
+use crate::context::accounts::service::{AccountsChange, AccountsService, Publications};
 use crate::context::categories::domain::{
     CategoryId, CategoryTree, Fact as CategoriesFact, Kind, Place, name_key_of as category_name_key,
 };
 use crate::context::categories::error::{CategoriesError, Refusal as CategoriesRefusal};
 use crate::context::categories::repository::CategoriesRepository;
-use crate::context::categories::service::CategoriesService;
+use crate::context::categories::service::{CategoriesChange, CategoriesService};
 use crate::context::payees::domain::{
     DefaultCategoryId, Fact as PayeesFact, PayeeBook, PayeeId, PayeeValues,
     name_key_of as payee_name_key, name_too_long as payee_name_too_long,
 };
 use crate::context::payees::error::{PayeesError, Refusal as PayeesRefusal};
 use crate::context::payees::repository::PayeesRepository;
-use crate::context::payees::service::PayeesService;
+use crate::context::payees::service::{PayeesChange, PayeesService};
 use crate::context::transactions::domain::{
     AccountId as TransactionsAccountId, Amount, CategoryId as TransactionsCategoryId,
-    NewTransaction, PayeeId as TransactionsPayeeId, TransactionId, TransactionLine,
-    TransactionStatus, name_too_long as payment_method_name_too_long,
+    Language as TransactionsLanguage, NewTransaction, PayeeId as TransactionsPayeeId,
+    TransactionId, TransactionLine, TransactionStatus,
+    name_too_long as payment_method_name_too_long,
 };
 use crate::context::transactions::error::TransactionsError;
 use crate::context::transactions::repository::TransactionsRepository;
-use crate::context::transactions::service::{TransactionsImport, TransactionsService};
+use crate::context::transactions::service::{TransactionsMigration, TransactionsService};
 use crate::logging;
 use crate::unit_of_work::Storage;
+pub use error::{FolderProblem, MigrationError};
 use exports::{
     AccountExport, ExportPayee, ExportRefusal, ExportTransaction, FiledTransaction, ReportCategory,
     ReportGroup, under_a_cent,
 };
-
-/// Why the import was refused before it changed anything (IMP-020), or could not finish
-/// (IMP-200).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type, thiserror::Error)]
-#[serde(tag = "code", rename_all = "snake_case")]
-pub enum ImportError {
-    /// The folder does not exist or cannot be read (IMP-020).
-    #[error("folder unreadable")]
-    FolderUnreadable,
-    /// IMP-020.
-    #[error("no account export")]
-    NoAccountExport,
-    /// IMP-020.
-    #[error("no account group report")]
-    NoAccountGroupReport,
-    /// IMP-020.
-    #[error("several account group reports")]
-    SeveralAccountGroupReports,
-    /// The account group report has no column headings (IMP-020).
-    #[error("account group report unreadable")]
-    AccountGroupReportUnreadable,
-    /// IMP-020.
-    #[error("no category report")]
-    NoCategoryReport,
-    /// IMP-020.
-    #[error("several category reports")]
-    SeveralCategoryReports,
-    /// The category report holds a line the import cannot read (IMP-020).
-    #[error("category report unreadable")]
-    CategoryReportUnreadable,
-    /// IMP-020.
-    #[error("no payee export")]
-    NoPayeeExport,
-    /// IMP-020.
-    #[error("several payee exports")]
-    SeveralPayeeExports,
-    /// The payee export cannot be opened (IMP-020).
-    #[error("payee export unreadable")]
-    PayeeExportUnreadable,
-    /// The folder's one CSV file is not the payee export (IMP-020).
-    #[error("not a payee export")]
-    NotAPayeeExport,
-    /// No folder was chosen before the import (IMV-120).
-    #[error("no folder chosen")]
-    NoFolderChosen,
-    /// A creation failed, or the stored data could not be read: nothing was imported
-    /// (IMP-200).
-    #[error("storage failure")]
-    StorageFailure,
-}
+use folder::FolderContents;
+use preview::{Holdings, PreviewAccount, PreviewChoice, PreviewMove};
 
 /// Why an account export, an account, an account group, a category or a payee was refused
 /// (IMP-030, IMP-060, IMP-090, IMP-160, IMP-180, IMP-300).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(tag = "code", rename_all = "snake_case")]
-pub enum ImportRefusalReason {
+pub enum MigrationRefusalReason {
     Unreadable {
         line: u32,
     },
@@ -135,27 +91,27 @@ pub enum ImportRefusalReason {
     NoteTooLong,
 }
 
-/// One thing the import refused: an account export by its own name (IMP-040), or an account, an
+/// One thing the migration refused: an account export by its own name (IMP-040), or an account, an
 /// account group, a category or a payee by its name, as read; a category or a payee whose name
 /// is empty also by its line (IMP-135).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
-pub struct ImportRefusal {
+pub struct MigrationRefusal {
     pub what: String,
-    pub at: Option<ImportLine>,
-    pub reason: ImportRefusalReason,
+    pub at: Option<MigrationLine>,
+    pub reason: MigrationRefusalReason,
 }
 
 /// Where a refused category or payee is: its line in its file, from 1 (IMP-135).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
 #[serde(tag = "file", rename_all = "snake_case")]
-pub enum ImportLine {
+pub enum MigrationLine {
     CategoryReport { line: u32 },
     PayeeExport { line: u32 },
 }
 
-impl ImportRefusal {
+impl MigrationRefusal {
     /// An account export, an account or an account group refused: named by its name alone.
-    fn named(what: String, reason: ImportRefusalReason) -> Self {
+    fn named(what: String, reason: MigrationRefusalReason) -> Self {
         Self {
             what,
             at: None,
@@ -164,88 +120,62 @@ impl ImportRefusal {
     }
 
     /// A category or a payee refused: by its line too when its name is empty (IMP-135).
-    fn placed(what: String, line: ImportLine, reason: ImportRefusalReason) -> Self {
+    fn placed(what: String, line: MigrationLine, reason: MigrationRefusalReason) -> Self {
         let at = what.trim().is_empty().then_some(line);
         Self { what, at, reason }
     }
 }
 
-/// The import result (IMP-130).
+/// The migration result (IMP-130).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Type)]
-pub struct ImportResult {
-    pub created_open: u32,
-    pub created_to_sort: u32,
-    pub already_there: u32,
-    pub account_groups_created: u32,
+pub struct MigrationResult {
+    /// The accounts created, open or closed.
+    pub accounts_created: u32,
+    /// Those of them in To sort, closed (IMP-080).
+    pub accounts_to_sort: u32,
+    /// The account groups that hold an account created.
+    pub account_groups: u32,
     pub categories_created: u32,
-    pub categories_already_there: u32,
     pub payees_created: u32,
-    pub payees_created_with_default_category: u32,
-    pub payees_already_there: u32,
-    /// IMP-210.
-    pub transactions_imported: u32,
-    /// The accounts that received a transaction (IMP-210).
-    pub accounts_with_imported_transactions: u32,
-    /// The accounts whose transactions were already there and left as they are (IMP-220).
-    pub accounts_with_transactions_already_there: u32,
-    /// The accounts whose transactions were replaced (IMP-226).
-    pub accounts_with_transactions_replaced: u32,
-    /// IMP-310.
-    pub transfers_linked: u32,
-    /// The moves between two accounts with no candidate (IMP-330).
-    pub transactions_with_no_other_side: u32,
-    /// The moves between two accounts not linked though they have a candidate, in the order
-    /// the import brought them (IMP-330).
-    pub not_linked: Vec<NotLinkedTransaction>,
-    pub refused: Vec<ImportRefusal>,
+    pub transactions_created: u32,
+    /// IMP-310, IMP-320.
+    pub transfers_created: u32,
+    /// The transactions marked as a move between two accounts that are in no transfer.
+    pub moves_left_plain: u32,
+    pub refused: Vec<MigrationRefusal>,
 }
 
-/// A move between two accounts that the import did not link though it has a candidate
-/// (IMP-130, IMP-330).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
-pub struct NotLinkedTransaction {
-    /// Its account's name.
-    pub account_name: String,
-    pub transaction_date: Date,
-    pub amount: AccountsAmount,
-    /// Its number of candidates (IMP-310).
-    pub candidates: u32,
-}
-
-/// An account the import asks about (IMP-225, IMV-250).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
-pub struct ReplaceOffer {
-    pub account_id: AccountId,
-    pub account_name: String,
-    /// The number of transactions the account has.
-    pub transaction_count: u32,
-    /// The number of transactions its account export holds.
-    pub export_transaction_count: u32,
-}
-
-/// How far the import has gone: account exports gone through, of how many (IMP-140).
+/// How far the preview or the migration has gone: account exports gone through, of how many
+/// (IMP-140).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
-pub struct ImportProgress {
+pub struct MigrationProgress {
     pub done: u32,
     pub count: u32,
 }
 
-/// An account export the import read, by its own name: its file's name without its extension
+/// An account export the migration read, by its own name: its file's name without its extension
 /// (IMP-040).
 struct Read {
     stem: String,
+    /// The account's name the export gives, when it can be found.
+    given: Option<String>,
     export: Result<AccountExport, ExportRefusal>,
 }
 
-/// What the import reads in its folder (IMP-010).
+/// What the migration reads in its folder (IMP-010): every account export it can read, the
+/// others refused.
 struct Folder {
-    files: Vec<Read>,
+    exports: Vec<AccountExport>,
+    refused: Vec<MigrationRefusal>,
+    /// The names of the accounts whose export is refused, as ACC-020 compares them (IMP-030,
+    /// IMP-300).
+    refused_names: HashSet<String>,
     report: Vec<ReportGroup>,
     categories: Vec<ReportCategory>,
     payees: Vec<ExportPayee>,
 }
 
-/// What the import writes on: the storage and the services of the domains it brings.
+/// What the migration writes on: the storage and the services of the domains it brings.
 pub struct Domains<'a, A, C, P, T> {
     pub storage: &'a Storage,
     pub accounts: &'a AccountsService<A>,
@@ -254,140 +184,102 @@ pub struct Domains<'a, A, C, P, T> {
     pub transactions: &'a TransactionsService<T>,
 }
 
-/// IMP-225: the accounts the import of the folder asks about, in the alphabetical order of their
-/// names (UXC-140): those that exist and have at least one transaction, whose account export
-/// is not refused. The accounts are planned as the import plans them, and nothing is saved.
-pub async fn replace_offers<A, C, P, T>(
-    domains: Domains<'_, A, C, P, T>,
-    folder: &Path,
-    language: Language,
-    today: Date,
-    progress: impl FnMut(ImportProgress),
-) -> Result<Vec<ReplaceOffer>, ImportError>
-where
-    A: AccountsRepository,
-    C: CategoriesRepository,
-    P: PayeesRepository,
-    T: TransactionsRepository,
-{
-    let Folder { files, report, .. } = read_folder(folder)?;
-    let counts = domains
-        .transactions
-        .counts_by_account()
-        .await
-        .map_err(|error| failed("the transactions cannot be read", &error))?;
-    let mut offers = Vec::new();
-    // The plan is dropped unsaved: it only says which accounts the import would bring into.
-    let _unsaved = domains
-        .accounts
-        .stage_plan(|book| {
-            let mut result = ImportResult::default();
-            let planned =
-                plan_accounts(book, files, report, language, today, progress, &mut result)?;
-            for (id, export) in planned.placed {
-                let Some(&transaction_count) = counts.get(&TransactionsAccountId(id.0.clone()))
-                else {
-                    continue;
-                };
-                let Some(account) = book.account(&id) else {
-                    // The plan placed it in the book: never absent.
-                    tracing::error!(target: logging::IMPORT, "a planned account is not in the book");
-                    continue;
-                };
-                offers.push(ReplaceOffer {
-                    account_name: account.name.clone(),
-                    account_id: id,
-                    transaction_count,
-                    export_transaction_count: u32::try_from(export.transactions.len())
-                        .unwrap_or(u32::MAX),
-                });
-            }
-            Ok(Vec::new())
-        })
-        .await
-        .map_err(|error| failed("the accounts cannot be planned", &error))?;
-    offers.sort_by(|a, b| alphabetical(&a.account_name, &b.account_name));
-    Ok(offers)
+/// What the migration would save, under the domains' writing locks: `migrate_former_software`
+/// saves it, the preview drops it.
+struct Staged<'a, A, C, P, T> {
+    accounts: AccountsChange<'a, A>,
+    categories: CategoriesChange<'a, C, ()>,
+    payees: PayeesChange<'a, P, ()>,
+    transactions: TransactionsMigration<'a, T>,
+    result: MigrationResult,
+    /// Each account created, with its number of transactions.
+    brought: Vec<PreviewAccount>,
+    unlinked: Unlinked,
+    /// What Budgeo holds, which the migration erases; none when it is empty.
+    holdings: Option<Holdings>,
 }
 
-/// Imports the account groups, the accounts, the category tree, the payees and the
-/// transactions of the folder's exports (IMP-010 to IMP-330): planned on the account book, the
-/// tree, the payees and the transactions, then saved together on one unit of work, or not at
-/// all. The transactions of the accounts of `replaced` that the import asks about are replaced
-/// (IMP-226); those of the others it asks about are left as they are (IMP-220).
-pub async fn import_former_software<A, C, P, T>(
-    domains: Domains<'_, A, C, P, T>,
-    folder: &Path,
+/// The migration planned on the account book, the tree, the payees and the transactions, in an
+/// empty Budgeo: one that is not is planned as emptied when `erase` says so, and refused
+/// otherwise (IMP-012 to IMP-016).
+async fn stage<'a, A, C, P, T>(
+    domains: &Domains<'a, A, C, P, T>,
+    folder: Folder,
     language: Language,
     today: Date,
-    replaced: &[AccountId],
-    progress: impl FnMut(ImportProgress),
-) -> Result<ImportResult, ImportError>
+    erase: bool,
+    progress: impl FnMut(MigrationProgress),
+) -> Result<Staged<'a, A, C, P, T>, MigrationError>
 where
     A: AccountsRepository,
     C: CategoriesRepository,
     P: PayeesRepository,
     T: TransactionsRepository,
 {
+    let mut result = MigrationResult::default();
+    let mut filed = Vec::new();
+    let mut placed = Vec::new();
+    let mut brought = Vec::new();
+    let mut holdings = None;
+    // Read before the other domains' locks, which come before the transactions' (backend
+    // rules); read again under the transactions' lock (`stage_migration`).
+    let transaction_count = domains
+        .transactions
+        .transaction_count()
+        .await
+        .map_err(|error| failed("the transactions cannot be read", &error))?;
     let Folder {
-        files,
+        exports,
+        refused,
+        refused_names,
         report,
         categories: report_categories,
         payees: export_payees,
-    } = read_folder(folder)?;
-    let mut result = ImportResult::default();
-    let mut filed = Vec::new();
-    let mut placed = Vec::new();
-    // The accounts' names, which the moves' notes may hold, and the not linked show (IMP-320,
-    // IMP-330).
-    let mut account_names: HashMap<TransactionsAccountId, String> = HashMap::new();
-    let accounts_change = domains
+    } = folder;
+    let accounts = domains
         .accounts
         .stage_plan(|book| {
-            let planned =
-                plan_accounts(book, files, report, language, today, progress, &mut result)?;
+            let mut publications = Vec::new();
+            holdings = Holdings::of(book, transaction_count);
+            if holdings.is_some() {
+                if !erase {
+                    return Ok(publications);
+                }
+                publications.push((None, book.empty(language)));
+            }
+            let exports = ReadExports {
+                exports,
+                refused,
+                refused_names,
+            };
+            let planned = plan_accounts(
+                book,
+                exports,
+                report,
+                language,
+                today,
+                progress,
+                &mut result,
+            )?;
             filed = planned.filed;
             placed = planned.placed;
-            account_names = placed
-                .iter()
-                .filter_map(|(id, _)| {
-                    let account = book.account(id)?;
-                    Some((TransactionsAccountId(id.0.clone()), account.name.clone()))
-                })
-                .collect();
-            Ok(planned.publications)
+            brought = planned.brought;
+            publications.extend(planned.publications);
+            Ok(publications)
         })
         .await
         .map_err(|error| failed("the accounts cannot be planned", &error))?;
-    // IMP-220: an account that has transactions keeps them; the others receive their export's.
-    // Read before the categories' and the payees' locks, which come before the transactions'
-    // (backend rules); read again under the transactions' lock (`bring_transactions`).
-    let with_transactions = domains
-        .transactions
-        .accounts_with_transactions()
-        .await
-        .map_err(|error| failed("the transactions cannot be read", &error))?;
-    // IMP-226: an account the owner replaces is brought as one with no transaction.
-    let mut bringing: Vec<(TransactionsAccountId, AccountExport)> = Vec::new();
-    let mut replacing = Vec::new();
-    for (account, export) in placed {
-        let chosen = replaced.contains(&account);
-        let account = TransactionsAccountId(account.0);
-        if with_transactions.contains(&account) && !chosen {
-            result.accounts_with_transactions_already_there += 1;
-            continue;
-        }
-        if chosen {
-            replacing.push(account.clone());
-        }
-        bringing.push((account, export));
+    let emptying = holdings.is_some();
+    if emptying && !erase {
+        return Err(MigrationError::NotEmpty);
     }
     let mut category_ids = HashMap::new();
-    let categories_change = domains
+    let categories = domains
         .categories
         .stage_plan(|tree| {
-            let mut facts = plan_categories(tree, report_categories, &mut result)?;
-            facts.extend(plan_line_categories(tree, &bringing, &mut result)?);
+            let mut facts = if emptying { tree.empty() } else { Vec::new() };
+            facts.extend(plan_categories(tree, report_categories, &mut result)?);
+            facts.extend(plan_line_categories(tree, &placed, &mut result)?);
             category_ids = tree
                 .categories()
                 .iter()
@@ -399,12 +291,18 @@ where
         .map_err(|error| failed("the categories cannot be planned", &error))?;
     let defaults = default_categories(&export_payees, &filed, &category_ids);
     let mut payee_ids = HashMap::new();
-    let payees_change = domains
+    let payees = domains
         .payees
         .stage_plan(|book| {
-            let mut facts =
-                plan_payees(book, export_payees, &defaults, &category_ids, &mut result)?;
-            facts.extend(plan_transaction_payees(book, &bringing, &mut result)?);
+            let mut facts = if emptying { book.empty() } else { Vec::new() };
+            facts.extend(plan_payees(
+                book,
+                export_payees,
+                &defaults,
+                &category_ids,
+                &mut result,
+            )?);
+            facts.extend(plan_transaction_payees(book, &placed, &mut result)?);
             payee_ids = book
                 .payees()
                 .iter()
@@ -414,63 +312,101 @@ where
         })
         .await
         .map_err(|error| failed("the payees cannot be planned", &error))?;
-    let mut import = domains
+    let mut transactions = domains
         .transactions
-        .stage_import()
+        .stage_migration(emptying.then_some(match language {
+            Language::Fr => TransactionsLanguage::Fr,
+            Language::En => TransactionsLanguage::En,
+        }))
         .await
-        .map_err(|error| failed("the transactions cannot be read", &error))?;
-    for account in &replacing {
-        let had_transactions = import
-            .replace(account)
-            .await
-            .map_err(|error| failed("the transfers to remove cannot be read", &error))?;
-        if had_transactions {
-            result.accounts_with_transactions_replaced += 1;
-        }
-    }
-    let brought = bring_transactions(
-        &mut import,
-        &bringing,
+        .map_err(|error| match error {
+            TransactionsError::HasTransactions { .. } => MigrationError::NotEmpty,
+            error => failed("the transactions cannot be read", &error),
+        })?;
+    let moves = bring_transactions(
+        &mut transactions,
+        &placed,
         &category_ids,
         &payee_ids,
         &mut result,
     )
     .map_err(|error| failed("the transactions cannot be planned", &error))?;
-    link_transfers(&mut import, &brought, &account_names, &mut result)
+    let unlinked = link_transfers(&mut transactions, &moves, &mut result)
         .map_err(|error| failed("the transfers cannot be planned", &error))?;
+    Ok(Staged {
+        accounts,
+        categories,
+        payees,
+        transactions,
+        result,
+        brought,
+        unlinked,
+        holdings,
+    })
+}
+
+/// Migrates the account groups, the accounts, the category tree, the payees and the
+/// transactions of the folder's exports (IMP-010 to IMP-320): planned, then saved together on
+/// one unit of work, the emptying of Budgeo included when `erase` confirms it (IMP-014), or not
+/// at all (IMP-200). `previewed` is what the preview read in the folder (IMP-022).
+pub async fn migrate_former_software<A, C, P, T>(
+    domains: Domains<'_, A, C, P, T>,
+    folder: &Path,
+    previewed: Option<&FolderContents>,
+    language: Language,
+    today: Date,
+    erase: bool,
+    progress: impl FnMut(MigrationProgress),
+) -> Result<MigrationResult, MigrationError>
+where
+    A: AccountsRepository,
+    C: CategoriesRepository,
+    P: PayeesRepository,
+    T: TransactionsRepository,
+{
+    let files = read_files(folder)?;
+    if previewed != Some(&files.contents) {
+        return Err(MigrationError::FolderChanged);
+    }
+    let folder = read_folder(files, language, today, |_| {})?;
+    let staged = stage(&domains, folder, language, today, erase, progress).await?;
     let mut work = domains
         .storage
         .begin()
         .await
-        .map_err(|error| failed("the import cannot begin", &error))?;
-    accounts_change
+        .map_err(|error| failed("the migration cannot begin", &error))?;
+    staged
+        .accounts
         .save_in(&mut work)
         .await
         .map_err(|error| failed("the accounts cannot be saved", &error))?;
-    categories_change
+    staged
+        .categories
         .save_in(&mut work)
         .await
         .map_err(|error| failed("the categories cannot be saved", &error))?;
-    payees_change
+    staged
+        .payees
         .save_in(&mut work)
         .await
         .map_err(|error| failed("the payees cannot be saved", &error))?;
-    import
+    staged
+        .transactions
         .save_in(&mut work)
         .await
         .map_err(|error| failed("the transactions cannot be saved", &error))?;
     work.commit()
         .await
-        .map_err(|error| failed("the import cannot be committed", &error))?;
-    accounts_change.publish();
-    categories_change.publish();
-    payees_change.publish();
-    import.publish();
-    Ok(result)
+        .map_err(|error| failed("the migration cannot be committed", &error))?;
+    staged.accounts.publish();
+    staged.categories.publish();
+    staged.payees.publish();
+    staged.transactions.publish();
+    Ok(staged.result)
 }
 
 /// IMP-300: the line of the first transaction of an account export that cannot be brought:
-/// one with no transaction date, with an amount or a part's amount the import cannot keep, one
+/// one with no transaction date, with an amount or a part's amount the migration cannot keep, one
 /// TRX-140 refuses, or one whose payee's or payment method's name PAY-010 or TRX-090 refuses
 /// for its length.
 fn invalid_transaction(export: &AccountExport) -> Option<u32> {
@@ -514,7 +450,7 @@ fn invalid_transaction(export: &AccountExport) -> Option<u32> {
         .map(|t| t.line)
 }
 
-/// A transaction line as the import brings it (IMP-290).
+/// A transaction line as the migration brings it (IMP-290).
 struct LineOf<'a> {
     category: Option<&'a str>,
     amount: i64,
@@ -565,8 +501,8 @@ fn export_lines(transaction: &ExportTransaction) -> Vec<LineOf<'_>> {
 /// line's amount gives; a name CAT-010 refuses creates none.
 fn plan_line_categories(
     tree: &mut CategoryTree,
-    bringing: &[(TransactionsAccountId, AccountExport)],
-    result: &mut ImportResult,
+    bringing: &[(AccountId, AccountExport)],
+    result: &mut MigrationResult,
 ) -> Result<Vec<CategoriesFact>, CategoriesError> {
     let mut seen: HashSet<String> = tree
         .categories()
@@ -606,8 +542,8 @@ fn plan_line_categories(
 /// does not exist is created with that name alone.
 fn plan_transaction_payees(
     book: &mut PayeeBook,
-    bringing: &[(TransactionsAccountId, AccountExport)],
-    result: &mut ImportResult,
+    bringing: &[(AccountId, AccountExport)],
+    result: &mut MigrationResult,
 ) -> Result<Vec<PayeesFact>, PayeesError> {
     let mut existing: HashSet<String> = book
         .payees()
@@ -635,35 +571,43 @@ fn plan_transaction_payees(
     Ok(facts)
 }
 
-/// A transaction the import brought that its account export marks as a move between two
+/// A transaction the migration brought that its account export marks as a move between two
 /// accounts (IMP-310).
 struct Brought<'a> {
     id: TransactionId,
-    account: &'a TransactionsAccountId,
+    account: &'a AccountId,
+    account_name: &'a str,
     date: Date,
     amount: i64,
     plain_line: bool,
+    payee: Option<&'a str>,
     note: Option<&'a str>,
+}
+
+impl Brought<'_> {
+    fn shown(&self) -> PreviewMove {
+        PreviewMove {
+            account_name: self.account_name.to_owned(),
+            transaction_date: self.date,
+            amount: AccountsAmount(self.amount),
+            payee_name: self.payee.map(str::to_owned),
+            note: self.note.map(str::to_owned),
+        }
+    }
 }
 
 /// IMP-210 to IMP-260, IMP-290: each transaction of the exports to bring, in their order, with
 /// its payee, its payment method and its transaction lines. The moves between two accounts it
 /// brought, in that order (IMP-310).
 fn bring_transactions<'a, T: TransactionsRepository>(
-    import: &mut TransactionsImport<'_, T>,
-    bringing: &'a [(TransactionsAccountId, AccountExport)],
+    migration: &mut TransactionsMigration<'_, T>,
+    bringing: &'a [(AccountId, AccountExport)],
     category_ids: &HashMap<String, CategoryId>,
     payee_ids: &HashMap<String, PayeeId>,
-    result: &mut ImportResult,
+    result: &mut MigrationResult,
 ) -> Result<Vec<Brought<'a>>, TransactionsError> {
     let mut brought = Vec::new();
     for (account, export) in bringing {
-        // IMP-220: an account that received a transaction since the first read keeps them.
-        if import.has_transactions(account) {
-            result.accounts_with_transactions_already_there += 1;
-            continue;
-        }
-        let mut received = false;
         for transaction in &export.transactions {
             // IMP-300 refused the export of a transaction with no date or no amount.
             let (Some(transaction_date), Some(amount)) = (transaction.date, transaction.amount)
@@ -671,7 +615,7 @@ fn bring_transactions<'a, T: TransactionsRepository>(
                 continue;
             };
             let payment_method_id = match &transaction.payment_method {
-                Some(name) => import.payment_method_named(name)?,
+                Some(name) => migration.payment_method_named(name)?,
                 None => None,
             };
             let payee_id = transaction
@@ -679,7 +623,10 @@ fn bring_transactions<'a, T: TransactionsRepository>(
                 .as_deref()
                 .and_then(|name| payee_ids.get(&payee_name_key(name)))
                 .map(|id| TransactionsPayeeId(id.0.clone()));
-            let lines = export_lines(transaction)
+            let lines = export_lines(transaction);
+            // IMP-310: the category the export gives counts, even one CAT-010 refuses.
+            let plain_line = matches!(lines.as_slice(), [line] if line.category.is_none());
+            let lines = lines
                 .into_iter()
                 .map(|line| TransactionLine {
                     category_id: line
@@ -690,7 +637,6 @@ fn bring_transactions<'a, T: TransactionsRepository>(
                     note: line.note.map(str::to_owned),
                 })
                 .collect::<Vec<_>>();
-            let plain_line = matches!(lines.as_slice(), [line] if line.category_id.is_none());
             // IMP-260.
             let transaction_status = if transaction.reconciled {
                 TransactionStatus::Reconciled
@@ -699,8 +645,8 @@ fn bring_transactions<'a, T: TransactionsRepository>(
             } else {
                 TransactionStatus::Entered
             };
-            let id = import.add(NewTransaction {
-                account_id: account.clone(),
+            let id = migration.add(NewTransaction {
+                account_id: TransactionsAccountId(account.0.clone()),
                 transaction_date,
                 value_date: transaction.value_date,
                 payee_id,
@@ -715,201 +661,238 @@ fn bring_transactions<'a, T: TransactionsRepository>(
                 brought.push(Brought {
                     id,
                     account,
+                    account_name: &export.name,
                     date: transaction_date,
                     amount,
                     plain_line,
+                    payee: transaction.payee.as_deref(),
                     note: transaction.note.as_deref(),
                 });
             }
-            result.transactions_imported += 1;
-            received = true;
-        }
-        if received {
-            result.accounts_with_imported_transactions += 1;
+            result.transactions_created += 1;
         }
     }
     Ok(brought)
 }
 
-/// IMP-310 to IMP-330: the transfers among the moves the import brought, linked with
-/// TRX-260's and TRX-270's limits; the others counted or listed.
+/// The moves between two accounts the migration brings and links into no transfer (IMP-018).
+#[derive(Default)]
+struct Unlinked {
+    /// Those with no candidate (IMP-330).
+    one_sided: Vec<PreviewMove>,
+    /// Those with a candidate, and their candidates (IMP-390).
+    several: Vec<PreviewChoice>,
+}
+
+/// IMP-310 to IMP-330: the transfers among the moves the migration brings, linked with
+/// TRX-260's and TRX-270's limits; the others with their candidates.
 fn link_transfers<T: TransactionsRepository>(
-    import: &mut TransactionsImport<'_, T>,
+    migration: &mut TransactionsMigration<'_, T>,
     brought: &[Brought<'_>],
-    account_names: &HashMap<TransactionsAccountId, String>,
-    result: &mut ImportResult,
-) -> Result<(), TransactionsError> {
-    let name_of =
-        |account: &TransactionsAccountId| account_names.get(account).map_or("", String::as_str);
+    result: &mut MigrationResult,
+) -> Result<Unlinked, TransactionsError> {
     let moves: Vec<transfers::Move<'_>> = brought
         .iter()
         .map(|one| transfers::Move {
             account: one.account,
-            account_name: name_of(one.account),
             date: one.date,
             amount: one.amount,
             plain_line: one.plain_line,
-            note: one.note,
         })
         .collect();
     let links = transfers::link_moves(&moves);
     for &(outgoing, incoming) in &links.linked {
-        import.link(&brought[outgoing].id, &brought[incoming].id)?;
+        migration.link(&brought[outgoing].id, &brought[incoming].id)?;
     }
-    result.transfers_linked = u32::try_from(links.linked.len()).unwrap_or(u32::MAX);
-    result.transactions_with_no_other_side =
-        u32::try_from(links.no_other_side.len()).unwrap_or(u32::MAX);
-    result.not_linked = links
-        .not_linked
-        .iter()
-        .map(|&(at, candidates)| NotLinkedTransaction {
-            account_name: name_of(brought[at].account).to_owned(),
-            transaction_date: brought[at].date,
-            amount: AccountsAmount(brought[at].amount),
-            candidates,
-        })
-        .collect();
-    Ok(())
+    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    result.transfers_created = count(links.linked.len());
+    result.moves_left_plain = count(brought.len() - 2 * links.linked.len());
+    Ok(Unlinked {
+        one_sided: links
+            .one_sided
+            .iter()
+            .map(|&at| brought[at].shown())
+            .collect(),
+        several: links
+            .several
+            .iter()
+            .map(|(at, candidates)| PreviewChoice {
+                transaction: brought[*at].shown(),
+                candidates: candidates.iter().map(|&at| brought[at].shown()).collect(),
+            })
+            .collect(),
+    })
 }
 
-/// IMP-200: nothing was imported. The error's kind only: it holds no name or amount.
-fn failed(what: &'static str, error: &dyn logging::Failure) -> ImportError {
-    tracing::error!(target: logging::IMPORT, error = %logging::failure_kind(error), "{what}");
-    ImportError::StorageFailure
+/// IMP-200: nothing was migrated. The error's kind only: it holds no name or amount.
+fn failed(what: &'static str, error: &dyn logging::Failure) -> MigrationError {
+    tracing::error!(target: logging::MIGRATION, error = %logging::failure_kind(error), "{what}");
+    MigrationError::StorageFailure
 }
 
-/// What the plan of the accounts gives the rest of the import.
+/// What the plan of the accounts gives the rest of the migration.
 struct PlannedAccounts {
     /// Each write's facts, in order, with the account they touch.
     publications: Publications,
     /// IMP-190's transactions.
     filed: Vec<FiledTransaction>,
-    /// Each account export whose account exists or was created, with that account, in the
-    /// order the import went through them (IMP-210, IMP-220).
+    /// Each account export whose account was created, with that account, in the order the
+    /// migration went through them (IMP-210).
     placed: Vec<(AccountId, AccountExport)>,
+    /// Each account created, in that order, with its number of transactions (IMP-018).
+    brought: Vec<PreviewAccount>,
 }
 
-/// IMP-030 to IMP-090, IMP-140, IMP-300 on the account book.
+/// The folder's account exports: those read, and those IMP-030, IMP-060 and IMP-300 refuse.
+#[derive(Default)]
+struct ReadExports {
+    exports: Vec<AccountExport>,
+    refused: Vec<MigrationRefusal>,
+    refused_names: HashSet<String>,
+}
+
+/// IMP-040: the account's name in an export, even one damaged further on.
+fn name_given(text: &str) -> Option<String> {
+    let (_, account) = text.split_once("<COMPTE>")?;
+    let (_, name) = account.split_once("<LIBELLE>")?;
+    Some(name.split_once("</LIBELLE>")?.0.trim().to_owned())
+}
+
+/// IMP-030, IMP-060, IMP-300: the exports read, the refused and the repeated set aside.
+fn set_aside(files: Vec<Read>) -> ReadExports {
+    let mut read = ReadExports::default();
+    let mut seen: HashSet<String> = HashSet::new();
+    for Read {
+        stem,
+        given,
+        export,
+    } in files
+    {
+        let reason = match export {
+            Err(refusal) => {
+                read.refused_names.insert(name_key_of(&stem));
+                read.refused_names.extend(given.as_deref().map(name_key_of));
+                match refusal {
+                    ExportRefusal::Unreadable { line } => {
+                        MigrationRefusalReason::Unreadable { line }
+                    }
+                    ExportRefusal::NotAnAccountExport => MigrationRefusalReason::NotAnAccountExport,
+                    ExportRefusal::FileUnreadable => MigrationRefusalReason::FileUnreadable,
+                }
+            }
+            Ok(export) if !seen.insert(name_key_of(&export.name)) => {
+                MigrationRefusalReason::NameRepeated
+            }
+            Ok(export) => match invalid_transaction(&export) {
+                Some(line) => {
+                    read.refused_names.insert(name_key_of(&stem));
+                    read.refused_names.insert(name_key_of(&export.name));
+                    MigrationRefusalReason::InvalidTransaction { line }
+                }
+                None => {
+                    read.exports.push(export);
+                    continue;
+                }
+            },
+        };
+        // IMP-135: a refused account export is named by its own name.
+        read.refused.push(MigrationRefusal::named(stem, reason));
+    }
+    read
+}
+
+/// IMP-020, IMP-090: the refusals of the account exports read when the migration can create the
+/// account of none of them; none when it can create one. The names are tried on a book of their
+/// own, whose account groups are those of the report, when it was read.
+fn none_usable(
+    exports: &[AccountExport],
+    report: &[ReportGroup],
+    language: Language,
+    today: Date,
+) -> Option<Vec<MigrationRefusal>> {
+    let mut result = MigrationResult::default();
+    let names: HashSet<String> = exports.iter().map(|e| name_key_of(&e.name)).collect();
+    let of_an_export = |name: &str| names.contains(&name_key_of(name));
+    let tried = ReadExports {
+        exports: exports.to_vec(),
+        ..ReadExports::default()
+    };
+    let planned = plan_accounts(
+        &mut AccountBook::default(),
+        tried,
+        report.to_vec(),
+        language,
+        today,
+        |_| {},
+        &mut result,
+    );
+    match planned {
+        // An account the report lists with no export makes no export usable.
+        Ok(planned) if !planned.placed.iter().any(|(_, e)| of_an_export(&e.name)) => {
+            result.refused.retain(|refused| of_an_export(&refused.what));
+            Some(result.refused)
+        }
+        // A creation that failed is the migration's to report (IMP-200).
+        _ => None,
+    }
+}
+
+/// IMP-040 to IMP-090, IMP-140 on the account book, which holds no account.
 fn plan_accounts(
     book: &mut AccountBook,
-    files: Vec<Read>,
+    read: ReadExports,
     report: Vec<ReportGroup>,
     language: Language,
     today: Date,
-    mut progress: impl FnMut(ImportProgress),
-    result: &mut ImportResult,
+    mut progress: impl FnMut(MigrationProgress),
+    result: &mut MigrationResult,
 ) -> Result<PlannedAccounts, AccountsError> {
+    let ReadExports {
+        mut exports,
+        refused,
+        refused_names,
+    } = read;
+    let mut done = u32::try_from(refused.len()).unwrap_or(u32::MAX);
+    let count = done.saturating_add(u32::try_from(exports.len()).unwrap_or(u32::MAX));
+    if done > 0 {
+        progress(MigrationProgress { done, count });
+    }
+    let mut step = || {
+        done += 1;
+        progress(MigrationProgress { done, count });
+    };
+    result.refused.extend(refused);
     let mut plan = AccountsPlan {
         book,
         today,
         result,
         publications: Vec::new(),
         placed: Vec::new(),
+        brought: Vec::new(),
+        holding: HashSet::new(),
         failure: None,
     };
-    let count = u32::try_from(files.len()).unwrap_or(u32::MAX);
-    let mut done = 0;
-    let mut step = || {
-        done += 1;
-        progress(ImportProgress { done, count });
-    };
-    // The import reads names and account groups only: no balance, so no transaction sums.
-    let overview = plan.book.overview(&HashMap::new());
-    let mut groups: Vec<(AccountGroupId, String)> = overview
+    // The migration reads account groups only: no balance, so no transaction sums.
+    let mut groups: Vec<(AccountGroupId, String)> = plan
+        .book
+        .overview(&HashMap::new())
         .account_groups
-        .iter()
-        .map(|g| (g.account_group_id.clone(), g.name.clone()))
+        .into_iter()
+        .map(|g| (g.account_group_id, g.name))
         .collect();
-    let mut existing: HashMap<String, AccountId> = overview
-        .account_groups
-        .iter()
-        .flat_map(|g| {
-            g.accounts
-                .iter()
-                .map(|a| (name_key_of(&a.name), a.account_id.clone()))
-        })
-        .collect();
-
-    // IMP-030, IMP-060, IMP-300: the exports read, the refused and the repeated set aside.
-    let mut exports: Vec<AccountExport> = Vec::new();
-    let mut refused_stems: HashSet<String> = HashSet::new();
-    let mut seen: HashSet<String> = HashSet::new();
-    for read in files {
-        match read.export {
-            Err(refusal) => {
-                refused_stems.insert(name_key_of(&read.stem));
-                // IMP-135: a refused account export is named by its own name.
-                plan.refuse(
-                    read.stem,
-                    match refusal {
-                        ExportRefusal::Unreadable { line } => {
-                            ImportRefusalReason::Unreadable { line }
-                        }
-                        ExportRefusal::NotAnAccountExport => {
-                            ImportRefusalReason::NotAnAccountExport
-                        }
-                        ExportRefusal::FileUnreadable => ImportRefusalReason::FileUnreadable,
-                    },
-                );
-                step();
-            }
-            Ok(export) if !seen.insert(name_key_of(&export.name)) => {
-                plan.refuse(read.stem, ImportRefusalReason::NameRepeated);
-                step();
-            }
-            Ok(export) => match invalid_transaction(&export) {
-                // IMP-300: its account is not created, and an existing one stays as it is.
-                Some(line) => {
-                    refused_stems.insert(name_key_of(&read.stem));
-                    refused_stems.insert(name_key_of(&export.name));
-                    plan.refuse(read.stem, ImportRefusalReason::InvalidTransaction { line });
-                    step();
-                }
-                None => exports.push(export),
-            },
-        }
-    }
 
     // IMP-190: the transactions of the exports IMP-030, IMP-060 and IMP-300 do not refuse.
     let filed: Vec<FiledTransaction> = exports.iter().flat_map(AccountExport::filed).collect();
 
-    // IMP-050, IMP-055, IMP-070: the report's account groups, then its accounts in its order;
+    // IMP-050, IMP-070: the report's account groups, then its accounts in its order;
     // a name the report lists twice is taken once.
     let mut listed_seen: HashSet<String> = HashSet::new();
     for ReportGroup {
         name,
-        accounts: listed,
+        accounts: mut listed,
     } in report
     {
-        // IMP-055, before IMP-090: an account group that does not exist and whose listed
-        // accounts all exist is not created; its accounts stay where they are.
-        let missing = !groups.iter().any(|(_, n)| group_key(n) == group_key(&name));
-        if missing
-            && !listed.is_empty()
-            && listed
-                .iter()
-                .all(|a| existing.contains_key(&name_key_of(a)))
-        {
-            for account in listed {
-                if !listed_seen.insert(name_key_of(&account)) {
-                    continue;
-                }
-                // As below: an account whose export was refused is not counted.
-                match position_of(&exports, &account) {
-                    Some(at) => {
-                        let export = exports.remove(at);
-                        if let Some(id) = existing.get(&name_key_of(&account)) {
-                            plan.placed.push((id.clone(), export));
-                        }
-                        step();
-                    }
-                    None if refused_stems.contains(&name_key_of(&account)) => continue,
-                    None => {}
-                }
-                plan.result.already_there += 1;
-            }
-            continue;
-        }
+        listed.retain(|account| listed_seen.insert(name_key_of(account)));
         let group = match plan.group_named(&mut groups, &name) {
             Ok(group) => group,
             Err(reason) => {
@@ -919,38 +902,26 @@ fn plan_accounts(
                         exports.remove(at);
                         step();
                     }
-                    plan.refuse(account, ImportRefusalReason::AccountGroupRefused);
+                    plan.refuse(account, MigrationRefusalReason::AccountGroupRefused);
                 }
                 continue;
             }
         };
         for account in listed {
-            if !listed_seen.insert(name_key_of(&account)) {
-                continue;
-            }
             // An account the report lists with no export in the folder has no transaction.
-            let (export, exported) = match position_of(&exports, &account) {
+            let export = match position_of(&exports, &account) {
                 Some(at) => {
                     step();
-                    (exports.remove(at), true)
+                    exports.remove(at)
                 }
-                None if refused_stems.contains(&name_key_of(&account)) => continue,
-                None => (
-                    AccountExport {
-                        name: account,
-                        ..AccountExport::default()
-                    },
-                    false,
-                ),
+                None if refused_names.contains(&name_key_of(&account)) => continue,
+                None => AccountExport {
+                    name: account,
+                    ..AccountExport::default()
+                },
             };
-            let account = plan.create(&export, &group, savings_by_name(&name), &mut existing);
-            if let Some((id, created)) = account {
-                if created {
-                    plan.result.created_open += 1;
-                }
-                if exported {
-                    plan.placed.push((id, export));
-                }
+            if let Some(id) = plan.create(&export, &group, savings_by_name(&name)) {
+                plan.placed.push((id, export));
             }
         }
     }
@@ -960,11 +931,6 @@ fn plan_accounts(
     let mut to_sort: Option<AccountGroupId> = None;
     for export in exports {
         step();
-        if let Some(id) = existing.get(&name_key_of(&export.name)) {
-            plan.result.already_there += 1;
-            plan.placed.push((id.clone(), export));
-            continue;
-        }
         let group = match &to_sort {
             Some(group) => group.clone(),
             None => match plan.group_named(&mut groups, to_sort_name(language)) {
@@ -973,20 +939,20 @@ fn plan_accounts(
                     group
                 }
                 Err(_) => {
-                    plan.refuse(export.name, ImportRefusalReason::AccountGroupRefused);
+                    plan.refuse(export.name, MigrationRefusalReason::AccountGroupRefused);
                     continue;
                 }
             },
         };
-        if let Some((id, _)) = plan.create(&export, &group, None, &mut existing) {
+        if let Some(id) = plan.create(&export, &group, None) {
             match plan.book.close_account(&id) {
                 Ok(((), facts)) => {
                     plan.publications.push((Some(id.clone()), facts));
-                    plan.result.created_to_sort += 1;
+                    plan.result.accounts_to_sort += 1;
                     plan.placed.push((id, export));
                 }
                 // An account just created is open: ACC-280 admits its closing. Were it refused,
-                // the import would stop (IMP-200).
+                // the migration would stop (IMP-200).
                 Err(error) => {
                     plan.failure.get_or_insert(error);
                 }
@@ -996,34 +962,41 @@ fn plan_accounts(
     if let Some(failure) = plan.failure {
         return Err(failure);
     }
+    plan.result.account_groups = u32::try_from(plan.holding.len()).unwrap_or(u32::MAX);
     Ok(PlannedAccounts {
         publications: plan.publications,
         filed,
         placed: plan.placed,
+        brought: plan.brought,
     })
 }
 
-/// The account book as the import changes it, with its result and its facts.
+/// The account book as the migration changes it, with its result and its facts.
 struct AccountsPlan<'a> {
     book: &'a mut AccountBook,
     today: Date,
-    result: &'a mut ImportResult,
+    result: &'a mut MigrationResult,
     publications: Publications,
     placed: Vec<(AccountId, AccountExport)>,
-    /// A creation that failed: the import stops (IMP-200).
+    brought: Vec<PreviewAccount>,
+    /// The account groups that hold an account created (IMP-130).
+    holding: HashSet<AccountGroupId>,
+    /// A creation that failed: the migration stops (IMP-200).
     failure: Option<AccountsError>,
 }
 
 impl AccountsPlan<'_> {
-    fn refuse(&mut self, what: String, reason: ImportRefusalReason) {
-        self.result.refused.push(ImportRefusal::named(what, reason));
+    fn refuse(&mut self, what: String, reason: MigrationRefusalReason) {
+        self.result
+            .refused
+            .push(MigrationRefusal::named(what, reason));
     }
 
-    /// The reason of a refused creation; a creation that failed is kept to stop the import.
-    fn reason(&mut self, error: AccountsError) -> ImportRefusalReason {
+    /// The reason of a refused creation; a creation that failed is kept to stop the migration.
+    fn reason(&mut self, error: AccountsError) -> MigrationRefusalReason {
         account_reason(error).unwrap_or_else(|failure| {
             self.failure.get_or_insert(failure);
-            ImportRefusalReason::NameEmpty
+            MigrationRefusalReason::NameEmpty
         })
     }
 
@@ -1032,7 +1005,7 @@ impl AccountsPlan<'_> {
         &mut self,
         groups: &mut Vec<(AccountGroupId, String)>,
         name: &str,
-    ) -> Result<AccountGroupId, ImportRefusalReason> {
+    ) -> Result<AccountGroupId, MigrationRefusalReason> {
         let key = group_key(name);
         if let Some((id, _)) = groups.iter().find(|(_, n)| group_key(n) == key) {
             return Ok(id.clone());
@@ -1042,26 +1015,18 @@ impl AccountsPlan<'_> {
             Err(error) => return Err(self.reason(error)),
         };
         self.publications.push((None, facts));
-        self.result.account_groups_created += 1;
         groups.push((id.clone(), name.to_owned()));
         Ok(id)
     }
 
-    /// IMP-060, IMP-070: the account of an export, and whether it was created: created in its
-    /// group, with its account type when IMP-075 gives one (ACC-150's default otherwise), or
-    /// the one already there; none when it is refused.
+    /// IMP-070: the account of an export, created in its group, with its account type when
+    /// IMP-075 gives one (ACC-150's default otherwise); none when it is refused.
     fn create(
         &mut self,
         export: &AccountExport,
         group: &AccountGroupId,
         account_type: Option<AccountType>,
-        existing: &mut HashMap<String, AccountId>,
-    ) -> Option<(AccountId, bool)> {
-        let key = name_key_of(&export.name);
-        if let Some(id) = existing.get(&key) {
-            self.result.already_there += 1;
-            return Some((id.clone(), false));
-        }
+    ) -> Option<AccountId> {
         let account = NewAccount {
             name: export.name.clone(),
             account_group_id: group.clone(),
@@ -1072,9 +1037,14 @@ impl AccountsPlan<'_> {
         };
         match self.book.create_account(account, self.today) {
             Ok((id, facts)) => {
-                existing.insert(key, id.clone());
                 self.publications.push((Some(id.clone()), facts));
-                Some((id, true))
+                self.result.accounts_created += 1;
+                self.holding.insert(group.clone());
+                self.brought.push(PreviewAccount {
+                    account_name: export.name.clone(),
+                    transaction_count: u32::try_from(export.transactions.len()).unwrap_or(u32::MAX),
+                });
+                Some(id)
             }
             Err(error) => {
                 let reason = self.reason(error);
@@ -1086,14 +1056,14 @@ impl AccountsPlan<'_> {
 }
 
 /// IMP-090: a name ACC-020 refuses gives its reason. Any other refusal is a creation that
-/// failed, which stops the import (IMP-200).
-fn account_reason(error: AccountsError) -> Result<ImportRefusalReason, AccountsError> {
+/// failed, which stops the migration (IMP-200).
+fn account_reason(error: AccountsError) -> Result<MigrationRefusalReason, AccountsError> {
     match &error {
         AccountsError::Refused { refusals } if refusals.contains(&AccountsRefusal::NameTooLong) => {
-            Ok(ImportRefusalReason::NameTooLong)
+            Ok(MigrationRefusalReason::NameTooLong)
         }
         AccountsError::Refused { refusals } if refusals.contains(&AccountsRefusal::NameEmpty) => {
-            Ok(ImportRefusalReason::NameEmpty)
+            Ok(MigrationRefusalReason::NameEmpty)
         }
         _ => Err(error),
     }
@@ -1104,7 +1074,7 @@ fn account_reason(error: AccountsError) -> Result<ImportRefusalReason, AccountsE
 fn plan_categories(
     tree: &mut CategoryTree,
     report: Vec<ReportCategory>,
-    result: &mut ImportResult,
+    result: &mut MigrationResult,
 ) -> Result<Vec<CategoriesFact>, CategoriesError> {
     let mut existing: HashMap<String, CategoryId> = tree
         .categories()
@@ -1122,7 +1092,7 @@ fn plan_categories(
         line,
     } in report
     {
-        let at = ImportLine::CategoryReport { line };
+        let at = MigrationLine::CategoryReport { line };
         above.truncate(usize::try_from(level.saturating_sub(1)).unwrap_or(usize::MAX));
         // IMP-160: every category of the report counts as one before the next, refused or not.
         let key = category_name_key(&name);
@@ -1133,30 +1103,29 @@ fn plan_categories(
                 category_id: group.clone(),
             },
             Some(None) => {
-                result.refused.push(ImportRefusal::placed(
+                result.refused.push(MigrationRefusal::placed(
                     name,
                     at,
-                    ImportRefusalReason::CategoryGroupRefused,
+                    MigrationRefusalReason::CategoryGroupRefused,
                 ));
                 above.push(None);
                 continue;
             }
         };
         if repeated {
-            result.refused.push(ImportRefusal::placed(
+            result.refused.push(MigrationRefusal::placed(
                 name,
                 at,
-                ImportRefusalReason::CategoryNameRepeated,
+                MigrationRefusalReason::CategoryNameRepeated,
             ));
             above.push(None);
             continue;
         }
         if let Some(id) = existing.get(&key) {
-            result.categories_already_there += 1;
             above.push(Some(id.clone()));
             continue;
         }
-        let refused = |reason| ImportRefusal::placed(name.clone(), at, reason);
+        let refused = |reason| MigrationRefusal::placed(name.clone(), at, reason);
         match tree.create(&name, &place) {
             Ok((id, created)) => {
                 facts.extend(created);
@@ -1165,7 +1134,9 @@ fn plan_categories(
                 above.push(Some(id));
             }
             Err(CategoriesError::TooDeep) => {
-                result.refused.push(refused(ImportRefusalReason::TooDeep));
+                result
+                    .refused
+                    .push(refused(MigrationRefusalReason::TooDeep));
                 above.push(None);
             }
             Err(CategoriesError::Refused { refusals })
@@ -1173,13 +1144,15 @@ fn plan_categories(
             {
                 result
                     .refused
-                    .push(refused(ImportRefusalReason::NameTooLong));
+                    .push(refused(MigrationRefusalReason::NameTooLong));
                 above.push(None);
             }
             Err(CategoriesError::Refused { refusals })
                 if refusals.contains(&CategoriesRefusal::NameEmpty) =>
             {
-                result.refused.push(refused(ImportRefusalReason::NameEmpty));
+                result
+                    .refused
+                    .push(refused(MigrationRefusalReason::NameEmpty));
                 above.push(None);
             }
             Err(error) => return Err(error),
@@ -1232,7 +1205,7 @@ fn position_of(exports: &[AccountExport], account: &str) -> Option<usize> {
 }
 
 /// IMP-190: the category each category code designates: the name its payees' transactions
-/// are filed under most, when a category has it after the import; none for a tie.
+/// are filed under most, when a category has it after the migration; none for a tie.
 fn default_categories(
     payees: &[ExportPayee],
     filed: &[FiledTransaction],
@@ -1282,7 +1255,7 @@ fn plan_payees(
     payees: Vec<ExportPayee>,
     defaults: &HashMap<String, CategoryId>,
     category_ids: &HashMap<String, CategoryId>,
-    result: &mut ImportResult,
+    result: &mut MigrationResult,
 ) -> Result<Vec<PayeesFact>, PayeesError> {
     let existing: HashSet<String> = book
         .payees()
@@ -1302,24 +1275,22 @@ fn plan_payees(
         line,
     } in payees
     {
-        let at = ImportLine::PayeeExport { line };
+        let at = MigrationLine::PayeeExport { line };
         let key = payee_name_key(&name);
         if !seen.insert(key.clone()) {
-            result.refused.push(ImportRefusal::placed(
+            result.refused.push(MigrationRefusal::placed(
                 name,
                 at,
-                ImportRefusalReason::PayeeNameRepeated,
+                MigrationRefusalReason::PayeeNameRepeated,
             ));
             continue;
         }
         if existing.contains(&key) {
-            result.payees_already_there += 1;
             continue;
         }
         let default_category_id = code
             .and_then(|code| defaults.get(&code))
             .map(|id| DefaultCategoryId(id.0.clone()));
-        let with_default_category = default_category_id.is_some();
         let values = PayeeValues {
             name: name.clone(),
             default_category_id,
@@ -1329,21 +1300,20 @@ fn plan_payees(
             Ok((_, created)) => {
                 facts.extend(created);
                 result.payees_created += 1;
-                if with_default_category {
-                    result.payees_created_with_default_category += 1;
-                }
             }
             Err(PayeesError::Refused { refusals }) => {
                 let reason = if refusals.contains(&PayeesRefusal::NameTooLong) {
-                    ImportRefusalReason::NameTooLong
+                    MigrationRefusalReason::NameTooLong
                 } else if refusals.contains(&PayeesRefusal::NameEmpty) {
-                    ImportRefusalReason::NameEmpty
+                    MigrationRefusalReason::NameEmpty
                 } else if refusals.contains(&PayeesRefusal::NoteTooLong) {
-                    ImportRefusalReason::NoteTooLong
+                    MigrationRefusalReason::NoteTooLong
                 } else {
                     return Err(PayeesError::Refused { refusals });
                 };
-                result.refused.push(ImportRefusal::placed(name, at, reason));
+                result
+                    .refused
+                    .push(MigrationRefusal::placed(name, at, reason));
             }
             Err(error) => return Err(error),
         }
@@ -1351,184 +1321,211 @@ fn plan_payees(
     Ok(facts)
 }
 
-/// IMP-010, IMP-020: the folder's account exports, read, by file name, its one account group
-/// report and its one category report, read, and its one payee export, recognised.
-fn read_folder(folder: &Path) -> Result<Folder, ImportError> {
+/// The folder's files as they were on the disk at one moment.
+struct Files {
+    /// Each file's path, its extension in lower case and its content, none when it could not be
+    /// opened; by path.
+    files: Vec<(PathBuf, String, Option<Vec<u8>>)>,
+    contents: FolderContents,
+}
+
+/// IMP-010: the folder's `.xml`, `.txt` and `.csv` files, read once.
+fn read_files(folder: &Path) -> Result<Files, MigrationError> {
     // backend-rules: a path from outside is canonicalised, and read only where it points.
     let folder = std::fs::canonicalize(folder).map_err(unreadable_folder)?;
-    let entries = std::fs::read_dir(&folder).map_err(unreadable_folder)?;
-    let mut xml: Vec<PathBuf> = Vec::new();
-    let mut csv: Vec<PathBuf> = Vec::new();
-    let mut reports: Vec<String> = Vec::new();
-    let mut category_reports: Vec<String> = Vec::new();
-    for entry in entries {
+    let mut read = Files {
+        files: Vec::new(),
+        contents: FolderContents::default(),
+    };
+    for entry in std::fs::read_dir(&folder).map_err(unreadable_folder)? {
         let path = entry.map_err(unreadable_folder)?.path();
-        if !path.is_file() {
-            continue;
-        }
         let extension = path
             .extension()
             .map(|e| e.to_string_lossy().to_lowercase())
             .unwrap_or_default();
-        match extension.as_str() {
-            "xml" => xml.push(path),
-            "csv" => csv.push(path),
-            "txt" => match std::fs::read(&path) {
-                Ok(bytes) => {
-                    let text = exports::decode(&bytes);
-                    if exports::is_account_group_report(&text) {
-                        reports.push(text);
-                    } else if exports::is_category_report(&text) {
-                        category_reports.push(text);
-                    }
-                }
-                Err(error) => {
-                    tracing::warn!(target: logging::IMPORT, kind = ?error.kind(), "a text file of the folder cannot be read");
-                }
-            },
+        if !path.is_file() || !["xml", "txt", "csv"].contains(&extension.as_str()) {
+            continue;
+        }
+        let bytes = std::fs::read(&path)
+            .inspect_err(|error| {
+                tracing::warn!(target: logging::MIGRATION, kind = ?error.kind(), extension, "a file of the folder cannot be read");
+            })
+            .ok();
+        read.contents.add(
+            path.file_name().unwrap_or_default().to_owned(),
+            bytes.as_deref(),
+        );
+        read.files.push((path, extension, bytes));
+    }
+    read.files.sort();
+    Ok(read)
+}
+
+/// IMP-010, IMP-020: the folder's account exports, by file name, its one account group report,
+/// its one category report and its one payee export; every problem at once when it cannot be
+/// used. `progress` says how many account exports were read (IMP-140).
+fn read_folder(
+    files: Files,
+    language: Language,
+    today: Date,
+    mut progress: impl FnMut(MigrationProgress),
+) -> Result<Folder, MigrationError> {
+    let mut xml = Vec::new();
+    let mut csv: Vec<Option<String>> = Vec::new();
+    let mut reports: Vec<String> = Vec::new();
+    let mut category_reports: Vec<String> = Vec::new();
+    for (path, extension, bytes) in files.files {
+        if extension == "xml" {
+            xml.push((path, bytes));
+            continue;
+        }
+        let text = bytes.as_deref().map(exports::decode);
+        match text {
+            text if extension == "csv" => csv.push(text),
+            Some(text) if exports::is_account_group_report(&text) => reports.push(text),
+            Some(text) if exports::is_category_report(&text) => category_reports.push(text),
             _ => {}
         }
     }
-    if xml.is_empty() {
-        return Err(ImportError::NoAccountExport);
-    }
-    let report = match reports.as_slice() {
-        [] => return Err(ImportError::NoAccountGroupReport),
-        [one] => exports::read_account_group_report(one)
-            .ok_or(ImportError::AccountGroupReportUnreadable)?,
-        _ => return Err(ImportError::SeveralAccountGroupReports),
-    };
-    let categories = match category_reports.as_slice() {
-        [] => return Err(ImportError::NoCategoryReport),
-        [one] => exports::read_category_report(one).ok_or(ImportError::CategoryReportUnreadable)?,
-        _ => return Err(ImportError::SeveralCategoryReports),
-    };
-    let payees = payee_export(&csv)?;
-    xml.sort();
-    let files: Vec<Read> = xml
+    let mut problems = Vec::new();
+    let count = u32::try_from(xml.len()).unwrap_or(u32::MAX);
+    let mut done = 0;
+    let read: Vec<Read> = xml
         .into_iter()
-        .map(|path| {
-            let stem = name_of(&path, Path::file_stem);
-            let export = match std::fs::read(&path) {
-                Ok(bytes) => exports::read_account_export(&stem, &exports::decode(&bytes)),
-                Err(error) => {
-                    tracing::warn!(target: logging::IMPORT, kind = ?error.kind(), "an account export cannot be read");
-                    Err(ExportRefusal::FileUnreadable)
-                }
+        .map(|(path, bytes)| {
+            let stem = path
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let text = bytes.as_deref().map(exports::decode);
+            let export = match &text {
+                Some(text) => exports::read_account_export(&stem, text),
+                None => Err(ExportRefusal::FileUnreadable),
             };
-            Read { stem, export }
+            let given = text.as_deref().and_then(name_given);
+            done += 1;
+            progress(MigrationProgress { done, count });
+            Read {
+                stem,
+                given,
+                export,
+            }
         })
         .collect();
-    // IMP-020: XML files none of which is an account export: the folder holds none.
-    if files
+    // XML files none of which is an account export: the folder holds none.
+    let no_export = read
         .iter()
-        .all(|read| read.export == Err(ExportRefusal::NotAnAccountExport))
-    {
-        return Err(ImportError::NoAccountExport);
+        .all(|read| read.export == Err(ExportRefusal::NotAnAccountExport));
+    let ReadExports {
+        exports,
+        mut refused,
+        refused_names,
+    } = set_aside(read);
+    let report = one_of(
+        &reports,
+        exports::read_account_group_report,
+        [
+            FolderProblem::NoAccountGroupReport,
+            FolderProblem::SeveralAccountGroupReports,
+            FolderProblem::AccountGroupReportUnreadable,
+        ],
+    );
+    let unnamed = none_usable(
+        &exports,
+        report.as_deref().unwrap_or_default(),
+        language,
+        today,
+    );
+    if no_export {
+        problems.push(FolderProblem::NoAccountExport);
+        refused.clear();
+    } else if let Some(unnamed) = unnamed {
+        problems.push(FolderProblem::NoUsableAccountExport);
+        refused.extend(unnamed);
     }
-    Ok(Folder {
-        files,
-        report,
-        categories,
-        payees,
-    })
+    let categories = one_of(
+        &category_reports,
+        exports::read_category_report,
+        [
+            FolderProblem::NoCategoryReport,
+            FolderProblem::SeveralCategoryReports,
+            FolderProblem::CategoryReportUnreadable,
+        ],
+    );
+    let payees = payee_export(&csv);
+    problems.extend(report.as_ref().err());
+    problems.extend(categories.as_ref().err());
+    problems.extend(payees.as_ref().err());
+    match (report, categories, payees) {
+        (Ok(report), Ok(categories), Ok(payees)) if problems.is_empty() => Ok(Folder {
+            exports,
+            refused,
+            refused_names,
+            report,
+            categories,
+            payees,
+        }),
+        _ => Err(MigrationError::FolderUnusable {
+            problems,
+            account_export_count: if no_export { 0 } else { count },
+            refused,
+        }),
+    }
+}
+
+/// IMP-020: the folder's one report of a kind, read; the problem when it is missing, when there
+/// are several, or when it cannot be read, in this order.
+fn one_of<R>(
+    found: &[String],
+    read: fn(&str) -> Option<R>,
+    [missing, several, unreadable]: [FolderProblem; 3],
+) -> Result<R, FolderProblem> {
+    match found {
+        [] => Err(missing),
+        [one] => read(one).ok_or(unreadable),
+        _ => Err(several),
+    }
 }
 
 /// IMP-020: the payees of the folder's one payee export among its `.csv` files, known by its
 /// columns. With none: a CSV file that cannot be opened makes it unreadable, else one that is
 /// not it makes it not a payee export. Its content that cannot be read makes it unreadable.
-fn payee_export(csv: &[PathBuf]) -> Result<Vec<ExportPayee>, ImportError> {
-    let mut found = Vec::new();
-    let mut unopened = false;
-    for path in csv {
-        match std::fs::read(path) {
-            Ok(bytes) => {
-                let text = exports::decode(&bytes);
-                if exports::is_payee_export(&text) {
-                    found.push(text);
-                }
-            }
-            Err(error) => {
-                tracing::warn!(target: logging::IMPORT, kind = ?error.kind(), "a CSV file of the folder cannot be read");
-                unopened = true;
-            }
-        }
-    }
-    match (found.as_slice(), csv.is_empty(), unopened) {
-        ([one], _, _) => exports::read_payee_export(one).ok_or(ImportError::PayeeExportUnreadable),
-        ([], true, _) => Err(ImportError::NoPayeeExport),
-        ([], false, true) => Err(ImportError::PayeeExportUnreadable),
-        ([], false, false) => Err(ImportError::NotAPayeeExport),
-        _ => Err(ImportError::SeveralPayeeExports),
-    }
+fn payee_export(csv: &[Option<String>]) -> Result<Vec<ExportPayee>, FolderProblem> {
+    let found: Vec<String> = csv
+        .iter()
+        .flatten()
+        .filter(|text| exports::is_payee_export(text))
+        .cloned()
+        .collect();
+    let missing = if csv.is_empty() {
+        FolderProblem::NoPayeeExport
+    } else if csv.contains(&None) {
+        FolderProblem::PayeeExportUnreadable
+    } else {
+        FolderProblem::NotAPayeeExport
+    };
+    one_of(
+        &found,
+        exports::read_payee_export,
+        [
+            missing,
+            FolderProblem::SeveralPayeeExports,
+            FolderProblem::PayeeExportUnreadable,
+        ],
+    )
 }
 
 /// IMP-020: the folder cannot be read; the log says why, never where (the path names the
 /// owner's files).
-fn unreadable_folder(error: std::io::Error) -> ImportError {
-    tracing::warn!(target: logging::IMPORT, kind = ?error.kind(), "the import's folder cannot be read");
-    ImportError::FolderUnreadable
-}
-
-fn name_of<'a>(path: &'a Path, part: fn(&'a Path) -> Option<&'a std::ffi::OsStr>) -> String {
-    part(path)
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default()
+fn unreadable_folder(error: std::io::Error) -> MigrationError {
+    tracing::warn!(target: logging::MIGRATION, kind = ?error.kind(), "the migration's folder cannot be read");
+    MigrationError::FolderUnusable {
+        problems: vec![FolderProblem::FolderUnreadable],
+        account_export_count: 0,
+        refused: Vec::new(),
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::use_cases::import::exports::ExportPart;
-
-    fn of(amount: i64, parts: &[(&str, i64)]) -> ExportTransaction {
-        ExportTransaction {
-            amount: Some(amount),
-            parts: parts
-                .iter()
-                .map(|(category, amount)| ExportPart {
-                    category: Some((*category).to_owned()),
-                    amount: Some(*amount),
-                    note: None,
-                })
-                .collect(),
-            ..ExportTransaction::default()
-        }
-    }
-
-    fn amounts(transaction: &ExportTransaction) -> Vec<(Option<&str>, i64)> {
-        export_lines(transaction)
-            .into_iter()
-            .map(|line| (line.category, line.amount))
-            .collect()
-    }
-
-    #[test]
-    fn test_imp295_a_difference_of_999_goes_to_the_last_line_and_1000_is_added() {
-        let under = of(
-            -10_000_000,
-            &[("Courses", -4_000_000), ("Livres", -5_999_001)],
-        );
-        assert_eq!(
-            amounts(&under),
-            [(Some("Courses"), -4_000_000), (Some("Livres"), -6_000_000)]
-        );
-        let above = of(1_000_000, &[("Remboursement", 999_999)]);
-        assert_eq!(amounts(&above), [(Some("Remboursement"), 1_000_000)]);
-        let cent = of(-10_000_000, &[("Courses", -9_999_000)]);
-        assert_eq!(
-            amounts(&cent),
-            [(Some("Courses"), -9_999_000), (None, -1_000)]
-        );
-    }
-
-    #[test]
-    fn test_imp290_imp295_a_part_of_the_other_sign_is_kept_and_no_part_gives_one_line() {
-        let refund = of(-5_000_000, &[("Courses", -6_200_000), ("Avoir", 1_200_000)]);
-        assert_eq!(
-            amounts(&refund),
-            [(Some("Courses"), -6_200_000), (Some("Avoir"), 1_200_000)]
-        );
-        assert_eq!(amounts(&of(0, &[])), [(None, 0)]);
-    }
-}
+#[path = "mod_tests.rs"]
+mod tests;

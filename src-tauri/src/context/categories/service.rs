@@ -74,7 +74,7 @@ impl<R: CategoriesRepository> CategoriesService<R> {
         self.change(|tree| tree.move_to(id, place)).await
     }
 
-    /// Several creations in the tree under the writing lock, unsaved: the use case `import`
+    /// Several creations in the tree under the writing lock, unsaved: the use case `migration`
     /// saves them with its other domains' changes (IMP-200). `plan` applies the rules and gives
     /// their facts; its error drops every creation.
     pub async fn stage_plan(

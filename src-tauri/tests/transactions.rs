@@ -1,7 +1,7 @@
 //! Flow tests: the transactions and the use cases that span them and another domain (an
 //! account's balances and its transactions, a payee's transactions, a category's, the first
 //! start), from input to stored result, on SQLite in memory. Transactions are seeded through
-//! the repository: only the import creates them (TRX-140, `tests/import.rs`).
+//! the repository: only the migration creates them (TRX-140, `tests/migration.rs`).
 
 use std::time::{Duration, Instant};
 

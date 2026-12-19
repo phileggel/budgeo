@@ -134,6 +134,12 @@ impl CategoryTree {
         &self.categories
     }
 
+    /// IMP-016: removes every category.
+    pub fn empty(&mut self) -> Vec<Fact> {
+        self.categories.clear();
+        vec![Fact::BudgeoEmptied]
+    }
+
     fn find(&self, id: &CategoryId) -> Result<&Category, CategoriesError> {
         self.categories
             .iter()

@@ -35,11 +35,10 @@ vi.mock("./features/transactions/TransactionsView", () => ({
 vi.mock("./features/categories/CategoriesView", () => ({
   CategoriesView: () => <p>categories view</p>,
 }));
-vi.mock("./features/import/gateway", () => ({
-  importGateway: {
-    getImportFolder: vi.fn().mockResolvedValue(null),
-    chooseImportFolder: vi.fn(),
-    importFormerSoftware: vi.fn(),
+vi.mock("./features/migration/gateway", () => ({
+  migrationGateway: {
+    chooseMigrationFolder: vi.fn(),
+    migrateFormerSoftware: vi.fn(),
   },
 }));
 vi.mock("./features/payees/PayeesView", () => ({

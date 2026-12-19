@@ -129,7 +129,7 @@ pub fn run() -> Result<(), tauri::Error> {
             app.manage(unit_of_work::Storage::new(pool));
             app.manage(PayeeCategories::default());
             app.manage(PayeeTransactions::default());
-            app.manage(use_cases::import::folder::ImportFolder::default());
+            app.manage(use_cases::migration::folder::MigrationFolder::default());
             app.manage(NewerVersions::new(PluginReleases::new(
                 app.handle().clone(),
             )));
@@ -140,10 +140,9 @@ pub fn run() -> Result<(), tauri::Error> {
             newer::check_for_newer_version,
             newer::receive_newer_version,
             newer::install_newer_version,
-            use_cases::import::api::get_import_folder,
-            use_cases::import::api::choose_import_folder,
-            use_cases::import::api::get_replace_offers,
-            use_cases::import::api::import_former_software,
+            use_cases::migration::api::choose_migration_folder,
+            use_cases::migration::api::preview_migration,
+            use_cases::migration::api::migrate_former_software,
             first_start::prepare_first_start,
             account_balances::get_accounts,
             accounts::get_account_lists,
@@ -234,10 +233,10 @@ mod bindings {
             .register::<newer_version::NewerVersion>()
             .register::<newer_version::DownloadProgress>()
             .register::<newer_version::NewerVersionError>()
-            .register::<crate::use_cases::import::ImportResult>()
-            .register::<crate::use_cases::import::ReplaceOffer>()
-            .register::<crate::use_cases::import::ImportProgress>()
-            .register::<crate::use_cases::import::ImportError>();
+            .register::<crate::use_cases::migration::MigrationResult>()
+            .register::<crate::use_cases::migration::preview::MigrationPreview>()
+            .register::<crate::use_cases::migration::MigrationProgress>()
+            .register::<crate::use_cases::migration::MigrationError>();
         specta_typescript::Typescript::default()
             .export_to("../src/bindings.ts", &types, specta_serde::Format)
             .expect("the bindings are written");

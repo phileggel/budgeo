@@ -68,7 +68,9 @@ export function staleKeys(changes: Changes): QueryKey[] | null {
           // TRX-170).
           keys.push(queryKeys.transactions.paymentMethods);
           // Transfers linked between accounts (IMP-310): every account's transactions.
-          if (change.facts.includes("transfers_linked")) keys.push(queryKeys.transactions.accounts);
+          // So does Budgeo emptied (IMP-016).
+          if (change.facts.includes("transfers_linked") || change.facts.includes("budgeo_emptied"))
+            keys.push(queryKeys.transactions.accounts);
         }
         // The balances (ACC-330, ACC-340) and the transaction counts (PAY-090, TRX-180) come
         // from them.

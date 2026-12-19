@@ -184,6 +184,8 @@ pub enum Fact {
     AccountCountedInTotals,
     AccountClosed,
     AccountReopened,
+    /// IMP-016: recorded by each domain, which then holds nothing the owner made.
+    BudgeoEmptied,
 }
 
 #[cfg(test)]

@@ -52,6 +52,31 @@ impl PaymentMethodBook {
         &self.payment_methods
     }
 
+    /// What a migration starts from: these payment methods in a Budgeo with no transaction, else
+    /// refused (IMP-012); or the first ones again when the owner empties it, `emptied` giving
+    /// the interface's language (IMP-016).
+    pub fn start_migration(
+        &mut self,
+        emptied: Option<Language>,
+        transaction_count: u32,
+    ) -> Outcome<()> {
+        match emptied {
+            Some(language) => self.empty(language),
+            None if transaction_count > 0 => {
+                Err(TransactionsError::HasTransactions { transaction_count })
+            }
+            None => Ok(((), Vec::new())),
+        }
+    }
+
+    /// IMP-016: removes every payment method, then creates what TRX-010 creates.
+    pub fn empty(&mut self, language: Language) -> Outcome<()> {
+        self.payment_methods.clear();
+        let mut facts = vec![Fact::BudgeoEmptied];
+        facts.extend(self.first_start(language)?.1);
+        Ok(((), facts))
+    }
+
     /// TRX-190: every payment method, in the order Budgeo created them, with its transaction
     /// count; one `count` does not know has none.
     pub fn summaries(&self, count: impl Fn(&PaymentMethodId) -> u32) -> Vec<PaymentMethodSummary> {
@@ -259,5 +284,24 @@ mod tests {
         let mut book = PaymentMethodBook::default();
         let refused = book.create(" ").map(|_| ());
         assert_eq!(refused, Err(TransactionsError::refused(Refusal::NameEmpty)));
+    }
+
+    #[test]
+    fn test_imp012_a_migration_starts_only_with_no_transaction_or_emptied() {
+        let mut book = PaymentMethodBook::default();
+        let created = book.create("Carte Ginkgo").map(|_| ());
+        assert_eq!(created, Ok(()));
+        let refused = TransactionsError::HasTransactions {
+            transaction_count: 2,
+        };
+        assert_eq!(book.start_migration(None, 2), Err(refused));
+        assert_eq!(book.start_migration(None, 0), Ok(((), vec![])));
+        assert_eq!(names(&book), ["Carte Ginkgo"]);
+        // IMP-016: emptied, it holds what the first start creates.
+        let facts = book.start_migration(Some(Language::Fr), 2);
+        let facts = facts.map(|(_, facts)| (facts[0], facts.len()));
+        assert_eq!(facts, Ok((Fact::BudgeoEmptied, 7)));
+        assert_eq!(names(&book).len(), 6);
+        assert!(!names(&book).contains(&"Carte Ginkgo"));
     }
 }

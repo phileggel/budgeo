@@ -240,3 +240,10 @@ fn test_cat130_cat140_nodes_come_in_tree_order_each_with_its_path() {
         ]
     );
 }
+
+#[test]
+fn test_imp016_emptying_removes_every_category() {
+    let (mut tree, _) = tree();
+    assert_eq!(tree.empty(), [Fact::BudgeoEmptied]);
+    assert_eq!(tree, CategoryTree::default());
+}

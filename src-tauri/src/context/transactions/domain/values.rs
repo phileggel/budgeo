@@ -124,13 +124,11 @@ pub enum Fact {
     PaymentMethodRenamed,
     PaymentMethodDeleted,
     /// IMP-210: once for each account that receives a transaction.
-    TransactionsImported,
-    /// IMP-310: once in an import that links at least one transfer.
+    TransactionsMigrated,
+    /// IMP-310: once in a migration that links at least one transfer.
     TransfersLinked,
-    /// IMP-226: once for each account whose transactions are replaced.
-    TransactionsReplaced,
-    /// TRX-290, IMP-226: once for each transfer removed.
-    TransferRemoved,
+    /// IMP-016: recorded by each domain, which then holds nothing the owner made.
+    BudgeoEmptied,
 }
 
 #[cfg(test)]

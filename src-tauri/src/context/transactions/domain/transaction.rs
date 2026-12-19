@@ -21,7 +21,7 @@ pub struct TransactionLine {
 }
 
 /// A transaction as stored (the spec's entity), with its transaction lines in the order given
-/// (TRX-225). The import creates transactions (IMP-210); the entry will (#21).
+/// (TRX-225). The migration creates transactions (IMP-210); the entry will (#21).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Transaction {
     pub id: TransactionId,

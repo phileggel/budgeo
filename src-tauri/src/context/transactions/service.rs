@@ -113,38 +113,36 @@ impl<R: TransactionsRepository> TransactionsService<R> {
         .await
     }
 
-    /// IMP-220: the accounts that have at least one transaction, read without the writing lock,
-    /// so that a use case can read them before it takes the other contexts' locks.
-    pub async fn accounts_with_transactions(
+    /// IMP-012: the number of transactions, read without the writing lock, so that a use case
+    /// can read it before it takes the other contexts' locks.
+    pub async fn transaction_count(&self) -> Result<u32, TransactionsError> {
+        self.repository.transaction_count().await
+    }
+
+    /// The migration's transactions, to fill, under the writing lock, which it holds until
+    /// published or dropped. `emptied` gives the interface's language when Budgeo is emptied
+    /// first (IMP-016); otherwise a transaction that Budgeo holds refuses them (IMP-012).
+    pub async fn stage_migration(
         &self,
-    ) -> Result<HashSet<AccountId>, TransactionsError> {
-        self.repository.accounts_with_transactions().await
-    }
-
-    /// IMP-225: the number of transactions each account has; an account with none is absent.
-    pub async fn counts_by_account(&self) -> Result<HashMap<AccountId, u32>, TransactionsError> {
-        self.repository.counts_by_account().await
-    }
-
-    /// The import's transactions, to fill: the payment methods and the accounts that have
-    /// transactions, read under the writing lock, which it holds until published or dropped.
-    pub async fn stage_import(&self) -> Result<TransactionsImport<'_, R>, TransactionsError> {
+        emptied: Option<Language>,
+    ) -> Result<TransactionsMigration<'_, R>, TransactionsError> {
         let writing = self.writing.lock().await;
         let before = self.repository.load_payment_methods().await?;
-        Ok(TransactionsImport {
+        let mut after = before.clone();
+        let transaction_count = self.repository.transaction_count().await?;
+        let ((), payment_method_facts) = after.start_migration(emptied, transaction_count)?;
+        Ok(TransactionsMigration {
             service: self,
             _writing: writing,
-            after: before.clone(),
             before,
-            with_transactions: self.repository.accounts_with_transactions().await?,
+            after,
+            emptying: emptied.is_some(),
             transactions: Vec::new(),
             positions: HashMap::new(),
             transfers: Vec::new(),
             in_a_transfer: HashSet::new(),
-            replacing: Vec::new(),
-            removed: Vec::new(),
             receiving: Vec::new(),
-            payment_method_facts: Vec::new(),
+            payment_method_facts,
         })
     }
 
@@ -210,71 +208,30 @@ impl<R: TransactionsRepository> TransactionsService<R> {
     }
 }
 
-/// The transactions an import brings, the transfers it links between them and the accounts whose
-/// transactions it replaces, unsaved, under the writing lock (IMP-210 to IMP-260, IMP-226,
-/// IMP-310):
-/// the use case `import` fills it, saves it on its unit of work with the other domains'
-/// changes, commits, then publishes it. Dropped, it saved nothing and publishes nothing.
-pub struct TransactionsImport<'a, R> {
+/// The transactions the migration brings and the transfers it links between them, unsaved, under
+/// the writing lock (IMP-210 to IMP-260, IMP-310): the use case `migration` fills it, saves it
+/// on its unit of work with the other domains' changes, commits, then publishes it. Dropped, it
+/// saved nothing and publishes nothing.
+pub struct TransactionsMigration<'a, R> {
     service: &'a TransactionsService<R>,
     _writing: MutexGuard<'a, ()>,
     before: PaymentMethodBook,
     after: PaymentMethodBook,
-    with_transactions: HashSet<AccountId>,
+    /// Whether every transaction Budgeo holds is removed first (IMP-016).
+    emptying: bool,
     transactions: Vec<Transaction>,
     /// Each transaction's place in `transactions`.
     positions: HashMap<TransactionId, usize>,
     transfers: Vec<Transfer>,
     /// The transactions of `transfers` (TRX-260).
     in_a_transfer: HashSet<TransactionId>,
-    /// The accounts whose transactions are removed before the others are added (IMP-226).
-    replacing: Vec<AccountId>,
-    /// The transfers removed with them (TRX-290), each with the account its change names.
-    removed: Vec<(Transfer, AccountId)>,
     /// The accounts that receive a transaction, each once, in the order they first do.
     receiving: Vec<AccountId>,
+    /// The payment methods' facts, the emptying's first.
     payment_method_facts: Vec<Fact>,
 }
 
-impl<R: TransactionsRepository> TransactionsImport<'_, R> {
-    /// IMP-220: whether an account has at least one stored transaction.
-    pub fn has_transactions(&self, account: &AccountId) -> bool {
-        self.with_transactions.contains(account)
-    }
-
-    /// IMP-226: the account's transactions are removed, with every transfer one of them is in
-    /// (TRX-290), before this import's are added. False, and nothing done, for an account with
-    /// no transaction. A removed transfer's change names the account of the transaction it
-    /// leaves, or of its outgoing one when both are removed.
-    pub async fn replace(&mut self, account: &AccountId) -> Result<bool, TransactionsError> {
-        if !self.with_transactions.remove(account) {
-            return Ok(false);
-        }
-        let transfers = self
-            .service
-            .repository
-            .transfers_of_account(account)
-            .await?;
-        for (transfer, outgoing_account, incoming_account) in transfers {
-            if let Some((_, named)) = self
-                .removed
-                .iter_mut()
-                .find(|(removed, _)| removed.outgoing == transfer.outgoing)
-            {
-                *named = outgoing_account;
-                continue;
-            }
-            let left = if &outgoing_account == account {
-                incoming_account
-            } else {
-                outgoing_account
-            };
-            self.removed.push((transfer, left));
-        }
-        self.replacing.push(account.clone());
-        Ok(true)
-    }
-
+impl<R: TransactionsRepository> TransactionsMigration<'_, R> {
     /// IMP-250: the payment method that has this name (TRX-090), created when none has
     /// (TRX-150); none for a blank name.
     pub fn payment_method_named(
@@ -311,7 +268,7 @@ impl<R: TransactionsRepository> TransactionsImport<'_, R> {
         Ok(id)
     }
 
-    /// IMP-310: a transfer of two transactions this import brings, with TRX-260's and TRX-270's
+    /// IMP-310: a transfer of two transactions this migration brings, with TRX-260's and TRX-270's
     /// limits.
     pub fn link(
         &mut self,
@@ -328,14 +285,11 @@ impl<R: TransactionsRepository> TransactionsImport<'_, R> {
         Ok(())
     }
 
-    /// Writes the replacings, the payment methods created, the transactions and the transfers on
-    /// `work`.
+    /// Writes the emptying, the payment methods, the transactions and the transfers on `work`.
     pub async fn save_in(&self, work: &mut UnitOfWork) -> Result<(), TransactionsError> {
         let repository = &self.service.repository;
-        for account in &self.replacing {
-            repository
-                .remove_account_transactions_in(work, account)
-                .await?;
+        if self.emptying {
+            repository.remove_every_transaction_in(work).await?;
         }
         repository
             .save_payment_methods(work, &self.before, &self.after, false)
@@ -344,24 +298,17 @@ impl<R: TransactionsRepository> TransactionsImport<'_, R> {
         repository.add_transfers_in(work, &self.transfers).await
     }
 
-    /// Once saved: publishes *transactions replaced* once for each account whose transactions
-    /// were replaced (IMP-226), *transfer removed* once for each transfer removed (TRX-290),
-    /// *payment method created* for the payment methods created, then *transactions imported*
-    /// once for each account that received a transaction (IMP-210), then *transfers linked*
-    /// once when a transfer was linked (IMP-310).
+    /// Once saved: publishes *Budgeo emptied* when it was (IMP-016) and *payment method created*
+    /// for the payment methods created, then *transactions migrated* once for each account that
+    /// received a transaction (IMP-210), then *transfers linked* once when a transfer was linked
+    /// (IMP-310).
     pub fn publish(self) -> Vec<(Option<AccountId>, Vec<Fact>)> {
         let mut published = Vec::new();
-        for account in self.replacing {
-            published.push((Some(account), vec![Fact::TransactionsReplaced]));
-        }
-        for (_, account) in self.removed {
-            published.push((Some(account), vec![Fact::TransferRemoved]));
-        }
         if !self.payment_method_facts.is_empty() {
             published.push((None, self.payment_method_facts));
         }
         for account in self.receiving {
-            published.push((Some(account), vec![Fact::TransactionsImported]));
+            published.push((Some(account), vec![Fact::TransactionsMigrated]));
         }
         if !self.transfers.is_empty() {
             published.push((None, vec![Fact::TransfersLinked]));

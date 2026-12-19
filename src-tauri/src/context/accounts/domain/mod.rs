@@ -1,6 +1,7 @@
 //! The accounts domain (`core/accounts.md`, ACC): its entities, values and rules.
 
 mod book;
+mod emptying;
 mod read;
 mod rules;
 mod values;
