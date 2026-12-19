@@ -78,6 +78,14 @@ impl<'de> Deserialize<'de> for Amount {
     }
 }
 
+impl std::ops::Sub for Amount {
+    type Output = Amount;
+    /// Saturates, as the sum does.
+    fn sub(self, other: Amount) -> Amount {
+        Amount(self.0.saturating_sub(other.0))
+    }
+}
+
 impl std::ops::Add for Amount {
     type Output = Amount;
     /// Saturates instead of overflowing: no sum of amounts the frontend can send (at most
@@ -184,6 +192,8 @@ pub enum Fact {
     AccountCountedInTotals,
     AccountClosed,
     AccountReopened,
+    ValuationChanged,
+    ValuationRemoved,
     /// IMP-016: recorded by each domain, which then holds nothing the owner made.
     BudgeoEmptied,
 }

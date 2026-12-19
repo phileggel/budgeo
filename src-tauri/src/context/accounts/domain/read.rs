@@ -16,6 +16,9 @@ use super::values::{
 pub struct TransactionSums {
     pub all_transactions: Amount,
     pub reconciled_transactions: Amount,
+    /// Of those later than the account's valuation; none when no transaction is, or when it
+    /// has no valuation.
+    pub later_than_valuation: Option<Amount>,
 }
 
 /// The real balance and the bank balance of a set of accounts.
@@ -26,8 +29,8 @@ pub struct Totals {
 }
 
 impl Totals {
-    /// An account's balances: its opening balance plus all its transactions (ACC-330), and
-    /// plus its reconciled ones (ACC-340), whatever their dates.
+    /// The balances of an account that is not an investment: its opening balance plus all its
+    /// transactions (ACC-330), and plus its reconciled ones (ACC-340), whatever their dates.
     pub fn of_account(opening_balance: Amount, sums: &TransactionSums) -> Totals {
         Totals {
             real_balance: opening_balance + sums.all_transactions,
@@ -53,8 +56,21 @@ pub struct AccountOverview {
     pub overdraft_limit: Option<Amount>,
     pub left_out_of_totals: bool,
     pub account_state: AccountState,
+    pub valuation: Option<ValuationOverview>,
     pub real_balance: Amount,
     pub bank_balance: Amount,
+}
+
+/// An investment account's valuation as the overview shows it (ACC-400).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct ValuationOverview {
+    pub amount: Amount,
+    pub valuation_date: Date,
+    /// Whether a transaction is later than the valuation, which the real balance adds to it
+    /// (ACC-330).
+    pub has_later_transactions: bool,
+    /// The real balance less the paid-in amount (ACC-325, ACC-330).
+    pub difference: Amount,
 }
 
 /// An account group with its total and its accounts, closed ones included (ACC-350).

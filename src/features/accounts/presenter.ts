@@ -54,8 +54,8 @@ export function amountForInput(amount: number, language: string): string {
   }).format(shownCents(amount) / 100);
 }
 
-/** The field of the account dialog a refusal belongs to. */
-export function refusalField(refusal: Refusal): AccountField {
+/** The field of the account dialog a refusal belongs to; none for a valuation's. */
+export function refusalField(refusal: Refusal): AccountField | null {
   switch (refusal) {
     case "name_empty":
     case "name_too_long":
@@ -75,6 +75,11 @@ export function refusalField(refusal: Refusal): AccountField {
       return "account_group_id";
     case "bank_unknown":
       return "bank_id";
+    case "holds_plain_transactions":
+      return "account_type";
+    case "not_an_investment":
+    case "negative_valuation":
+      return null;
   }
 }
 
@@ -118,6 +123,10 @@ export function refusalMessage(
       return "accounts.noteTooLong";
     case "negative_overdraft_limit":
       return "accounts.negativeOverdraftLimit";
+    case "holds_plain_transactions":
+      return "accounts.holdsPlainTransactions";
+    case "negative_valuation":
+      return "accounts.negativeValue";
     default:
       return "common.changeFailed";
   }
@@ -153,7 +162,27 @@ export function accountRefusals(
   if (error.code !== "refused") return null;
   const messages: Partial<Record<AccountField, string>> = {};
   for (const refusal of error.refusals) {
-    messages[refusalField(refusal)] ??= refusalMessage(refusal, "account");
+    const field = refusalField(refusal);
+    if (field) messages[field] ??= refusalMessage(refusal, "account");
   }
   return messages;
+}
+
+/** The message of a refused value (ACV-690); none when the failure is not the value's. */
+export function valueRefusal(error: AccountsError): string | null {
+  if (error.code !== "refused" || !error.refusals.includes("negative_valuation")) return null;
+  return refusalMessage("negative_valuation", "account");
+}
+
+/** What an investment account's row says of its value (ACV-650). */
+export function valueNote(
+  account: AccountOverview,
+  shownDate: (date: string) => string,
+): { key: string; values: { date?: string } } {
+  const { valuation } = account;
+  if (!valuation) return { key: "accounts.valueNone", values: {} };
+  return {
+    key: valuation.has_later_transactions ? "accounts.valueOnThenTransfers" : "accounts.valueOn",
+    values: { date: shownDate(valuation.valuation_date) },
+  };
 }

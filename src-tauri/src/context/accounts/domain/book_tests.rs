@@ -376,7 +376,7 @@ fn test_acc200_account_changed_to_no_holder_keeps_none() {
     let id = create(&mut book, "Courant");
     let mut values = values_of(&book, &id);
     values.holder_ids = vec![];
-    book.change_account(&id, values).unwrap();
+    book.change_account(&id, values, false).unwrap();
     assert!(stored(&book, &id).holder_ids.is_empty());
 }
 
@@ -421,7 +421,7 @@ fn test_acc210_account_renamed_records_account_renamed() {
     let id = create(&mut book, "Courant");
     let mut values = values_of(&book, &id);
     values.name = "Quotidien".to_owned();
-    let ((), facts) = book.change_account(&id, values).unwrap();
+    let ((), facts) = book.change_account(&id, values, false).unwrap();
     assert_eq!(stored(&book, &id).name, "Quotidien");
     assert_eq!(facts, [Fact::AccountRenamed]);
 }
@@ -433,7 +433,7 @@ fn test_acc220_account_moved_goes_last_and_its_old_group_closes_up() {
     let second = create(&mut book, "Second");
     let mut values = values_of(&book, &first);
     values.account_group_id = group(&book, 2);
-    let ((), facts) = book.change_account(&first, values).unwrap();
+    let ((), facts) = book.change_account(&first, values, false).unwrap();
     assert_eq!(stored(&book, &first).position, 1);
     assert_eq!(stored(&book, &second).position, 1);
     assert_eq!(facts, [Fact::AccountMoved]);
@@ -471,7 +471,7 @@ fn test_acc240_acc250_acc260_acc270_each_change_records_its_fact() {
     values.opening_date = day(2019, 9, 3);
     values.account_type = AccountType::Savings;
     values.left_out_of_totals = true;
-    let ((), facts) = book.change_account(&id, values).unwrap();
+    let ((), facts) = book.change_account(&id, values, false).unwrap();
     assert_eq!(
         facts,
         [
@@ -483,7 +483,7 @@ fn test_acc240_acc250_acc260_acc270_each_change_records_its_fact() {
     );
     let mut values = values_of(&book, &id);
     values.left_out_of_totals = false;
-    let ((), facts) = book.change_account(&id, values).unwrap();
+    let ((), facts) = book.change_account(&id, values, false).unwrap();
     assert_eq!(facts, [Fact::AccountCountedInTotals]);
 }
 
@@ -492,7 +492,7 @@ fn test_acc320_account_saved_unchanged_records_nothing() {
     let mut book = started();
     let id = create(&mut book, "Courant");
     let values = values_of(&book, &id);
-    let ((), facts) = book.change_account(&id, values).unwrap();
+    let ((), facts) = book.change_account(&id, values, false).unwrap();
     assert!(facts.is_empty());
 }
 
@@ -505,7 +505,7 @@ fn test_acc380_one_refused_change_applies_none() {
     values.opening_balance = Amount(500);
     values.holder_ids = vec![me(&book), me(&book)];
     assert_eq!(
-        refusals(book.change_account(&id, values)),
+        refusals(book.change_account(&id, values, false)),
         [Refusal::HolderRepeated]
     );
     assert_eq!(book, before);
@@ -517,7 +517,7 @@ fn test_acc020_account_renamed_to_its_own_name_in_another_case_is_admitted() {
     let id = create(&mut book, "Courant");
     let mut values = values_of(&book, &id);
     values.name = "COURANT".to_owned();
-    assert!(book.change_account(&id, values).is_ok());
+    assert!(book.change_account(&id, values, false).is_ok());
 }
 
 #[test]
@@ -550,7 +550,7 @@ fn test_acc300_closed_account_is_renamed_like_an_open_one() {
     book.close_account(&id).unwrap();
     let mut values = values_of(&book, &id);
     values.name = "Ancien courant".to_owned();
-    let ((), facts) = book.change_account(&id, values).unwrap();
+    let ((), facts) = book.change_account(&id, values, false).unwrap();
     assert_eq!(facts, [Fact::AccountRenamed]);
 }
 
@@ -576,6 +576,7 @@ fn test_acc330_acc340_balances_add_all_transactions_and_the_reconciled_ones() {
     let sums = TransactionSums {
         all_transactions: Amount(-42_000),
         reconciled_transactions: Amount(-30_000),
+        ..TransactionSums::default()
     };
     let overview = book.overview(&HashMap::from([(id.clone(), sums)]));
     let account = &overview.account_groups[0].accounts[0];
@@ -594,8 +595,11 @@ fn test_acc310_opening_balance_of_an_unknown_account_is_refused() {
     let mut values = new_account(&book, "Courant");
     values.opening_balance = Some(Amount(-2_500));
     let (id, _) = book.create_account(values, today()).unwrap();
-    assert_eq!(book.opening_balance(&id), Ok(Amount(-2_500)));
-    let unknown = book.opening_balance(&AccountId::new());
+    let known = book.known_account(&id).map(Account::opening_balance);
+    assert_eq!(known, Ok(Amount(-2_500)));
+    let unknown = book
+        .known_account(&AccountId::new())
+        .map(Account::opening_balance);
     assert_eq!(unknown, Err(AccountsError::not_found(EntityKind::Account)));
 }
 
@@ -613,6 +617,7 @@ fn test_acc010_e3_account_group_total_adds_the_amounts_as_held() {
     let sums = |all| TransactionSums {
         all_transactions: Amount(all),
         reconciled_transactions: Amount(all),
+        ..TransactionSums::default()
     };
     let overview = book.overview(&HashMap::from([
         (ids[0].clone(), sums(33_333)),
@@ -651,6 +656,7 @@ fn test_acc350_acc360_totals_leave_out_closed_and_left_out_accounts() {
     let sums = |all, reconciled| TransactionSums {
         all_transactions: Amount(all),
         reconciled_transactions: Amount(reconciled),
+        ..TransactionSums::default()
     };
     let overview = book.overview(&HashMap::from([
         (a.clone(), sums(500, 200)),
@@ -692,7 +698,7 @@ fn test_acc320_holders_given_in_a_new_order_alone_record_nothing() {
     let (id, _) = book.create_account(values, today()).unwrap();
     let mut values = values_of(&book, &id);
     values.holder_ids = vec![camille, me(&book)];
-    let ((), facts) = book.change_account(&id, values).unwrap();
+    let ((), facts) = book.change_account(&id, values, false).unwrap();
     assert!(facts.is_empty());
 }
 
@@ -725,11 +731,11 @@ fn test_acc260_bank_holders_number_note_and_limit_changed_record_one_fact() {
     values.account_number = Some("FR76 1111".to_owned());
     values.note = Some("Compte du quotidien".to_owned());
     values.overdraft_limit = Some(Amount(50_000));
-    let ((), facts) = book.change_account(&id, values).unwrap();
+    let ((), facts) = book.change_account(&id, values, false).unwrap();
     assert_eq!(facts, [Fact::AccountDetailsChanged]);
     let mut values = values_of(&book, &id);
     values.bank_id = None;
-    let ((), facts) = book.change_account(&id, values).unwrap();
+    let ((), facts) = book.change_account(&id, values, false).unwrap();
     assert_eq!(facts, [Fact::AccountDetailsChanged]);
     assert_eq!(stored(&book, &id).bank_id, None);
 }
@@ -744,7 +750,7 @@ fn test_acc390_every_refused_value_of_a_change_is_reported_at_once() {
     values.holder_ids = vec![HolderId::new()];
     values.account_number = Some("1".repeat(51));
     assert_eq!(
-        refusals(book.change_account(&id, values)),
+        refusals(book.change_account(&id, values, false)),
         [
             Refusal::NameEmpty,
             Refusal::HolderUnknown,
@@ -842,13 +848,13 @@ fn test_uxc190_checking_new_values_reports_every_refusal_and_saves_nothing() {
     values.note = Some("n".repeat(2001));
     let before = book.accounts.clone();
     assert_eq!(
-        refusals(book.check_account(None, values.clone())),
+        refusals(book.check_account(None, values.clone(), false)),
         [Refusal::NameEmpty, Refusal::NoteTooLong]
     );
     assert_eq!(book.accounts, before);
     values.name = "Joint".to_owned();
     values.note = None;
-    assert_eq!(book.check_account(None, values), Ok(()));
+    assert_eq!(book.check_account(None, values, false), Ok(()));
     assert_eq!(book.accounts, before);
 }
 
@@ -858,10 +864,10 @@ fn test_uxc190_checking_an_account_s_values_admits_its_own_name() {
     let id = create(&mut book, "Courant");
     create(&mut book, "Joint");
     let mut values = values_of(&book, &id);
-    assert_eq!(book.check_account(Some(&id), values.clone()), Ok(()));
+    assert_eq!(book.check_account(Some(&id), values.clone(), false), Ok(()));
     values.name = "JOINT".to_owned();
     assert_eq!(
-        refusals(book.check_account(Some(&id), values)),
+        refusals(book.check_account(Some(&id), values, false)),
         [Refusal::NameTaken]
     );
 }
@@ -872,7 +878,7 @@ fn test_acc310_checking_an_unknown_account_s_values_is_not_found() {
     let id = create(&mut book, "Courant");
     let values = values_of(&book, &id);
     assert!(matches!(
-        book.check_account(Some(&AccountId::new()), values),
+        book.check_account(Some(&AccountId::new()), values, false),
         Err(AccountsError::NotFound { .. })
     ));
 }

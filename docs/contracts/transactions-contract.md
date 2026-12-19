@@ -1,6 +1,6 @@
 # Transactions contract
 
-> Last updated by: `core/transactions.md` (TRX-010 to TRX-290), `core/migration.md` (IMP-016, IMP-190, IMP-210, IMP-230, IMP-250, IMP-260, IMP-290 to IMP-320), `core/accounts.md` (ACC-310, ACC-330, ACC-340), `surfaces/frontend/transactions.md` (TRV-010, TRV-060, TRV-080, TRV-160, TRV-190, TRV-240 to TRV-270), `surfaces/frontend/accounts.md` (ACV-160, ACV-170, ACV-530, ACV-540, ACV-550), #86, #94, #88, #138, #139, #140, #141, #151, #166
+> Last updated by: `core/transactions.md` (TRX-010 to TRX-290), `core/migration.md` (IMP-016, IMP-190, IMP-210, IMP-230, IMP-250, IMP-260, IMP-290 to IMP-320), `core/accounts.md` (ACC-165, ACC-310, ACC-325 to ACC-340), `surfaces/frontend/transactions.md` (TRV-010, TRV-060, TRV-080, TRV-160, TRV-190, TRV-240 to TRV-270), `surfaces/frontend/accounts.md` (ACV-160, ACV-170, ACV-530, ACV-540, ACV-550), #86, #94, #88, #138, #139, #140, #141, #151, #166, #155
 
 ## Commands
 
@@ -13,9 +13,10 @@
 | `delete_payment_method`    | `payment_method_id: PaymentMethodId`                 | `()`                        | `HasTransactions` (TRX-170, TRX-180), `PaymentMethodNotFound` (TRX-210), the boundary's argument error (a host string), `StorageFailure` |
 
 - `get_account_transactions` reads TRX-080, with TRX-040 and TRX-050, and the account's
-  balances (ACC-330, ACC-340), from one read of its transactions. It is the use case
+  balances (ACC-325 to ACC-340), from one read of its transactions. It is the use case
   `account_transactions`'s: the accounts domain checks that the account exists (ACC-310) and
-  gives its opening balance; the transactions domain gives the transactions. An account with
+  gives its opening balance and its valuation; the transactions domain gives the transactions
+  and, read apart, the sum of those later than the valuation (ACC-330). An account with
   no transaction has an empty list.
 - A command's argument that is not of its type is rejected before the command runs, as the
   boundary's argument error: the call rejects with the host's message (a string), not a
@@ -46,7 +47,9 @@
   creates them (`migrate_former_software`, `accounts-contract.md`, IMP-210), with TRX-140's
   limits, and the payment methods they name that do not exist (IMP-250). No command creates a
   transfer yet (TRX-260): the migration links them (IMP-310, IMP-320), with TRX-260's and
-  TRX-270's limits. No command removes a transaction yet (TRX-290): a confirmed migration
+  TRX-270's limits. The refusal of a plain transaction in an investment account (ACC-165)
+  comes with the first command that can meet it: the migration creates no investment account
+  before #210. No command removes a transaction yet (TRX-290): a confirmed migration
   removes them all, with their transfers (IMP-016).
 - The transactions' sums give the accounts' balances and totals (`get_accounts`,
   `accounts-contract.md`); their counts give the payees' transaction counts (`get_payees`,
@@ -187,3 +190,5 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
   replaces `transactions_imported`; `transactions_replaced` and `transfer_removed` go with the
   replacing; the event `budgeo_emptied`, from `core/migration.md` (IMP-016, IMP-210, IMP-320)
   (#166).
+- 2026-12-19 — `get_account_transactions` gives an investment account its paid-in amount and
+  its value as balances, from `core/accounts.md` (ACC-325 to ACC-340) (#155).

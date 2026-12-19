@@ -3,8 +3,10 @@ import { useTranslation } from "react-i18next";
 import type { AccountLists, AccountOverview } from "../../bindings";
 import { Amount } from "../../ui/Amount";
 import { DragHandle } from "../../ui/DragHandle";
+import { dateFormatter } from "../../ui/dates";
 import { MoreMark } from "../../ui/MoreMark";
 import { StatusBadge } from "../../ui/StatusBadge";
+import { valueNote } from "./presenter";
 
 /** One account of the list, its balances and markers, and its mouse gestures (ACV, UXC-350);
  * narrow, without Bank and Holders (ACV-560). */
@@ -37,6 +39,9 @@ export function AccountRow({
     .map((id) => lists.holders.find((h) => h.holder_id === id)?.name ?? "")
     .sort(new Intl.Collator(i18n.language).compare)
     .join(", ");
+  const investment = account.account_type === "investment";
+  const note = investment ? valueNote(account, dateFormatter(i18n.language)) : null;
+  const noteText = note && t(note.key, note.values);
   const dim = account.account_state === "closed" || account.left_out_of_totals;
   return (
     <tr
@@ -61,6 +66,14 @@ export function AccountRow({
             <span className="truncate" title={account.name}>
               {account.name}
             </span>
+            {noteText && (
+              <span
+                className="ml-2 min-w-16 truncate text-small font-normal text-muted"
+                title={noteText}
+              >
+                {noteText}
+              </span>
+            )}
             {account.account_state === "closed" && (
               <StatusBadge className="ml-2 shrink-0">{t("accounts.closed")}</StatusBadge>
             )}
@@ -81,7 +94,8 @@ export function AccountRow({
           </td>
         </>
       )}
-      <td className="px-4 text-right">
+      <td className={`pr-4 text-right whitespace-nowrap ${investment ? "" : "pl-4"}`}>
+        {investment && <span className="mr-1.5 text-small text-muted">{t("accounts.paidIn")}</span>}
         <Amount amount={account.bank_balance} kind="balance" />
       </td>
       <td className="px-4 text-right">

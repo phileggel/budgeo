@@ -244,7 +244,10 @@ describe("transactions presenter (TRV-010)", () => {
       ],
       overall_total: { real_balance: 0, bank_balance: 0 },
     };
-    expect(accountHeading(overview, "a1")).toEqual({ name: "Compte courant", group: "Courant" });
+    expect(accountHeading(overview, "a1")).toMatchObject({
+      name: "Compte courant",
+      group: "Courant",
+    });
     expect(accountHeading(overview, "a9")).toBeNull();
     expect(accountHeading(undefined, "a1")).toBeNull();
   });

@@ -157,6 +157,54 @@ impl SqliteTransactionsRepository {
             .collect())
     }
 
+    pub(super) async fn last_sequence(&self) -> Result<i64, TransactionsError> {
+        let row =
+            sqlx::query!(r#"SELECT COALESCE(MAX(sequence), 0) AS "last!: i64" FROM "transaction""#)
+                .fetch_one(&self.pool)
+                .await?;
+        Ok(row.last)
+    }
+
+    pub(super) async fn sum_later_than(
+        &self,
+        account: &AccountId,
+        date: Date,
+        sequence: i64,
+    ) -> Result<Option<Amount>, TransactionsError> {
+        let date = date.strftime("%Y-%m-%d").to_string();
+        let row = sqlx::query!(
+            r#"SELECT SUM(amount) AS "sum: i64" FROM "transaction"
+               WHERE account_id = ?1
+                 AND (transaction_date > ?2 OR (transaction_date = ?2 AND sequence > ?3))"#,
+            account.0,
+            date,
+            sequence,
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(row.sum.map(Amount))
+    }
+
+    pub(super) async fn holds_plain_transactions(
+        &self,
+        account: &AccountId,
+    ) -> Result<bool, TransactionsError> {
+        let row = sqlx::query!(
+            r#"SELECT EXISTS (
+                   SELECT 1 FROM "transaction" t
+                   WHERE t.account_id = ?
+                     AND NOT EXISTS (SELECT 1 FROM transfer
+                                     WHERE outgoing_transaction_id = t.transaction_id)
+                     AND NOT EXISTS (SELECT 1 FROM transfer
+                                     WHERE incoming_transaction_id = t.transaction_id)
+               ) AS "plain!: bool""#,
+            account.0,
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(row.plain)
+    }
+
     pub(super) async fn listed(
         &self,
         account: &AccountId,

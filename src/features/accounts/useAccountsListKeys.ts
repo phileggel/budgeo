@@ -85,6 +85,10 @@ export function useAccountsListKeys({
       } else if (event.ctrlKey && key === "w") {
         handled();
         if (current) closeOrReopen(current);
+      } else if (event.ctrlKey && key === "u") {
+        handled();
+        // ACV-670: it does nothing on another account type.
+        if (current?.account_type === "investment") setOpen({ kind: "value", account: current });
       } else if (
         event.key === "Enter" &&
         !event.ctrlKey &&
@@ -133,6 +137,9 @@ export function useAccountsListKeys({
         : []),
       { keys: [keyName.ctrl, "L"], label: t("accounts.lists") },
       ...(some ? [{ keys: [keyName.enter], label: t("accounts.menuTransactions") }] : []),
+      ...(current?.account_type === "investment"
+        ? [{ keys: [keyName.ctrl, "U"], label: t("accounts.shortcutValue") }]
+        : []),
     ],
     shared: some ? [{ keys: ["↑", "↓"], label: t("accounts.shortcutSelect") }] : [],
   });

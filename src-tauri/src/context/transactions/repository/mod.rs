@@ -7,6 +7,7 @@ mod transactions;
 use std::collections::HashMap;
 use std::future::Future;
 
+use jiff::civil::Date;
 use sqlx::SqlitePool;
 
 use crate::context::transactions::domain::{
@@ -86,6 +87,24 @@ pub trait TransactionsRepository: Send + Sync {
     fn sums_by_account(
         &self,
     ) -> impl Future<Output = Result<HashMap<AccountId, TransactionSums>, TransactionsError>> + Send;
+
+    /// The sequence of the last transaction recorded; 0 with none (ACC-330).
+    fn last_sequence(&self) -> impl Future<Output = Result<i64, TransactionsError>> + Send;
+
+    /// The sum of an account's transactions dated after `date`, or of `date` and recorded after
+    /// the transaction of that sequence; none when there is none (ACC-330).
+    fn sum_later_than(
+        &self,
+        account: &AccountId,
+        date: Date,
+        sequence: i64,
+    ) -> impl Future<Output = Result<Option<Amount>, TransactionsError>> + Send;
+
+    /// Whether an account holds a transaction that is in no transfer (ACC-165).
+    fn holds_plain_transactions(
+        &self,
+        account: &AccountId,
+    ) -> impl Future<Output = Result<bool, TransactionsError>> + Send;
 
     /// An account's transactions in transaction order (TRX-040), each with its transaction
     /// lines in their order (TRX-225) and its running balance from `opening_balance` (TRX-050).
@@ -225,6 +244,26 @@ impl TransactionsRepository for SqliteTransactionsRepository {
         &self,
     ) -> Result<HashMap<AccountId, TransactionSums>, TransactionsError> {
         Self::sums_by_account(self).await
+    }
+
+    async fn last_sequence(&self) -> Result<i64, TransactionsError> {
+        Self::last_sequence(self).await
+    }
+
+    async fn sum_later_than(
+        &self,
+        account: &AccountId,
+        date: Date,
+        sequence: i64,
+    ) -> Result<Option<Amount>, TransactionsError> {
+        Self::sum_later_than(self, account, date, sequence).await
+    }
+
+    async fn holds_plain_transactions(
+        &self,
+        account: &AccountId,
+    ) -> Result<bool, TransactionsError> {
+        Self::holds_plain_transactions(self, account).await
     }
 
     async fn listed(

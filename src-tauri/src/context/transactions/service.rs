@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use jiff::civil::Date;
 use tokio::sync::{Mutex, MutexGuard};
 
 use super::domain::{
@@ -152,6 +153,32 @@ impl<R: TransactionsRepository> TransactionsService<R> {
         &self,
     ) -> Result<HashMap<AccountId, TransactionSums>, TransactionsError> {
         self.repository.sums_by_account().await
+    }
+
+    /// ACC-330: the sequence of the last transaction recorded, which a valuation given now keeps.
+    pub async fn last_sequence(&self) -> Result<i64, TransactionsError> {
+        self.repository.last_sequence().await
+    }
+
+    /// ACC-330: the sum of an account's transactions later than a valuation of `date`, given
+    /// when the last transaction recorded was the one of `sequence`; none when there is none.
+    pub async fn sum_later_than(
+        &self,
+        account: &AccountId,
+        date: Date,
+        sequence: i64,
+    ) -> Result<Option<Amount>, TransactionsError> {
+        self.repository
+            .sum_later_than(account, date, sequence)
+            .await
+    }
+
+    /// ACC-165: whether an account holds a plain transaction.
+    pub async fn holds_plain_transactions(
+        &self,
+        account: &AccountId,
+    ) -> Result<bool, TransactionsError> {
+        self.repository.holds_plain_transactions(account).await
     }
 
     /// TRX-080 for an account that exists (the use case checks it, ACC-310): its transactions

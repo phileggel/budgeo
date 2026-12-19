@@ -1,10 +1,11 @@
-//! The accounts domain's commands (`docs/contracts/accounts-contract.md`); `get_accounts` is
-//! the use case `account_balances`'s, `prepare_first_start` the use case `first_start`'s.
+//! The accounts domain's commands (`docs/contracts/accounts-contract.md`); `get_accounts`,
+//! `check_account`, `change_account` and `set_valuation` are the use case `account_balances`'s,
+//! `prepare_first_start` the use case `first_start`'s.
 
 use tauri::State;
 
 use super::domain::{
-    AccountGroupId, AccountId, AccountLists, AccountValues, BankId, HolderId, NewAccount, Outcome,
+    AccountGroupId, AccountId, AccountLists, Amount, BankId, HolderId, NewAccount, Outcome,
 };
 use super::error::AccountsError;
 use super::repository::SqliteAccountsRepository;
@@ -130,21 +131,20 @@ pub async fn create_account(
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn check_account(
+pub async fn check_valuation(
     accounts: State<'_, Accounts>,
-    account_id: Option<AccountId>,
-    account: AccountValues,
+    account_id: AccountId,
+    amount: Amount,
 ) -> Result<(), AccountsError> {
-    accounts.check_account(account_id.as_ref(), account).await
+    accounts.check_valuation(&account_id, amount).await
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn change_account(
+pub async fn remove_valuation(
     accounts: State<'_, Accounts>,
     account_id: AccountId,
-    account: AccountValues,
 ) -> Result<(), AccountsError> {
-    without_facts(accounts.change_account(&account_id, account).await)
+    without_facts(accounts.remove_valuation(&account_id).await)
 }
 
 #[tauri::command(rename_all = "snake_case")]

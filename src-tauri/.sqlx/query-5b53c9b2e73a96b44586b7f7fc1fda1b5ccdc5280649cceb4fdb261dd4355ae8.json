@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM valuation WHERE account_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "5b53c9b2e73a96b44586b7f7fc1fda1b5ccdc5280649cceb4fdb261dd4355ae8"
+}

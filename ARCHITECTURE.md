@@ -43,15 +43,16 @@ context/<domain>/  one bounded context per core domain of the spec (today: accou
   api.rs             its commands
   error.rs           its errors
   mod.rs             its public surface
-use_cases/<name>/  what spans several contexts, calling their public surfaces, with its
-                   commands in its own api.rs (today: account_balances, the accounts'
-                   balances and totals from their transactions; account_transactions, an
-                   account's transactions with their running balances; first_start, the
-                   first account groups, holder and payment methods; migration,
-                   which brings the former software's exports into an empty Budgeo;
-                   payee_categories, a payee's default
-                   category and a category deleted; payee_transactions, a payee's
-                   transactions when it is merged or deleted)
+use_cases/<name>/  what spans several contexts, calling their public surfaces, with
+                   its commands in its own api.rs (today: account_balances, the
+                   accounts' balances and totals from their transactions, the check
+                   and the change of an account, and its valuation;
+                   account_transactions, an account's transactions with their running
+                   balances; first_start, the first account groups, holder and payment
+                   methods; migration, which brings the former software's exports into
+                   an empty Budgeo; payee_categories, a payee's default category and a
+                   category deleted; payee_transactions, a payee's transactions when
+                   it is merged or deleted)
 agent_connection/  not yet: the agent surface (MCP), served by the running application
 command_line/      not yet: the CLI surface, calling the same contexts and use cases
 ```

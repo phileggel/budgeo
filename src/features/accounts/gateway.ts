@@ -56,6 +56,10 @@ export const accountsGateway = {
     call(() => commands.reorderAccount(id, position)),
   closeAccount: (id: string) => call(() => commands.closeAccount(id)),
   reopenAccount: (id: string) => call(() => commands.reopenAccount(id)),
+  setValuation: (id: string, amount: number, date: string) =>
+    call(() => commands.setValuation(id, amount, date)),
+  checkValuation: (id: string, amount: number) => call(() => commands.checkValuation(id, amount)),
+  removeValuation: (id: string) => call(() => commands.removeValuation(id)),
   getPaymentMethods: () => callTransactions(() => commands.getPaymentMethods()),
   createPaymentMethod: (name: string) => callTransactions(() => commands.createPaymentMethod(name)),
   renamePaymentMethod: (id: string, name: string) =>

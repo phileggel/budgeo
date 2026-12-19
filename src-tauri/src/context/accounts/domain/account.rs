@@ -6,8 +6,8 @@ use serde::Deserialize;
 use specta::Type;
 
 use super::book::{AccountBook, Outcome, Unrestorable, check_position};
-use super::read::{Totals, TransactionSums};
 use super::rules::{account_number_key, clean_account_number, clean_note};
+use super::valuation::Valuation;
 use super::values::{
     AccountGroupId, AccountId, AccountState, AccountType, Amount, BankId, Fact, HolderId,
 };
@@ -63,6 +63,8 @@ pub struct Account {
     pub(crate) overdraft_limit: Option<Amount>,
     pub(crate) left_out_of_totals: bool,
     pub(crate) account_state: AccountState,
+    /// Only an investment account has one (ACC-400, ACC-420).
+    pub(crate) valuation: Option<Valuation>,
 }
 
 impl Account {
@@ -89,20 +91,29 @@ impl Account {
             overdraft_limit: values.overdraft_limit,
             left_out_of_totals: values.left_out_of_totals,
             account_state,
+            valuation: None,
         }
     }
 
-    /// An account as stored; its position runs from 1 (ACC-060).
+    /// An account as stored; its position runs from 1 (ACC-060), and only an investment has a
+    /// valuation (ACC-420).
     pub fn restore(
         id: AccountId,
         position: u32,
         account_state: AccountState,
         values: AccountValues,
+        valuation: Option<Valuation>,
     ) -> Result<Self, Unrestorable> {
         if position == 0 {
             return Err(Unrestorable("account.position"));
         }
-        Ok(Self::from_values(id, position, account_state, values))
+        if valuation.is_some() && values.account_type != AccountType::Investment {
+            return Err(Unrestorable("valuation.account_id"));
+        }
+        Ok(Self {
+            valuation,
+            ..Self::from_values(id, position, account_state, values)
+        })
     }
 
     /// The values the owner set, as the account dialog edits them.
@@ -122,14 +133,13 @@ impl Account {
         }
     }
 
-    /// ACC-330: the opening balance plus all its transactions, whatever their dates.
-    pub fn real_balance(&self, sums: &TransactionSums) -> Amount {
-        Totals::of_account(self.opening_balance, sums).real_balance
+    /// The balance it starts with (TRX-050).
+    pub fn opening_balance(&self) -> Amount {
+        self.opening_balance
     }
 
-    /// ACC-340: the opening balance plus its reconciled transactions, whatever their dates.
-    pub fn bank_balance(&self, sums: &TransactionSums) -> Amount {
-        Totals::of_account(self.opening_balance, sums).bank_balance
+    pub fn valuation(&self) -> Option<&Valuation> {
+        self.valuation.as_ref()
     }
 
     /// ACC-350, ACC-360: an open account not left out of totals counts in them.
@@ -163,14 +173,26 @@ type Details<'a> = (
 
 impl AccountBook {
     /// The values of an account as kept, or every refused value at once (ACC-020, ACC-170
-    /// to ACC-200, ACC-310, ACC-390). `own` is the account being changed, if any.
+    /// to ACC-200, ACC-310, ACC-390). `own` is the account being changed, if any;
+    /// `holds_plain_transactions`, whether it holds one (ACC-165).
     fn admit_values(
         &self,
-        values: AccountValues,
+        mut values: AccountValues,
         own: Option<&AccountId>,
+        holds_plain_transactions: bool,
     ) -> Result<AccountValues, AccountsError> {
         let others = || self.accounts.iter().filter(move |a| Some(&a.id) != own);
         let mut refusals = Vec::new();
+        if values.account_type == AccountType::Investment {
+            // ACC-167: an investment has no overdraft limit, whatever is given.
+            values.overdraft_limit = None;
+            let was_one = own
+                .and_then(|id| self.account(id))
+                .is_some_and(|a| a.account_type == AccountType::Investment);
+            if holds_plain_transactions && !was_one {
+                refusals.push(Refusal::HoldsPlainTransactions);
+            }
+        }
         let name = Self::admit_name(&values.name, others().map(|a| a.name.as_str()))
             .map_err(|r| refusals.push(r))
             .ok();
@@ -243,13 +265,15 @@ impl AccountBook {
         &self,
         own: Option<&AccountId>,
         values: AccountValues,
+        holds_plain_transactions: bool,
     ) -> Result<(), AccountsError> {
         if let Some(id) = own
             && self.account(id).is_none()
         {
             return Err(AccountsError::not_found(EntityKind::Account));
         }
-        self.admit_values(values, own).map(|_| ())
+        self.admit_values(values, own, holds_plain_transactions)
+            .map(|_| ())
     }
 
     /// ACC-150: a new account, open and last in its account group.
@@ -267,7 +291,7 @@ impl AccountBook {
             overdraft_limit: new.overdraft_limit,
             left_out_of_totals: new.left_out_of_totals.unwrap_or(false),
         };
-        let values = self.admit_values(values, None)?;
+        let values = self.admit_values(values, None, false)?;
         let id = AccountId::new();
         let position = self.accounts_in_group(&values.account_group_id) as u32 + 1;
         self.accounts.push(Account::from_values(
@@ -280,13 +304,19 @@ impl AccountBook {
     }
 
     /// ACC-210 to ACC-270, ACC-300, ACC-320, ACC-380: every value that differs is applied,
-    /// together, each recording its fact.
-    pub fn change_account(&mut self, id: &AccountId, values: AccountValues) -> Outcome<()> {
+    /// together, each recording its fact. `holds_plain_transactions` says whether the account
+    /// holds one, which an investment does not (ACC-165).
+    pub fn change_account(
+        &mut self,
+        id: &AccountId,
+        values: AccountValues,
+        holds_plain_transactions: bool,
+    ) -> Outcome<()> {
         let before = self
             .account(id)
             .cloned()
             .ok_or_else(|| AccountsError::not_found(EntityKind::Account))?;
-        let values = self.admit_values(values, Some(id))?;
+        let values = self.admit_values(values, Some(id), holds_plain_transactions)?;
         let mut after = Account::from_values(
             before.id.clone(),
             before.position,
@@ -310,6 +340,12 @@ impl AccountBook {
         }
         if after.details() != before.details() {
             facts.push(Fact::AccountDetailsChanged);
+        }
+        // ACC-420: only an investment keeps its valuation.
+        if after.account_type == AccountType::Investment {
+            after.valuation = before.valuation.clone();
+        } else if before.valuation.is_some() {
+            facts.push(Fact::ValuationRemoved);
         }
         if after.left_out_of_totals != before.left_out_of_totals {
             facts.push(if after.left_out_of_totals {
@@ -397,11 +433,9 @@ impl AccountBook {
         }
     }
 
-    /// An account's opening balance, from which its running balances start (TRX-050); an
-    /// unknown account is refused (ACC-310).
-    pub fn opening_balance(&self, id: &AccountId) -> Result<Amount, AccountsError> {
+    /// An account by its identity; an unknown one is refused (ACC-310).
+    pub fn known_account(&self, id: &AccountId) -> Result<&Account, AccountsError> {
         self.account(id)
-            .map(|account| account.opening_balance)
             .ok_or_else(|| AccountsError::not_found(EntityKind::Account))
     }
 }

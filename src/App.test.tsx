@@ -23,11 +23,25 @@ vi.mock("./features/accounts/AccountsView", () => ({
   ),
 }));
 vi.mock("./features/transactions/TransactionsView", () => ({
-  TransactionsView: ({ accountId, onBack }: { accountId: string; onBack: () => void }) => (
+  TransactionsView: ({
+    accountId,
+    onBack,
+    onValue,
+  }: {
+    accountId: string;
+    onBack: () => void;
+    onValue: (account: object) => void;
+  }) => (
     <>
       <p>transactions view of {accountId}</p>
       <button type="button" onClick={onBack}>
         back
+      </button>
+      <button
+        type="button"
+        onClick={() => onValue({ account_id: accountId, name: "PEA", bank_balance: 0 })}
+      >
+        value
       </button>
     </>
   ),
@@ -264,5 +278,18 @@ describe("App (#37: the window reads through the shell's gateway)", () => {
     fireEvent.keyDown(window, { key: "F1" });
     const again = await screen.findByRole("dialog", { name: "Raccourcis clavier" });
     expect(within(again).getByText("Ouvrir la navigation")).toBeInTheDocument();
+  });
+
+  it("TRV-330: an investment's value opens over its transactions", async () => {
+    renderWithCache(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "open a1" }));
+    const value = screen.getByRole("button", { name: "value" });
+    value.focus();
+    fireEvent.click(value);
+    const dialog = await screen.findByRole("dialog", { name: "Valeur de « PEA »" });
+    expect(screen.getByText("transactions view of a1")).toBeInTheDocument();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(value).toHaveFocus();
   });
 });
