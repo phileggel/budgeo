@@ -16,7 +16,28 @@ pub struct Valuation {
     pub valuation_date: Date,
     /// Where the transactions stood when Budgeo recorded the valuation: the sequence of the
     /// last one recorded, which tells those of the same date recorded after it (ACC-330).
-    pub last_sequence: i64,
+    pub(super) last_sequence: i64,
+}
+
+impl Valuation {
+    /// A valuation the owner types, recorded after the transaction of `last_sequence`;
+    /// `AccountBook::set_valuation` holds ACC-400's limits.
+    pub fn new(amount: Amount, valuation_date: Date, last_sequence: i64) -> Self {
+        Self {
+            amount,
+            valuation_date,
+            last_sequence,
+        }
+    }
+
+    /// A valuation as it is stored.
+    pub fn restore(amount: Amount, valuation_date: Date, last_sequence: i64) -> Self {
+        Self::new(amount, valuation_date, last_sequence)
+    }
+
+    pub fn last_sequence(&self) -> i64 {
+        self.last_sequence
+    }
 }
 
 impl Account {

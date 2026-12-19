@@ -91,14 +91,13 @@ pub trait TransactionsRepository: Send + Sync {
     /// The sequence of the last transaction recorded; 0 with none (ACC-330).
     fn last_sequence(&self) -> impl Future<Output = Result<i64, TransactionsError>> + Send;
 
-    /// The sum of an account's transactions dated after `date`, or of `date` and recorded after
-    /// the transaction of that sequence; none when there is none (ACC-330).
-    fn sum_later_than(
+    /// For each account given with a date and a sequence, the sum of its transactions dated after
+    /// that date, or of that date and recorded after the transaction of that sequence; an
+    /// account with none is absent (ACC-330).
+    fn sums_later_than(
         &self,
-        account: &AccountId,
-        date: Date,
-        sequence: i64,
-    ) -> impl Future<Output = Result<Option<Amount>, TransactionsError>> + Send;
+        valued: &[(AccountId, Date, i64)],
+    ) -> impl Future<Output = Result<HashMap<AccountId, Amount>, TransactionsError>> + Send;
 
     /// Whether an account holds a transaction that is in no transfer (ACC-165).
     fn holds_plain_transactions(
@@ -250,13 +249,11 @@ impl TransactionsRepository for SqliteTransactionsRepository {
         Self::last_sequence(self).await
     }
 
-    async fn sum_later_than(
+    async fn sums_later_than(
         &self,
-        account: &AccountId,
-        date: Date,
-        sequence: i64,
-    ) -> Result<Option<Amount>, TransactionsError> {
-        Self::sum_later_than(self, account, date, sequence).await
+        valued: &[(AccountId, Date, i64)],
+    ) -> Result<HashMap<AccountId, Amount>, TransactionsError> {
+        Self::sums_later_than(self, valued).await
     }
 
     async fn holds_plain_transactions(

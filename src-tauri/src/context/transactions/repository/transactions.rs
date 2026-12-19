@@ -165,24 +165,37 @@ impl SqliteTransactionsRepository {
         Ok(row.last)
     }
 
-    pub(super) async fn sum_later_than(
+    pub(super) async fn sums_later_than(
         &self,
-        account: &AccountId,
-        date: Date,
-        sequence: i64,
-    ) -> Result<Option<Amount>, TransactionsError> {
-        let date = date.strftime("%Y-%m-%d").to_string();
-        let row = sqlx::query!(
-            r#"SELECT SUM(amount) AS "sum: i64" FROM "transaction"
-               WHERE account_id = ?1
-                 AND (transaction_date > ?2 OR (transaction_date = ?2 AND sequence > ?3))"#,
-            account.0,
-            date,
-            sequence,
+        valued: &[(AccountId, Date, i64)],
+    ) -> Result<HashMap<AccountId, Amount>, TransactionsError> {
+        if valued.is_empty() {
+            return Ok(HashMap::new());
+        }
+        // One read for every account: they go in as one JSON list.
+        let valued = valued
+            .iter()
+            .map(|(account, date, sequence)| {
+                serde_json::json!([account.0, date.strftime("%Y-%m-%d").to_string(), sequence])
+            })
+            .collect::<serde_json::Value>()
+            .to_string();
+        let rows = sqlx::query!(
+            r#"SELECT t.account_id, SUM(t.amount) AS "sum!: i64"
+               FROM json_each(?) valued
+               JOIN "transaction" t ON t.account_id = valued.value ->> 0
+                AND (t.transaction_date > valued.value ->> 1
+                     OR (t.transaction_date = valued.value ->> 1
+                         AND t.sequence > valued.value ->> 2))
+               GROUP BY t.account_id"#,
+            valued,
         )
-        .fetch_one(&self.pool)
+        .fetch_all(&self.pool)
         .await?;
-        Ok(row.sum.map(Amount))
+        Ok(rows
+            .into_iter()
+            .map(|row| (AccountId(row.account_id), Amount(row.sum)))
+            .collect())
     }
 
     pub(super) async fn holds_plain_transactions(

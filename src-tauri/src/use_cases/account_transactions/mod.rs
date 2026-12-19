@@ -133,12 +133,13 @@ pub async fn account_transactions<A: AccountsRepository, T: TransactionsReposito
         .await?;
     let later_than_valuation = match account.valuation() {
         Some(valuation) => transactions
-            .sum_later_than(
-                &transactions_id,
+            .sums_later_than(&[(
+                transactions_id.clone(),
                 valuation.valuation_date,
-                valuation.last_sequence,
-            )
+                valuation.last_sequence(),
+            )])
             .await?
+            .remove(&transactions_id)
             .map(amount),
         None => None,
     };

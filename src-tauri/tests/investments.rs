@@ -225,6 +225,22 @@ async fn test_acv_s3_money_paid_in_after_the_value_was_typed() {
 }
 
 #[tokio::test]
+async fn test_acc330_each_investment_counts_from_its_own_value() {
+    let core = core().await;
+    let current = core.account("Courant", AccountType::Current).await;
+    let pea = core.account("PEA", AccountType::Investment).await;
+    let pension = core.account("Retraite", AccountType::Investment).await;
+    core.transfer(&current, &pea, "2026-03-10", 100).await;
+    core.transfer(&current, &pension, "2026-03-10", 100).await;
+    core.value(&pea, 500, "2026-02-01").await;
+    core.value(&pension, 500, "2026-03-10").await;
+    core.transfer(&current, &pension, "2026-03-10", 20).await;
+    // PEA: after its value. Pension: on the day of its value, one recorded before, one after.
+    assert_eq!(core.worth(&pea).await, (100, 600, Some(true)));
+    assert_eq!(core.worth(&pension).await, (120, 520, Some(true)));
+}
+
+#[tokio::test]
 async fn test_acv_s4_a_value_typed_by_mistake() {
     let core = core().await;
     let pea = core.account("PEA", AccountType::Investment).await;

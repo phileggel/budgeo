@@ -48,17 +48,25 @@ pub async fn accounts<A: AccountsRepository, T: TransactionsRepository>(
             )
         })
         .collect();
-    for (account, valuation) in accounts.valuations().await? {
-        let later = transactions
-            .sum_later_than(
-                &TransactionsAccountId(account.0.clone()),
+    let valued: Vec<(TransactionsAccountId, Date, i64)> = accounts
+        .valuations()
+        .await?
+        .into_iter()
+        .map(|(account, valuation)| {
+            (
+                TransactionsAccountId(account.0),
                 valuation.valuation_date,
-                valuation.last_sequence,
+                valuation.last_sequence(),
             )
-            .await
-            .map_err(unread)?;
-        if let Some(sums) = by_account.get_mut(&account) {
-            sums.later_than_valuation = later.map(|amount| Amount(amount.0));
+        })
+        .collect();
+    let later = transactions
+        .sums_later_than(&valued)
+        .await
+        .map_err(unread)?;
+    for (account, amount) in later {
+        if let Some(sums) = by_account.get_mut(&AccountId(account.0)) {
+            sums.later_than_valuation = Some(Amount(amount.0));
         }
     }
     accounts.accounts(&by_account).await
@@ -98,11 +106,7 @@ pub async fn set_valuation<A: AccountsRepository, T: TransactionsRepository>(
     valuation_date: Date,
 ) -> Outcome<()> {
     let last_sequence = transactions.last_sequence().await.map_err(unread)?;
-    let valuation = Valuation {
-        amount,
-        valuation_date,
-        last_sequence,
-    };
+    let valuation = Valuation::new(amount, valuation_date, last_sequence);
     accounts.set_valuation(id, valuation).await
 }
 

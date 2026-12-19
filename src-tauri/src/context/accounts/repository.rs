@@ -221,7 +221,7 @@ async fn keep_valuation(work: &mut UnitOfWork, account: &Account) -> Result<(), 
         account.id.0,
         valuation.amount.0,
         valuation_date,
-        valuation.last_sequence,
+        valuation.last_sequence(),
     )
     .execute(work.connection())
     .await?;
@@ -315,12 +315,12 @@ impl AccountsRepository for SqliteAccountsRepository {
                 .fetch_all(&mut *connection)
                 .await?
         {
-            let valuation = Valuation {
-                amount: Amount(row.amount),
-                valuation_date: Date::strptime("%Y-%m-%d", &row.valuation_date)
+            let valuation = Valuation::restore(
+                Amount(row.amount),
+                Date::strptime("%Y-%m-%d", &row.valuation_date)
                     .map_err(|_| corrupt("valuation.valuation_date"))?,
-                last_sequence: row.last_sequence,
-            };
+                row.last_sequence,
+            );
             valuation_of.insert(row.account_id, valuation);
         }
         // Nothing relies on this order: the overview sorts account groups and accounts by their

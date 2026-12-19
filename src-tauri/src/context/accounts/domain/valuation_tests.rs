@@ -11,11 +11,7 @@ fn day(d: i8) -> Date {
 }
 
 fn worth(amount: i64, d: i8) -> Valuation {
-    Valuation {
-        amount: Amount(amount),
-        valuation_date: day(d),
-        last_sequence: 0,
-    }
+    Valuation::new(Amount(amount), day(d), 0)
 }
 
 /// A book with one account of this account type, opened with 5 euros.
@@ -39,10 +35,7 @@ fn test_acc400_a_valuation_replaces_the_one_held_and_the_same_records_nothing() 
     let (mut book, id) = book_with(AccountType::Investment);
     let changed = Ok(((), vec![Fact::ValuationChanged]));
     assert_eq!(book.set_valuation(&id, worth(900, 3)), changed);
-    let same = Valuation {
-        last_sequence: 7,
-        ..worth(900, 3)
-    };
+    let same = Valuation::new(Amount(900), day(3), 7);
     assert_eq!(book.set_valuation(&id, same), Ok(((), vec![])));
     assert_eq!(book.valuations(), [(id.clone(), worth(900, 3))]);
     assert_eq!(book.set_valuation(&id, worth(900, 4)), changed);

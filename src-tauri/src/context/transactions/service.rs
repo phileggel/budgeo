@@ -160,17 +160,14 @@ impl<R: TransactionsRepository> TransactionsService<R> {
         self.repository.last_sequence().await
     }
 
-    /// ACC-330: the sum of an account's transactions later than a valuation of `date`, given
-    /// when the last transaction recorded was the one of `sequence`; none when there is none.
-    pub async fn sum_later_than(
+    /// ACC-330: the sum of the transactions of each account later than its valuation, given by
+    /// its date and the sequence of the last transaction recorded then; an account with none is
+    /// absent.
+    pub async fn sums_later_than(
         &self,
-        account: &AccountId,
-        date: Date,
-        sequence: i64,
-    ) -> Result<Option<Amount>, TransactionsError> {
-        self.repository
-            .sum_later_than(account, date, sequence)
-            .await
+        valued: &[(AccountId, Date, i64)],
+    ) -> Result<HashMap<AccountId, Amount>, TransactionsError> {
+        self.repository.sums_later_than(valued).await
     }
 
     /// ACC-165: whether an account holds a plain transaction.
