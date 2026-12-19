@@ -1,19 +1,16 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { AccountLists, AccountOverview, AccountType, AccountValues } from "../../bindings";
+import type { AccountLists, AccountOverview, AccountType } from "../../bindings";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
 import { Dialog } from "../../ui/Dialog";
 import { KeyTip } from "../../ui/KeyTip";
 import { byName } from "../../ui/lists";
-import { useShortcuts } from "../../ui/shortcuts";
 import { TextField } from "../../ui/TextField";
-import { readAmount } from "../../ui/text";
+import { AccountDialogHolders } from "./AccountDialogHolders";
 import { Choice } from "./Choice";
-import { ACCOUNT_TYPES, type AccountField, amountForInput, today } from "./presenter";
-import { useAccountCheck, useAccountSave } from "./useAccounts";
-
-type Errors = Partial<Record<AccountField, string>>;
+import { ACCOUNT_TYPES } from "./presenter";
+import { useAccountDialogForm } from "./useAccountDialogForm";
+import { useAccountDialogKeys } from "./useAccountDialogKeys";
 
 const fieldClass =
   "h-row w-full rounded-ui border border-line-strong bg-surface px-2 text-text outline-none focus:border-accent";
@@ -36,160 +33,43 @@ export function AccountDialog({
   onCancel: () => void;
   onDone: (created?: string) => void;
 }) {
-  const { t, i18n } = useTranslation();
-  const saveAccount = useAccountSave();
-  const checkAccount = useAccountCheck();
-  const language = i18n.language;
-  const onlyHolder = lists.holders.length === 1 ? [lists.holders[0].holder_id] : [];
-  const [name, setName] = useState(account?.name ?? "");
-  const [group, setGroup] = useState(account?.account_group_id ?? groupId);
-  const [type, setType] = useState<AccountType>(account?.account_type ?? "current");
-  const [bank, setBank] = useState(account?.bank_id ?? "");
-  const [holders, setHolders] = useState<string[]>(account?.holder_ids ?? onlyHolder);
-  const [number, setNumber] = useState(account?.account_number ?? "");
-  const [openingDate, setOpeningDate] = useState(account?.opening_date ?? today());
-  const [openingBalance, setOpeningBalance] = useState(
-    amountForInput(account?.opening_balance ?? 0, language),
-  );
-  const [overdraft, setOverdraft] = useState(
-    account?.overdraft_limit == null ? "" : amountForInput(account.overdraft_limit, language),
-  );
-  const [leftOut, setLeftOut] = useState(account?.left_out_of_totals ?? false);
-  const [note, setNote] = useState(account?.note ?? "");
-  const [errors, setErrors] = useState<Errors>({});
-  const [failed, setFailed] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const form = useRef<HTMLDivElement>(null);
-  // UXC-190: the focus goes to the first refused field.
-  useEffect(() => {
-    if (Object.keys(errors).length === 0) return;
-    form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-  }, [errors]);
-
-  const [holderQuery, setHolderQuery] = useState("");
-  const [highlight, setHighlight] = useState(0);
-  const holderName = (id: string) => lists.holders.find((h) => h.holder_id === id)?.name ?? id;
-  const others = byName(
-    lists.holders.filter((holder) => !holders.includes(holder.holder_id)),
+  const { t } = useTranslation();
+  const {
     language,
-  );
-  const matching = others.filter((holder) =>
-    holder.name.toLocaleLowerCase(language).includes(holderQuery.toLocaleLowerCase(language)),
-  );
+    name,
+    setName,
+    group,
+    setGroup,
+    type,
+    setType,
+    bank,
+    setBank,
+    holders,
+    number,
+    setNumber,
+    openingDate,
+    setOpeningDate,
+    openingBalance,
+    setOpeningBalance,
+    overdraft,
+    setOverdraft,
+    leftOut,
+    setLeftOut,
+    note,
+    setNote,
+    errors,
+    failed,
+    saving,
+    form,
+    touch,
+    changeHolders,
+    submit,
+  } = useAccountDialogForm({ account, lists, groupId, onDone });
 
-  /** UXC-240: a field's message goes when the field changes. */
-  function touch(field: AccountField) {
-    setFailed(false);
-    setErrors((shown) => {
-      if (!(field in shown)) return shown;
-      const { [field]: _, ...rest } = shown;
-      return rest;
-    });
-  }
-
-  function changeHolders(next: string[]) {
-    setHolders(next);
-    touch("holder_ids");
-  }
-
-  async function submit() {
-    // One save at a time: a second Ctrl+Enter while saving does nothing.
-    if (saving) return;
-    setSaving(true);
-    try {
-      await save();
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function save() {
-    const found: Errors = {};
-    const balance = readAmount(openingBalance);
-    if ("problem" in balance) {
-      found.opening_balance = t(
-        balance.problem === "fraction" ? "common.amountFraction" : "common.amountUnreadable",
-      );
-    }
-    const limit = overdraft.trim() === "" ? null : readAmount(overdraft);
-    if (limit && "problem" in limit) {
-      found.overdraft_limit = t(
-        limit.problem === "fraction" ? "common.amountFraction" : "common.amountUnreadable",
-      );
-    }
-    const dateRead = /^\d{4}-\d{2}-\d{2}$/.test(openingDate);
-    if (!dateRead) {
-      found.opening_date = t("common.dateUnreadable");
-    }
-    // UXC-190: an unreadable value is sent as any value the core does not check (ACC-240,
-    // ACC-250) or as none (ACC-190), so the core's refusals show beside it.
-    const values: AccountValues = {
-      name,
-      account_group_id: group,
-      account_type: type,
-      bank_id: bank === "" ? null : bank,
-      holder_ids: holders,
-      account_number: number.trim() === "" ? null : number,
-      note: note.trim() === "" ? null : note,
-      opening_date: dateRead ? openingDate : (account?.opening_date ?? today()),
-      opening_balance: "amount" in balance ? balance.amount : 0,
-      overdraft_limit: limit && "amount" in limit ? limit.amount : null,
-      left_out_of_totals: leftOut,
-    };
-    if (Object.keys(found).length > 0) {
-      const refused = await checkAccount(account?.account_id, values);
-      const next: Errors = {};
-      for (const [field, key] of Object.entries(refused)) next[field as AccountField] = t(key);
-      setErrors({ ...next, ...found });
-      setFailed(false);
-      return;
-    }
-    const result = await saveAccount(account?.account_id, values);
-    if (result.saved) {
-      onDone(result.created);
-    } else if (result.refusals) {
-      const next: Errors = {};
-      for (const [field, key] of Object.entries(result.refusals))
-        next[field as AccountField] = t(key);
-      setErrors(next);
-      setFailed(false);
-    } else {
-      setFailed(true);
-    }
-  }
-
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const target = event.target as HTMLElement;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onCancel();
-    } else if (event.key === "Enter" && (event.ctrlKey || target.tagName === "INPUT")) {
-      event.preventDefault();
-      void submit();
-    }
-  }
-
-  const title = account ? t("accounts.editTitle", { name: account.name }) : t("accounts.newTitle");
-  const confirm = account ? t("accounts.save") : t("accounts.create");
-  const confirmKeys = [t("common.keyCtrl"), t("common.keyEnter")];
-  // KSV-030: the keys of the dialog.
-  useShortcuts({
-    title,
-    keys: [
-      { keys: confirmKeys, label: confirm },
-      { keys: [t("common.keyEscape")], label: t("common.cancel") },
-    ],
-    shared: [
-      { keys: [t("common.keyTab")], label: t("common.shortcutNextField") },
-      {
-        keys: [t("common.keyShift"), t("common.keyTab")],
-        label: t("common.shortcutPreviousField"),
-      },
-      { keys: [t("common.keyEnter")], label: t("common.shortcutEnterConfirms") },
-      { keys: [t("common.keySpace")], label: t("common.shortcutYesNo") },
-      { keys: ["↑", "↓"], label: t("common.shortcutChoices") },
-      { keys: [t("common.keyBackspace")], label: t("common.shortcutRemoveChoice") },
-    ],
+  const { onKeyDown, title, confirm, confirmKeys } = useAccountDialogKeys({
+    account,
+    onCancel,
+    submit,
   });
   return (
     <Dialog
@@ -290,99 +170,12 @@ export function AccountDialog({
             ))}
           </select>
         </Choice>
-        <Choice
-          label={t("accounts.fieldHolders")}
-          error={errors.holder_ids}
-          htmlFor="accounts-dialog-add-holder"
-        >
-          <div className="relative flex min-h-row flex-wrap items-center gap-1.5 rounded-ui border border-line-strong px-1.5">
-            {byName(
-              holders.map((id) => ({ id, name: holderName(id) })),
-              language,
-            ).map(({ id, name: holder }) => (
-              <span key={id} className="rounded-ui bg-surface-2 px-1.5 text-xs">
-                {holder}{" "}
-                <button
-                  id={`accounts-dialog-remove-holder-${id}`}
-                  type="button"
-                  aria-label={t("accounts.removeHolder", { name: holder })}
-                  onClick={() => changeHolders(holders.filter((h) => h !== id))}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-            <input
-              id="accounts-dialog-add-holder"
-              role="combobox"
-              aria-expanded={holderQuery !== "" && matching.length > 0}
-              aria-controls="accounts-dialog-holder-choices"
-              aria-activedescendant={
-                matching[highlight]
-                  ? `accounts-dialog-holder-${matching[highlight].holder_id}`
-                  : undefined
-              }
-              aria-label={t("accounts.addHolder")}
-              aria-invalid={errors.holder_ids ? true : undefined}
-              className="h-6 min-w-16 flex-1 bg-transparent outline-hidden"
-              placeholder={others.length > 0 ? t("accounts.addHolderHint") : ""}
-              value={holderQuery}
-              onChange={(e) => {
-                setHolderQuery(e.target.value);
-                setHighlight(0);
-              }}
-              onKeyDown={(e) => {
-                // UXC-210: typing narrows the choices, Enter adds the one highlighted.
-                if (e.key === "Enter" && !e.ctrlKey) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  const chosen = matching[highlight];
-                  if (chosen) {
-                    changeHolders([...holders, chosen.holder_id]);
-                    setHolderQuery("");
-                    setHighlight(0);
-                  }
-                } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                  e.preventDefault();
-                  const step = e.key === "ArrowDown" ? 1 : -1;
-                  setHighlight((at) => Math.max(0, Math.min(matching.length - 1, at + step)));
-                } else if (e.key === "Backspace" && holderQuery === "" && holders.length > 0) {
-                  // UXC-220: Backspace in the empty field removes the last holder added.
-                  changeHolders(holders.slice(0, -1));
-                }
-              }}
-            />
-            {holderQuery !== "" && matching.length > 0 && (
-              <div
-                id="accounts-dialog-holder-choices"
-                role="listbox"
-                className="absolute top-full left-0 z-20 mt-1 w-full rounded-ui border border-line-strong bg-surface py-1 shadow"
-              >
-                {matching.map((holder, index) => (
-                  // UXC-490: a click on a choice adds it, as Enter does.
-                  <div
-                    key={holder.holder_id}
-                    id={`accounts-dialog-holder-${holder.holder_id}`}
-                    role="option"
-                    aria-selected={index === highlight}
-                    tabIndex={-1}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onMouseEnter={() => setHighlight(index)}
-                    onClick={() => {
-                      changeHolders([...holders, holder.holder_id]);
-                      setHolderQuery("");
-                      setHighlight(0);
-                    }}
-                    onKeyDown={() => {}}
-                    className={`cursor-default px-2 py-1 ${index === highlight ? "bg-accent-soft" : ""}`}
-                  >
-                    {holder.name}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </Choice>
+        <AccountDialogHolders
+          lists={lists}
+          holders={holders}
+          changeHolders={changeHolders}
+          errors={errors}
+        />
         <TextField
           className="col-span-2"
           id="accounts-dialog-number"
