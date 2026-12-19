@@ -171,18 +171,18 @@ export function TransactionsView({
     <section ref={section} className="flex min-h-0 flex-1 flex-col">
       <Band
         above={
-          <>
+          <span className="flex items-center">
             <PlainButton
               id="transactions-back"
               type="button"
               onClick={onBack}
-              className="inline-flex items-center gap-0.5 hover:text-on-band hover:underline"
+              className="inline-flex items-center gap-0.5 leading-none hover:text-on-band hover:underline"
             >
               <ChevronLeft aria-hidden size={14} />
               {t("transactions.back")}
             </PlainButton>
-            {heading && <span> · {heading.group}</span>}
-          </>
+            {heading && <span>&nbsp;· {heading.group}</span>}
+          </span>
         }
         // Never empty: the view's name until the account's is read (#98).
         title={heading?.name ?? t("transactions.title")}
