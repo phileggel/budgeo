@@ -5,7 +5,7 @@ import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
 import { KeyTip } from "../../ui/KeyTip";
 import { SHELL_KEYS_ACT } from "../../ui/shortcuts";
-import { type Filters, type ReadField, START_FILTERS } from "./presenter";
+import { type Filters, type ReadField, START_FILTERS } from "./filters";
 
 /** A text field of the bar: the field's own text, its label read aloud as it shows none. */
 const FIELD =
