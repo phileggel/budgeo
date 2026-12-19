@@ -2,17 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { CategoryNode, PayeeId, PayeeSummary } from "../../bindings";
 import { Button } from "../../ui/Button";
-import { useDialogOpen } from "../../ui/Dialog";
 import { KeyTip } from "../../ui/KeyTip";
 import { nextSelection } from "../../ui/lists";
 import { Menu, type MenuEntry } from "../../ui/Menu";
-import { MoreMark } from "../../ui/MoreMark";
 import { SHELL_KEYS_ACT, type Shortcut, useShortcuts } from "../../ui/shortcuts";
 import { holds, joinedPath } from "../../ui/text";
 import { useSelectedInSight } from "../../ui/useSelectedInSight";
 import { MergeDialog } from "./MergeDialog";
 import { PayeeDialog } from "./PayeeDialog";
+import { PayeeRow } from "./PayeeRow";
 import { shownPayees } from "./presenter";
+import { usePayeeKeys } from "./usePayeeKeys";
 import { usePayeeWrites } from "./usePayees";
 
 type Open =
@@ -27,7 +27,6 @@ export function PayeesList({ payees, nodes }: { payees: PayeeSummary[]; nodes: C
   const { t, i18n } = useTranslation();
   const language = i18n.language;
   const writes = usePayeeWrites();
-  const dialogOpen = useDialogOpen();
   // PYV-160: the search is empty each time the view is opened.
   const [text, setText] = useState("");
   const [selected, setSelected] = useState<PayeeId | null>(null);
@@ -111,49 +110,19 @@ export function PayeesList({ payees, nodes }: { payees: PayeeSummary[]; nodes: C
   );
   const closeMenu = useCallback(() => setOpen((was) => (was?.kind === "menu" ? null : was)), []);
 
-  useEffect(() => {
-    if (open || dialogOpen) return;
-    function onKey(event: KeyboardEvent) {
-      // KSV-040: the keyboard help changes nothing in the view, its message included.
-      if (event.key === "F1") return;
-      // UXC-240: the view's message stays until the next key.
-      setMessage(null);
-      const k = event.key.toLowerCase();
-      const inSearch = event.target === searchField.current;
-      const plain = !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
-      const handled = () => event.preventDefault();
-      if (event.ctrlKey && k === "n") {
-        handled();
-        startNew();
-      } else if (event.ctrlKey && k === "f") {
-        // PYV-100.
-        handled();
-        searchField.current?.focus();
-      } else if (event.ctrlKey && k === "m") {
-        handled();
-        if (current) startMerge(current);
-      } else if (event.key === "F2") {
-        handled();
-        if (current) startChange(current);
-      } else if (plain && (k === "arrowup" || k === "arrowdown")) {
-        // UXC-080; PYV-290 in the search field too.
-        handled();
-        const index = current ? ids.indexOf(current.payee_id) : -1;
-        const next = k === "arrowup" ? Math.max(0, index - 1) : Math.min(ids.length - 1, index + 1);
-        if (ids[next]) setSelected(ids[next]);
-      } else if (inSearch && event.key === "Escape") {
-        // PYV-120: the search emptied, the selection kept.
-        handled();
-        setText("");
-      } else if (!inSearch && event.key === "Delete") {
-        // PYV-090; PYV-290: in the search field, Delete edits the text.
-        handled();
-        if (current) void remove(current);
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, dialogOpen, current, ids, startNew, startChange, startMerge, remove]);
+  usePayeeKeys({
+    open,
+    current,
+    ids,
+    searchField,
+    setMessage,
+    setSelected,
+    setText,
+    startNew,
+    startChange,
+    startMerge,
+    remove,
+  });
 
   // KSV-030: the keys that act in the view, in the order of its spec.
   const viewKeys: Shortcut[] = [{ keys: [key.ctrl, "N"], label: t("payees.newPayee") }];
@@ -259,50 +228,17 @@ export function PayeesList({ payees, nodes }: { payees: PayeeSummary[]; nodes: C
                   ? paths.get(payee.default_category_id)
                   : undefined;
                 return (
-                  <tr
+                  <PayeeRow
                     key={payee.payee_id}
-                    id={`payees-row-${payee.payee_id}`}
-                    aria-selected={on}
-                    onClick={() => {
-                      // UXC-360; UXC-240: the view's message stays until the next action.
-                      setSelected(payee.payee_id);
-                      setMessage(null);
-                    }}
-                    onDoubleClick={() => startChange(payee)}
-                    onContextMenu={(event) => {
-                      event.preventDefault();
-                      setSelected(payee.payee_id);
-                      setOpen({ kind: "menu", payee, at: { x: event.clientX, y: event.clientY } });
-                    }}
-                    className={`group h-row ${on ? "bg-accent-soft" : "hover:bg-surface-2"}`}
-                  >
-                    <td
-                      className={`border-b border-line pr-5 pl-8 ${on ? "shadow-[inset_3px_0_0_var(--accent)]" : ""}`}
-                    >
-                      {payee.name}
-                    </td>
-                    <td className="border-b border-line px-5 text-muted">
-                      {path ?? t("payees.noCategory")}
-                    </td>
-                    <td className="border-b border-line px-5 py-1 text-muted">{payee.note}</td>
-                    <td className="border-b border-line pr-2 text-right">
-                      <MoreMark
-                        id={`payees-row-${payee.payee_id}-more`}
-                        label={t("common.moreActions")}
-                        selected={on}
-                        open={open?.kind === "menu" && open.payee.payee_id === payee.payee_id}
-                        onOpen={(event) => {
-                          setSelected(payee.payee_id);
-                          const rect = event.currentTarget.getBoundingClientRect();
-                          setOpen({
-                            kind: "menu",
-                            payee,
-                            at: { x: rect.right - 240, y: rect.bottom + 4 },
-                          });
-                        }}
-                      />
-                    </td>
-                  </tr>
+                    payee={payee}
+                    on={on}
+                    path={path}
+                    menuOpen={open?.kind === "menu" && open.payee.payee_id === payee.payee_id}
+                    setSelected={setSelected}
+                    setMessage={setMessage}
+                    setOpen={setOpen}
+                    startChange={startChange}
+                  />
                 );
               })}
             </tbody>
