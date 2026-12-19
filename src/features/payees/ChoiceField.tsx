@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useState } from "react";
+import { Input } from "../../ui/Input";
 import { holds } from "../../ui/text";
 
 /** A choice the field offers: its identity and what the owner reads. */
@@ -69,11 +70,11 @@ export function ChoiceField({
         {label}
       </label>
       <div className="relative">
-        <input
+        <Input
           id={id}
           role="combobox"
           autoComplete="off"
-          // biome-ignore lint/a11y/noAutofocus: a dialog opens on its first field (UXC-010)
+          // a dialog opens on its first field (UXC-010)
           autoFocus={autoFocus}
           aria-expanded={open && shown.length > 0}
           aria-controls={open ? listId : undefined}

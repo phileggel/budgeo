@@ -5,15 +5,14 @@ import { Checkbox } from "../../ui/Checkbox";
 import { Dialog } from "../../ui/Dialog";
 import { KeyTip } from "../../ui/KeyTip";
 import { byName } from "../../ui/lists";
+import { Select } from "../../ui/Select";
+import { TextArea } from "../../ui/TextArea";
 import { TextField } from "../../ui/TextField";
 import { AccountDialogHolders } from "./AccountDialogHolders";
 import { Choice } from "./Choice";
 import { ACCOUNT_TYPES } from "./presenter";
 import { useAccountDialogForm } from "./useAccountDialogForm";
 import { useAccountDialogKeys } from "./useAccountDialogKeys";
-
-const fieldClass =
-  "h-row w-full rounded-ui border border-line-strong bg-surface px-2 text-text outline-none focus:border-accent";
 
 /**
  * The account dialog, to create an account (`account` absent) or change one (ACV-030 to
@@ -116,10 +115,9 @@ export function AccountDialog({
           error={errors.account_group_id}
           htmlFor="accounts-dialog-group"
         >
-          <select
+          <Select
             id="accounts-dialog-group"
             aria-invalid={errors.account_group_id ? true : undefined}
-            className={fieldClass}
             value={group}
             onChange={(e) => {
               setGroup(e.target.value);
@@ -131,12 +129,11 @@ export function AccountDialog({
                 {g.name}
               </option>
             ))}
-          </select>
+          </Select>
         </Choice>
         <Choice label={t("accounts.fieldType")} htmlFor="accounts-dialog-type">
-          <select
+          <Select
             id="accounts-dialog-type"
-            className={fieldClass}
             value={type}
             onChange={(e) => setType(e.target.value as AccountType)}
           >
@@ -145,17 +142,16 @@ export function AccountDialog({
                 {t(`accounts.types.${each}`)}
               </option>
             ))}
-          </select>
+          </Select>
         </Choice>
         <Choice
           label={t("accounts.fieldBank")}
           error={errors.bank_id}
           htmlFor="accounts-dialog-bank"
         >
-          <select
+          <Select
             id="accounts-dialog-bank"
             aria-invalid={errors.bank_id ? true : undefined}
-            className={fieldClass}
             value={bank}
             onChange={(e) => {
               setBank(e.target.value);
@@ -168,7 +164,7 @@ export function AccountDialog({
                 {b.name}
               </option>
             ))}
-          </select>
+          </Select>
         </Choice>
         <AccountDialogHolders
           lists={lists}
@@ -241,10 +237,9 @@ export function AccountDialog({
           wide
           htmlFor="accounts-dialog-note"
         >
-          <textarea
+          <TextArea
             id="accounts-dialog-note"
             aria-invalid={errors.note ? true : undefined}
-            className="h-14 w-full rounded-ui border border-line-strong bg-surface px-2 py-1.5 text-text outline-none focus:border-accent"
             value={note}
             onChange={(e) => {
               setNote(e.target.value);

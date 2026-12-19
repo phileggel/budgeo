@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDialogOpen } from "../../ui/Dialog";
 import { KeyTip } from "../../ui/KeyTip";
+import { PlainButton } from "../../ui/PlainButton";
 import { KEEPS_SHELL_KEYS } from "../../ui/shortcuts";
 import { ImportDialog } from "./ImportDialog";
 
@@ -34,7 +35,7 @@ export function ImportEntry({ folded = false }: { folded?: boolean }) {
       {/* SHV-220, SHV-260: folded away with the navigation, Ctrl+I still opens it. */}
       {!folded && (
         <KeyTip label={t("import.entry")} keys={[t("common.keyCtrl"), "I"]} className="flex">
-          <button
+          <PlainButton
             id="shell-import"
             type="button"
             onClick={() => setOpen(true)}
@@ -42,7 +43,7 @@ export function ImportEntry({ folded = false }: { folded?: boolean }) {
           >
             <span aria-hidden>⤓</span>
             {t("import.entry")}
-          </button>
+          </PlainButton>
         </KeyTip>
       )}
       {open && <ImportDialog onDone={() => setOpen(false)} />}

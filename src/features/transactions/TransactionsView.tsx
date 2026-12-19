@@ -4,6 +4,7 @@ import type { AccountId } from "../../bindings";
 import { Amount } from "../../ui/Amount";
 import { Button } from "../../ui/Button";
 import { useDialogOpen } from "../../ui/Dialog";
+import { PlainButton } from "../../ui/PlainButton";
 import { useShortcuts } from "../../ui/shortcuts";
 import { useElementSize } from "../../ui/useElementSize";
 import { FilterBar } from "./FilterBar";
@@ -169,7 +170,7 @@ export function TransactionsView({
       <header className="flex items-end justify-between border-b border-line px-5 pt-3 pb-3">
         <div className="min-w-0">
           <p className="text-small text-muted">
-            <button
+            <PlainButton
               id="transactions-back"
               type="button"
               onClick={onBack}
@@ -177,7 +178,7 @@ export function TransactionsView({
             >
               <span aria-hidden>‹ </span>
               {t("transactions.back")}
-            </button>
+            </PlainButton>
             {heading && <span> · {heading.group}</span>}
           </p>
           {/* Never empty: the view's name until the account's is read (#98). */}

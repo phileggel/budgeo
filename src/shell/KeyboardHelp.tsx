@@ -5,6 +5,7 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Kbd } from "../ui/Kbd";
 import { KeyTip } from "../ui/KeyTip";
+import { PlainButton } from "../ui/PlainButton";
 import { KEEPS_TYPING, type Shortcut, useTopShortcuts } from "../ui/shortcuts";
 import { VIEWS } from "./Navigation";
 
@@ -41,7 +42,7 @@ export function KeyboardHelp({
     <>
       {!folded && (
         <KeyTip label={t("shell.shortcuts")} keys={["F1"]} className="relative z-20">
-          <button
+          <PlainButton
             id="shell-shortcuts"
             type="button"
             {...KEEPS_TYPING}
@@ -51,7 +52,7 @@ export function KeyboardHelp({
           >
             <span aria-hidden>⌨</span>
             {t("shell.shortcuts")}
-          </button>
+          </PlainButton>
         </KeyTip>
       )}
       {/* KSV-010: drawn last in the page, so over a dialog already open. */}

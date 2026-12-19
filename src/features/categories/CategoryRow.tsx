@@ -3,6 +3,7 @@ import type { PointerEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DragHandle } from "../../ui/DragHandle";
 import { MoreMark } from "../../ui/MoreMark";
+import { PlainButton } from "../../ui/PlainButton";
 import type { Drag } from "../../ui/useDragReorder";
 import { placeBeside, placeKey, type Row } from "./presenter";
 import type { Typing } from "./useCategoriesTree";
@@ -85,7 +86,7 @@ export function CategoryRow({
         />
       )}
       <span className={INDENT[row.depth] ?? "w-15"} />
-      <button
+      <PlainButton
         id={`categories-row-${row.id}-toggle`}
         type="button"
         tabIndex={-1}
@@ -98,7 +99,7 @@ export function CategoryRow({
         className={`w-4 text-center text-muted ${row.holds ? "" : "invisible"}`}
       >
         {open.has(row.id) ? "▾" : "▸"}
-      </button>
+      </PlainButton>
       {renaming ? (
         typed
       ) : (

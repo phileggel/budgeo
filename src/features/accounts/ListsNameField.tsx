@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
+import { Input } from "../../ui/Input";
 import { KeyTip } from "../../ui/KeyTip";
+import { PlainButton } from "../../ui/PlainButton";
 import { KEEPS_TYPING } from "../../ui/shortcuts";
 import type { Typing } from "./ListsItems";
 
@@ -21,7 +23,7 @@ export function ListsNameField({
   return (
     // UXC-480: a click outside the name typed in place keeps it, as Enter does.
     <span className="flex flex-1 items-center rounded-ui border border-accent bg-surface outline-2 outline-accent-soft">
-      <input
+      <Input
         id="accounts-lists-name"
         aria-label={t("accounts.fieldName")}
         className="h-6 flex-1 bg-transparent px-1.5 outline-none"
@@ -39,11 +41,11 @@ export function ListsNameField({
           if (e.relatedTarget?.closest("[data-keeps-typing]")) return;
           keep();
         }}
-        // biome-ignore lint/a11y/noAutofocus: a name typed in place has the focus (UXC-150)
+        // a name typed in place has the focus (UXC-150)
         autoFocus
       />
       <KeyTip label={t("common.dropName")} keys={[escapeKey]}>
-        <button
+        <PlainButton
           id="accounts-lists-drop"
           type="button"
           {...KEEPS_TYPING}
@@ -53,7 +55,7 @@ export function ListsNameField({
           className="grid h-6 w-6 place-items-center text-muted hover:text-text"
         >
           ✕
-        </button>
+        </PlainButton>
       </KeyTip>
     </span>
   );

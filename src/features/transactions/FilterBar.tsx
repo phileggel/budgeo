@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { TransactionStatus } from "../../bindings";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
+import { Input } from "../../ui/Input";
 import { KeyTip } from "../../ui/KeyTip";
 import { SHELL_KEYS_ACT } from "../../ui/shortcuts";
 import { type Filters, type ReadField, START_FILTERS } from "./filters";
@@ -71,7 +72,7 @@ export function FilterBar({
   ) => {
     const problem = field === "min" || field === "max" ? problems[field] : undefined;
     return (
-      <input
+      <Input
         id={`transactions-filter-${field}`}
         // TRV-230: the shell's keys keep their meaning in a filter.
         {...SHELL_KEYS_ACT}
@@ -87,7 +88,7 @@ export function FilterBar({
   };
 
   const date = (field: "from" | "to", label: string) => (
-    <input
+    <Input
       id={`transactions-filter-${field}`}
       {...SHELL_KEYS_ACT}
       type="date"
