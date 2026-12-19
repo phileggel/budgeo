@@ -21,7 +21,7 @@
       "source": {
         "source": "github",
         "repo": "phileggel/daneel",
-        "ref": "app--v0.27.1"
+        "ref": "app--v0.28.0"
       }
     }
   }

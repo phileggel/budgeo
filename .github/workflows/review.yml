@@ -40,7 +40,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: phileggel/daneel/plugins/app/actions/checks@c8b8ae5ff82124672cb3dfbf24035ab2055bc3e5 # app--v0.27.1
+      - uses: phileggel/daneel/plugins/app/actions/checks@75c7832d7313a2b30c23482600c70be3030920a5 # app--v0.28.0
 
   lanes:
     name: Lanes touched by the diff
@@ -54,7 +54,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: lanes
-        uses: phileggel/daneel/plugins/app/actions/lanes@c8b8ae5ff82124672cb3dfbf24035ab2055bc3e5 # app--v0.27.1
+        uses: phileggel/daneel/plugins/app/actions/lanes@75c7832d7313a2b30c23482600c70be3030920a5 # app--v0.28.0
 
   review:
     name: reviewer-${{ matrix.lane }}
@@ -97,7 +97,7 @@ jobs:
           done
           ssh-add -D 2>/dev/null || true
 
-      - uses: phileggel/daneel/plugins/app/actions/review@c8b8ae5ff82124672cb3dfbf24035ab2055bc3e5 # app--v0.27.1
+      - uses: phileggel/daneel/plugins/app/actions/review@75c7832d7313a2b30c23482600c70be3030920a5 # app--v0.28.0
         if: fromJSON(needs.lanes.outputs.lanes)[matrix.lane]
         with:
           lane: ${{ matrix.lane }}
