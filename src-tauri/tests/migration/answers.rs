@@ -156,7 +156,7 @@ async fn test_imv_s8_imp350_imp360_a_suggestion_accepted_makes_an_investment() {
     assert_eq!(result.investments, ["PEA"]);
     assert_eq!((result.transfers_created, result.moves_left_plain), (3, 0));
     assert_eq!(result.transactions_created, 6);
-    // No default category: every line is in a transfer (IMP-285).
+    // No category of IMP-285: every line is in a transfer.
     assert_eq!(result.categories_created, 0);
     let (group, pea) = core.account("PEA").await;
     assert_eq!(group, "Placements");

@@ -1,6 +1,6 @@
 import type { MigrationAnswers, PreviewWording, WordingBecomes } from "../../bindings";
 
-/** The longest name an account takes (ACC-020). */
+/** Where IMV-410 cuts a name; the core still checks it (ACC-020). */
 const NAME_MAX = 100;
 
 export const NO_ANSWERS: MigrationAnswers = { matches: [], wordings: [], new_accounts: [] };
@@ -29,7 +29,11 @@ export function takenElsewhere(answers: MigrationAnswers, position: number, cand
   );
 }
 
-/** IMP-340: wordings differ by neither their case, nor their accents, nor the spaces around. */
+/**
+ * As the core tells them apart (IMP-340), only to show an answer beside its wording: the core
+ * matches them itself. Wordings differ by neither their case, nor their accents, nor the
+ * spaces around.
+ */
 function sameWording(one: string, other: string) {
   return wordingKey(one) === wordingKey(other);
 }

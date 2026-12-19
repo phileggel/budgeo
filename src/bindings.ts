@@ -333,7 +333,7 @@ export type MigrationError =
  *  not offer (IMP-360, IMP-365, IMP-370, IMP-390).
  */
 { code: "unknown_answer" } | 
-/**  No folder was chosen. */
+/**  No folder was chosen, or, for the owner's answers, no preview read the one chosen. */
 { code: "no_folder_chosen" } | 
 /**
  *  A creation or a removal failed, or the stored data could not be read: nothing changed
@@ -368,7 +368,7 @@ export type MigrationPreview = {
 	account_groups: string[],
 	/**  The categories Budgeo would hold, in the tree's order (IMP-370). */
 	categories: PreviewCategory[],
-	/**  The names of IMP-285's default categories, whether Budgeo would hold them or not. */
+	/**  The names of IMP-285's categories, whether Budgeo would hold them or not. */
 	other_expenses: string,
 	other_income: string,
 	/**  What Budgeo holds and the migration would erase; none when Budgeo is empty (IMP-012). */

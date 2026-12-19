@@ -32,7 +32,7 @@ pub enum MigrationError {
     /// not offer (IMP-360, IMP-365, IMP-370, IMP-390).
     #[error("unknown answer")]
     UnknownAnswer,
-    /// No folder was chosen.
+    /// No folder was chosen, or, for the owner's answers, no preview read the one chosen.
     #[error("no folder chosen")]
     NoFolderChosen,
     /// A creation or a removal failed, or the stored data could not be read: nothing changed

@@ -148,7 +148,7 @@ pub(super) fn plan_line_categories(
     Ok(facts)
 }
 
-/// IMP-285: the names of the two default categories, set as ACC-030 sets names: the expenses',
+/// IMP-285: the names of its two categories, set as ACC-030 sets names: the expenses',
 /// then the income's.
 pub(super) fn other_names(language: Language) -> (&'static str, &'static str) {
     match language {
@@ -157,14 +157,14 @@ pub(super) fn other_names(language: Language) -> (&'static str, &'static str) {
     }
 }
 
-/// What the plan of the default categories gives: their facts and every category's identity,
+/// What the plan of IMP-285's categories gives: their facts and every category's identity,
 /// or that the owner gave a category Budgeo will not hold (IMP-370).
 pub(super) enum OtherCategories {
     Planned(Vec<CategoriesFact>, CategoryIds),
     UnknownAnswer,
 }
 
-/// IMP-285 on the category tree, after every other category: each default category that a line
+/// IMP-285 on the category tree, after every other category: each of its categories that a line
 /// needs, found by its name or created at the top of its kind.
 pub(super) fn plan_other_categories(
     tree: &mut CategoryTree,

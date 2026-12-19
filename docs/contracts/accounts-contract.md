@@ -124,16 +124,15 @@
   `listed_accounts: Vec<String>`, the accounts a wording can be attached to (IMP-360);
   `account_groups: Vec<String>`, in order (IMP-365), and
   `categories: Vec<PreviewCategory>`, in the tree's order (IMP-370), those Budgeo would hold;
-  `other_expenses: String` and `other_income: String`, the names of the default categories
-  (IMP-285); `holdings: Option<Holdings>`, none when Budgeo is empty (IMP-012).
+  `other_expenses: String` and `other_income: String`, the names of IMP-285's categories; `holdings: Option<Holdings>`, none when Budgeo is empty (IMP-012).
 - **`PreviewAccount`**: `account_name: String`, `transaction_count: u32`.
 - **`PreviewMove`**: a transaction as the owner recognises it: `position: u32`, its place among
   the moves of the folder, by which an answer names it; `account_name: String`,
   `transaction_date: Date`, `amount: Amount`, `payee_name: Option<String>`,
   `note: Option<String>`, none when the account export gives none.
 - **`PreviewChoice`**: `transaction: PreviewMove`, `candidates: Vec<PreviewMove>` (IMP-310,
-  IMP-315), none left out when another answer takes it, `suggestion: Option<u32>`, the position of the candidate suggested, none when none is
-  (IMP-395).
+  IMP-315), none left out when another answer takes it, and `suggestion: Option<u32>`, the
+  position of the candidate suggested, none when none is (IMP-395).
 - **`PreviewWording`** (IMP-340): `wording: String`, empty for the transactions with neither payee
   nor note; `transaction_count: u32`; `outgoing: Amount`, zero or less, and `incoming: Amount`,
   zero or more, the sums of each direction; `suggestion: Option<String>`, the name of the
@@ -147,9 +146,9 @@
   the position of the candidate chosen, none when the owner says none of them is.
 - **`WordingAnswer`**: `wording: String`, `becomes: WordingBecomes`.
 - **`WordingBecomes`**, by its `kind`: `listed_account` with `account_name: String`, and
-  `new_account` with `new_account: u32`, its index in `new_accounts`, from 0 (IMP-360); `plain` with
-  `outgoing_category: Option<String>` and `incoming_category: Option<String>`, categories by name,
-  none for the default one (IMP-370).
+  `new_account` with `new_account: u32`, its index in `new_accounts`, from 0 (IMP-360); `plain`
+  with `outgoing_category: Option<String>` and `incoming_category: Option<String>`, categories
+  by name, none for the one of IMP-285 (IMP-370).
 - **`NewInvestment`** (IMP-360): `name: String`, `account_group: String`, by its name; created only
   when a wording is attached to it.
 - **`Holdings`**: `account_count: u32`, open and closed, and `transaction_count: u32`, what
@@ -182,13 +181,14 @@
     Vec<MigrationRefusal>`, every one of them that is refused, whatever the problems; empty
     when the folder cannot be read or holds no account export;
   - `folder_changed` (IMP-022); `not_empty` (IMP-014);
-  - `new_account_refused`, with `refusals: Vec<NewAccountRefusal>`, every refused one of those a
-    wording is attached to, each with
-    `new_account: u32`, its index in `new_accounts`, from 0, and `refusal: Refusal` (IMP-365, ACC-020);
+  - `new_account_refused`, with `refusals: Vec<NewAccountRefusal>`, every refused one of those
+    a wording is attached to (IMP-365);
   - `unknown_answer`: an answer names a move, an account, an account group or a category that the
     preview does not offer, or two answers use the same transaction;
   - `storage_failure`: the stored data could not be read or written, and nothing changed
     (IMP-200).
+- **`NewAccountRefusal`** (IMP-365): `new_account: u32`, its index in `new_accounts`, from 0, and
+  `refusal: Refusal`, why ACC-020 refuses its name.
 - **`FolderProblem`** (IMP-020): `folder_unreadable`, `no_account_export`,
   `no_usable_account_export`, `no_account_group_report`, `several_account_group_reports`,
   `account_group_report_unreadable`, `no_category_report`, `several_category_reports`,
@@ -428,7 +428,7 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
 - 2026-12-19 — the owner's answers: `preview_migration_answers` added, `migrate_former_software`
   takes `answers`; `MigrationAnswers`, `PreviewWording`, `PreviewCategory` and their types added;
   `MigrationPreview` gains the exports' counts, `transfers_linked`, `wordings`, what an answer can
-  name and the default categories, its `several` becomes `choices` and its `one_sided` is
+  name and IMP-285's categories, its `several` becomes `choices` and its `one_sided` is
   removed; `MigrationResult` gains `investments`; the refusals `new_account_refused` and
   `unknown_answer`, from `core/migration.md` (IMP-285, IMP-315, IMP-330 to IMP-395) and
   `surfaces/frontend/migration.md` (IMV-510) (#210).

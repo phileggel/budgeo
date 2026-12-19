@@ -43,7 +43,7 @@ pub struct MigrationPreview {
     pub account_groups: Vec<String>,
     /// The categories Budgeo would hold, in the tree's order (IMP-370).
     pub categories: Vec<PreviewCategory>,
-    /// The names of IMP-285's default categories, whether Budgeo would hold them or not.
+    /// The names of IMP-285's categories, whether Budgeo would hold them or not.
     pub other_expenses: String,
     pub other_income: String,
     /// What Budgeo holds and the migration would erase; none when Budgeo is empty (IMP-012).

@@ -126,5 +126,5 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
   (CAT-130, CAT-140) (#185).
 - 2026-12-19 — the import is the migration (`accounts-contract.md`), and empties Budgeo first:
   the event `budgeo_emptied`, from `core/migration.md` (IMP-016) (#166).
-- 2026-12-19 — `category_created` cites IMP-285, the migration's default categories, from
+- 2026-12-19 — `category_created` cites IMP-285, the categories of what has none, from
   `core/migration.md` (IMP-285) (#210).
