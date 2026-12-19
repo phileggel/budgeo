@@ -168,6 +168,14 @@ describe("the migration's first step", () => {
     expect(gateway.previewMigrationAnswers).not.toHaveBeenCalled();
   });
 
+  it("IMV-090: the exports refused are counted in a folder that lacks a file", async () => {
+    gateway.previewMigration.mockResolvedValue(unusable(["no_payee_export"], 4, [], 3));
+    const dialog = await opened();
+    await browsed(dialog);
+    expect(await dialog.findByText("4 trouvés, 3 refusé(s)")).toBeVisible();
+    expect(dialog.getByText("Absent du dossier")).toBeVisible();
+  });
+
   it.each<[FolderProblem, string]>([
     ["no_account_export", "Absent du dossier"],
     ["no_account_group_report", "Absent du dossier"],

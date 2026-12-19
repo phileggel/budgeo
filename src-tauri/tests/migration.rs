@@ -2699,6 +2699,41 @@ async fn test_imv_s5_imp020_every_problem_of_the_folder_is_named_at_once() {
 }
 
 #[tokio::test]
+async fn test_imv090_imp090_a_folder_that_lacks_a_file_counts_every_refused_export() {
+    let core = started().await;
+    let dir = folder();
+    for (file, account) in [("Courant", "Courant"), ("PEL", "PEL"), ("Long", LONG_NAME)] {
+        let name = format!("{file}.xml");
+        write(dir.path(), &name, &export(account, &["01/01/2003"]));
+    }
+    write(dir.path(), "Abîmé.xml", "<EXTRAIT>\n<OPERATIONS>");
+    let long_group = "G".repeat(101);
+    let groups: &[(&str, &[&str])] = &[("Banques", &["Courant"]), (&long_group, &["PEL"])];
+    write(dir.path(), "classeurs.txt", &report(groups));
+    let complete = core.preview(dir.path()).await;
+    assert_eq!(
+        (complete.account_export_count, complete.refused_export_count),
+        (4, 3)
+    );
+    std::fs::remove_file(dir.path().join("tiers.csv")).unwrap();
+    let Err(MigrationError::FolderUnusable {
+        problems,
+        account_export_count,
+        refused_export_count,
+        refused,
+    }) = core.run(dir.path()).await
+    else {
+        panic!("the folder is not refused");
+    };
+    assert_eq!(problems, [FolderProblem::NoPayeeExport]);
+    assert_eq!((account_export_count, refused_export_count), (4, 3));
+    // Each export once, with its reason; not the account group, which is no export.
+    let mut refused: Vec<_> = refused.into_iter().map(|r| r.what).collect();
+    refused.sort();
+    assert_eq!(refused, ["Abîmé", "PEL", LONG_NAME]);
+}
+
+#[tokio::test]
 async fn test_imv_s22_imp020_a_folder_none_of_whose_exports_can_be_brought_is_refused() {
     let core = started().await;
     in_use(&core).await;

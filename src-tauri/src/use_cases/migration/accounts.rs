@@ -81,28 +81,38 @@ pub(super) fn tried(
     Ok((book, placed.map(|(id, e)| (id, e.name)).collect()))
 }
 
-/// The account exports read that make the folder unusable (IMP-020).
-pub(super) struct UnusableExports {
-    pub problem: FolderProblem,
+/// What the migration could do with the account exports read, whatever else the folder lacks.
+#[derive(Default)]
+pub(super) struct TriedExports {
+    /// Why they make the folder unusable (IMP-020); none when one brings a transaction.
+    pub problem: Option<FolderProblem>,
     /// The refusals to show: the exports', or also the accounts' and the account groups' (IMV-540).
     pub refused: Vec<MigrationRefusal>,
     /// How many of the exports the migration cannot bring (IMV-090).
     pub unplaced: usize,
 }
 
-/// IMP-020, IMP-090: whether the account exports read make the folder unusable:
-/// the migration can create the account of none of them, or those it can create have no
-/// transaction. None when one brings a transaction. The names are tried on a book of their
-/// own, whose account groups are those of the report, when it was read.
-pub(super) fn unusable_exports(
+/// IMV-090: how many of the account exports read have no account among those created.
+pub(super) fn unplaced_count<'a>(
+    exports: &[AccountExport],
+    created: impl Iterator<Item = &'a str>,
+) -> usize {
+    let created: HashSet<String> = created.map(name_key_of).collect();
+    let exports = exports.iter();
+    exports
+        .filter(|export| !created.contains(&name_key_of(&export.name)))
+        .count()
+}
+
+/// IMP-020, IMP-090: tries the account exports read on a book of their own, whose account groups
+/// are those of the report, when it was read.
+pub(super) fn tried_exports(
     exports: &[AccountExport],
     report: &[ReportGroup],
     language: Language,
     today: Date,
-) -> Option<UnusableExports> {
+) -> TriedExports {
     let mut result = MigrationResult::default();
-    let names: HashSet<String> = exports.iter().map(|e| name_key_of(&e.name)).collect();
-    let of_an_export = |name: &str| names.contains(&name_key_of(name));
     let given = GivenAccounts {
         read: ReadExports {
             exports: exports.to_vec(),
@@ -119,34 +129,31 @@ pub(super) fn unusable_exports(
         |_| {},
         &mut result,
     );
-    match planned {
+    // A creation that failed is the migration's to report (IMP-200).
+    let Ok(PlannedAccounts { placed, .. }) = planned else {
+        return TriedExports::default();
+    };
+    let unplaced = unplaced_count(exports, placed.iter().map(|(_, e)| e.name.as_str()));
+    let problem = if unplaced == exports.len() {
         // An account the report lists with no export makes no export usable.
-        Ok(planned) if !planned.placed.iter().any(|(_, e)| of_an_export(&e.name)) => {
-            result.refused.retain(|refused| of_an_export(&refused.what));
-            Some(UnusableExports {
-                problem: FolderProblem::NoUsableAccountExport,
-                refused: result.refused,
-                unplaced: exports.len(),
-            })
-        }
-        // An account with no export has no transaction. IMV-540 shows every refusal, an account
-        // group's too: it can be why an export that holds transactions is not brought.
-        Ok(planned)
-            if planned
-                .placed
-                .iter()
-                .all(|(_, e)| e.transactions.is_empty()) =>
-        {
-            let placed = planned.placed.iter();
-            let placed = placed.filter(|(_, e)| of_an_export(&e.name)).count();
-            Some(UnusableExports {
-                problem: FolderProblem::NoTransaction,
-                refused: result.refused,
-                unplaced: exports.len() - placed,
-            })
-        }
-        // A creation that failed is the migration's to report (IMP-200).
-        _ => None,
+        Some(FolderProblem::NoUsableAccountExport)
+    } else if placed.iter().all(|(_, e)| e.transactions.is_empty()) {
+        // An account with no export has no transaction.
+        Some(FolderProblem::NoTransaction)
+    } else {
+        None
+    };
+    let mut refused = result.refused;
+    // IMV-540 shows every refusal, an account group's too: it can be why an export that holds
+    // transactions is not brought.
+    if problem != Some(FolderProblem::NoTransaction) {
+        let names: HashSet<String> = exports.iter().map(|e| name_key_of(&e.name)).collect();
+        refused.retain(|refused| names.contains(&name_key_of(&refused.what)));
+    }
+    TriedExports {
+        problem,
+        refused,
+        unplaced,
     }
 }
 

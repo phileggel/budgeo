@@ -1,13 +1,12 @@
 //! The migration's preview (IMP-018): what it would bring, and what Budgeo holds, saving nothing.
 
-use std::collections::HashSet;
 use std::path::Path;
 
 use jiff::civil::Date;
 use serde::Serialize;
 use specta::Type;
 
-use super::accounts::proposed_group;
+use super::accounts::{proposed_group, unplaced_count};
 use super::answers::{MigrationAnswers, Settled, settle};
 use super::categories::other_names;
 use super::reading::folder::{ReadFolder, read_files, read_folder};
@@ -16,7 +15,7 @@ use super::wordings::PreviewWording;
 use super::{
     Bringing, Domains, MigrationError, MigrationProgress, MigrationResult, count_of, stage,
 };
-use crate::context::accounts::domain::{AccountBook, Amount, Language, name_key_of};
+use crate::context::accounts::domain::{AccountBook, Amount, Language};
 use crate::context::accounts::repository::AccountsRepository;
 use crate::context::categories::domain::Kind;
 use crate::context::categories::repository::CategoriesRepository;
@@ -185,14 +184,9 @@ where
     // The plan is dropped unsaved.
     let staged = stage(&domains, bringing, language, today, true, |_| {}).await?;
     // Those refused as they were read, then those whose account is (IMP-030, IMP-090).
-    let brought: HashSet<String> = staged
-        .brought
-        .iter()
-        .map(|account| name_key_of(&account.account_name))
-        .collect();
-    let exports = read.folder.exports.iter();
-    let unplaced = exports.filter(|export| !brought.contains(&name_key_of(&export.name)));
-    let refused_export_count = count_of(read.folder.refused.len() + unplaced.count());
+    let brought = staged.brought.iter().map(|a| a.account_name.as_str());
+    let unplaced = unplaced_count(&read.folder.exports, brought);
+    let refused_export_count = count_of(read.folder.refused.len() + unplaced);
     let (other_expenses, other_income) = other_names(language);
     Ok(MigrationPreview {
         account_export_count,
