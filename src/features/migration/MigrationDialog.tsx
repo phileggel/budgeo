@@ -160,8 +160,11 @@ function Progress({ progress }: { progress: MigrationProgress | null }) {
   const count = progress?.count ?? 0;
   return (
     <>
-      <p role="status">{t("migration.progress", { count: done, total: count })}</p>
+      <p id="migration-progress" role="status">
+        {t("migration.progress", { count: done, total: count })}
+      </p>
       <progress
+        id="migration-progress-bar"
         aria-label={t("migration.progressLabel")}
         className="h-1.5 w-full appearance-none overflow-hidden rounded-full bg-surface-2 [&::-moz-progress-bar]:bg-accent [&::-webkit-progress-bar]:bg-surface-2 [&::-moz-progress-bar]:rounded-full [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-accent"
         value={done}

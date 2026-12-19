@@ -43,8 +43,9 @@ pub async fn choose_migration_folder(
         tracing::warn!(target: logging::MIGRATION, "the folder chosen is not a folder of the disk");
         return Ok(None);
     };
-    folder.choose(path.clone());
-    Ok(Some(path.display().to_string()))
+    let shown = path.display().to_string();
+    folder.choose(path);
+    Ok(Some(shown))
 }
 
 /// What the migration of the chosen folder would bring (IMP-018), sending how many account
