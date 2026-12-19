@@ -261,7 +261,9 @@ export type FolderProblem =
 /**  The folder does not exist or cannot be read. */
 "folder_unreadable" | "no_account_export" | 
 /**  It holds account exports, and the migration can bring none of them. */
-"no_usable_account_export" | "no_account_group_report" | "several_account_group_reports" | 
+"no_usable_account_export" | 
+/**  No account export the migration can bring holds a transaction. */
+"no_transaction" | "no_account_group_report" | "several_account_group_reports" | 
 /**  The account group report has no column headings. */
 "account_group_report_unreadable" | "no_category_report" | "several_category_reports" | 
 /**  The category report holds a line the migration cannot read. */
@@ -318,10 +320,10 @@ export type MigrationAnswers = {
  */
 export type MigrationError = 
 /**
- *  Every problem of the folder, with the account exports it holds and those refused
- *  (IMP-020).
+ *  Every problem of the folder, with the account exports it holds, those of them that are
+ *  refused, and what is refused (IMP-020).
  */
-{ code: "folder_unusable"; problems: FolderProblem[]; account_export_count: number; refused: MigrationRefusal[] } | 
+{ code: "folder_unusable"; problems: FolderProblem[]; account_export_count: number; refused_export_count: number; refused: MigrationRefusal[] } | 
 /**  A file of the folder is no longer what the preview read, or no preview read it (IMP-022). */
 { code: "folder_changed" } | 
 /**  Budgeo is not empty, and the owner did not confirm that it is emptied (IMP-014). */
@@ -366,6 +368,8 @@ export type MigrationPreview = {
 	listed_accounts: string[],
 	/**  The account groups Budgeo would hold, in order (IMP-365). */
 	account_groups: string[],
+	/**  The one of them a new investment starts with (IMV-420). */
+	proposed_account_group: string,
 	/**  The categories Budgeo would hold, in the tree's order (IMP-370). */
 	categories: PreviewCategory[],
 	/**  The names of IMP-285's categories, whether Budgeo would hold them or not. */

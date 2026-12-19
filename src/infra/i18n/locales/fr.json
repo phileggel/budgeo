@@ -237,6 +237,7 @@
     "severalInFolder": "Plusieurs dans le dossier",
     "addFiles": "Ajoutez ou refaites les fichiers signalés, puis choisissez de nouveau le dossier.",
     "noUsable": "Aucun des exports de compte ne peut être migré.",
+    "noTransaction": "Aucun export de compte pouvant être migré ne contient de transaction.",
     "progressLabel": "Avancement",
     "reading_one": "Lecture du dossier… {{count}} compte sur {{total}}.",
     "reading_other": "Lecture du dossier… {{count}} comptes sur {{total}}.",

@@ -42,7 +42,8 @@ export const PREVIEW: MigrationPreview = {
   choices: [],
   wordings: [],
   listed_accounts: ["PEA"],
-  account_groups: ["Banque", "Placements"],
+  account_groups: ["Banque", "Placements", "À classer"],
+  proposed_account_group: "Placements",
   categories: [
     { name: "Sorties", kind: "expense", path: ["Loisirs", "Sorties"] },
     { name: "Autres dépenses", kind: "expense", path: ["Autres dépenses"] },

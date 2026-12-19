@@ -1,6 +1,6 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-010, ACC-015, ACC-030, ACC-165, ACC-167, ACC-325 to ACC-360, ACC-390 to ACC-420), `core/transactions.md` (TRX-010, TRX-245), `core/migration.md` (IMP-010 to IMP-395), `surfaces/frontend/migration.md` (IMV-020, IMV-070, IMV-510), `surfaces/frontend/accounts.md` (ACV-580 to ACV-730), `surfaces/frontend/transactions.md` (TRV-340), `surfaces/frontend/common.md` (UXC-190, UXC-320), ADR-002, #86, #94, #84, #85, #116, #117, #131, #143, #138, #139, #140, #141, #151, #150, #166, #155, #210
+> Last updated by: `core/accounts.md` (ACC-010, ACC-015, ACC-030, ACC-165, ACC-167, ACC-325 to ACC-360, ACC-390 to ACC-420), `core/transactions.md` (TRX-010, TRX-245), `core/migration.md` (IMP-010 to IMP-395), `surfaces/frontend/migration.md` (IMV-020, IMV-070, IMV-420, IMV-510, IMV-540), `surfaces/frontend/accounts.md` (ACV-580 to ACV-730), `surfaces/frontend/transactions.md` (TRV-340), `surfaces/frontend/common.md` (UXC-190, UXC-320), ADR-002, #86, #94, #84, #85, #116, #117, #131, #143, #138, #139, #140, #141, #151, #150, #166, #155, #210, #216
 
 ## Commands
 
@@ -122,7 +122,8 @@
   `choices: Vec<PreviewChoice>`, the moves the owner is asked about (IMP-390), and
   `wordings: Vec<PreviewWording>` (IMP-340), both with those already answered;
   `listed_accounts: Vec<String>`, the accounts a wording can be attached to (IMP-360);
-  `account_groups: Vec<String>`, in order (IMP-365), and
+  `account_groups: Vec<String>`, in order (IMP-365), `proposed_account_group: String`, the one of
+  them a new investment starts with (IMV-420), and
   `categories: Vec<PreviewCategory>`, in the tree's order (IMP-370), those Budgeo would hold;
   `other_expenses: String` and `other_income: String`, the names of IMP-285's categories; `holdings: Option<Holdings>`, none when Budgeo is empty (IMP-012).
 - **`PreviewAccount`**: `account_name: String`, `transaction_count: u32`.
@@ -177,9 +178,11 @@
     (IMV-070), or, for `preview_migration_answers`, no preview read the one chosen (for
     `migrate_former_software`, that is `folder_changed`);
   - `folder_unusable`, with `problems: Vec<FolderProblem>`, every one of them (IMP-020),
-    `account_export_count: u32`, the account exports the folder holds, and `refused:
-    Vec<MigrationRefusal>`, every one of them that is refused, whatever the problems; empty
-    when the folder cannot be read or holds no account export;
+    `account_export_count: u32`, the account exports the folder holds,
+    `refused_export_count: u32`, those of them that are refused, and `refused:
+    Vec<MigrationRefusal>`, why, for every one of them, whatever the problems; empty
+    when the folder cannot be read or holds no account export; with `no_transaction`, the
+    accounts and the account groups refused too (IMV-540);
   - `folder_changed` (IMP-022); `not_empty` (IMP-014);
   - `new_account_refused`, with `refusals: Vec<NewAccountRefusal>`, every refused one of those
     a wording is attached to (IMP-365);
@@ -190,7 +193,7 @@
 - **`NewAccountRefusal`** (IMP-365): `new_account: u32`, its index in `new_accounts`, from 0, and
   `refusal: Refusal`, why ACC-020 refuses its name.
 - **`FolderProblem`** (IMP-020): `folder_unreadable`, `no_account_export`,
-  `no_usable_account_export`, `no_account_group_report`, `several_account_group_reports`,
+  `no_usable_account_export`, `no_transaction`, `no_account_group_report`, `several_account_group_reports`,
   `account_group_report_unreadable`, `no_category_report`, `several_category_reports`,
   `category_report_unreadable`, `no_payee_export`, `several_payee_exports`,
   `payee_export_unreadable`, `not_a_payee_export`.
@@ -432,3 +435,6 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
   removed; `MigrationResult` gains `investments`; the refusals `new_account_refused` and
   `unknown_answer`, from `core/migration.md` (IMP-285, IMP-315, IMP-330 to IMP-395) and
   `surfaces/frontend/migration.md` (IMV-510) (#210).
+- 2026-12-19 — `FolderProblem` gains `no_transaction`, `folder_unusable`
+  `refused_export_count`, and `MigrationPreview` `proposed_account_group`, from `core/migration.md` (IMP-020) and
+  `surfaces/frontend/migration.md` (IMV-420, IMV-540) (#216).

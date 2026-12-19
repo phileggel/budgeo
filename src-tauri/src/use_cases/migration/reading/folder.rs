@@ -18,7 +18,7 @@ use super::reports::{
 };
 use crate::context::accounts::domain::{Language, name_key_of};
 use crate::logging;
-use crate::use_cases::migration::accounts::none_usable;
+use crate::use_cases::migration::accounts::unusable_exports;
 use crate::use_cases::migration::transactions::invalid_transaction;
 use crate::use_cases::migration::{
     FolderProblem, MigrationError, MigrationProgress, MigrationRefusal, MigrationRefusalReason,
@@ -282,18 +282,21 @@ pub(in crate::use_cases::migration) fn read_folder(
             FolderProblem::AccountGroupReportUnreadable,
         ],
     );
-    let unnamed = none_usable(
+    let unusable = unusable_exports(
         &exports,
         report.as_deref().unwrap_or_default(),
         language,
         today,
     );
+    let mut refused_count = refused.len();
     if no_export {
         problems.push(FolderProblem::NoAccountExport);
         refused.clear();
-    } else if let Some(unnamed) = unnamed {
-        problems.push(FolderProblem::NoUsableAccountExport);
-        refused.extend(unnamed);
+        refused_count = 0;
+    } else if let Some(unusable) = unusable {
+        problems.push(unusable.problem);
+        refused.extend(unusable.refused);
+        refused_count += unusable.unplaced;
     }
     let categories = one_of(
         &category_reports,
@@ -321,6 +324,7 @@ pub(in crate::use_cases::migration) fn read_folder(
         _ => Err(MigrationError::FolderUnusable {
             problems,
             account_export_count: if no_export { 0 } else { count },
+            refused_export_count: u32::try_from(refused_count).unwrap_or(u32::MAX),
             refused,
         }),
     }
@@ -375,6 +379,7 @@ fn unreadable_folder(error: std::io::Error) -> MigrationError {
     MigrationError::FolderUnusable {
         problems: vec![FolderProblem::FolderUnreadable],
         account_export_count: 0,
+        refused_export_count: 0,
         refused: Vec::new(),
     }
 }

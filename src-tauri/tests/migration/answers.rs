@@ -94,7 +94,7 @@ impl Core {
         result
     }
 
-    async fn account(&self, name: &str) -> (String, AccountOverview) {
+    pub(super) async fn account(&self, name: &str) -> (String, AccountOverview) {
         let overview = self.accounts.accounts(&Default::default()).await.unwrap();
         overview
             .account_groups
@@ -549,6 +549,12 @@ async fn test_imp070_imp080_an_account_to_sort_stays_closed_beside_a_new_investm
     let asked = core.asked(&dir, &answers).await.unwrap();
     let last_group = asked.account_groups.last().unwrap();
     assert_eq!(last_group, "À classer");
+    // IMV-S26, IMV-420: the last one but it.
+    let count = asked.account_groups.len();
+    assert_eq!(
+        asked.proposed_account_group,
+        asked.account_groups[count - 2]
+    );
     let result = core.answered(&dir, &answers).await;
     assert_eq!(result.accounts_to_sort, 1);
     let (_, old) = core.account("Ancien").await;

@@ -49,8 +49,19 @@ function previews(preview: MigrationPreview) {
   gateway.previewMigrationAnswers.mockResolvedValue(ok(preview));
 }
 
-const unusable = (problems: FolderProblem[], count = 1, refused: MigrationRefusal[] = []) =>
-  failed({ code: "folder_unusable", problems, account_export_count: count, refused });
+const unusable = (
+  problems: FolderProblem[],
+  count = 1,
+  refused: MigrationRefusal[] = [],
+  refusedExports = refused.length,
+) =>
+  failed({
+    code: "folder_unusable",
+    problems,
+    account_export_count: count,
+    refused_export_count: refusedExports,
+    refused,
+  });
 
 const HELD = { ...PREVIEW, holdings: { account_count: 3, transaction_count: 40 } };
 
@@ -195,6 +206,31 @@ describe("the migration's first step", () => {
     ).toBeVisible();
     expect(dialog.getByText("Abîmé")).toBeVisible();
     expect(dialog.getByText("1 trouvé, 1 refusé(s)")).toBeVisible();
+    expect(dialog.getByRole("button", { name: "Continuer" })).toBeDisabled();
+  });
+
+  it("IMV-S25, IMV-540: with no transaction to bring, the owner cannot go on", async () => {
+    gateway.previewMigration.mockResolvedValue(
+      unusable(
+        ["no_transaction"],
+        2,
+        [
+          { what: "Vieux groupe", at: null, reason: { code: "name_too_long" } },
+          { what: "PEL", at: null, reason: { code: "account_group_refused" } },
+        ],
+        1,
+      ),
+    );
+    const dialog = await opened();
+    await browsed(dialog);
+    expect(
+      await dialog.findByText(
+        "Aucun export de compte pouvant être migré ne contient de transaction.",
+      ),
+    ).toBeVisible();
+    expect(dialog.getByText("Vieux groupe")).toBeVisible();
+    // IMV-090: one export is refused; the account group is not one.
+    expect(dialog.getByText("2 trouvés, 1 refusé(s)")).toBeVisible();
     expect(dialog.getByRole("button", { name: "Continuer" })).toBeDisabled();
   });
 

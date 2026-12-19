@@ -212,12 +212,13 @@ describe("the step of the transfers with one side", () => {
     expect(dialog.getByRole("combobox", { name: "Ce qu'est B" })).toHaveValue("plain");
   });
 
-  it("IMV-S9, IMV-360, IMV-410, IMV-420: a new investment serves several wordings", async () => {
+  it("IMV-S9, IMV-S26, IMV-360, IMV-410, IMV-420: a new investment serves several wordings", async () => {
     const dialog = await asked();
     choose(dialog, PENSION, "Nouveau placement…");
     const name = dialog.getByRole("textbox", { name: "Nom du placement" });
     expect(name).toHaveValue("RETRAITE");
     expect(dialog.getByRole("combobox", { name: "Groupe" })).toHaveValue("Placements");
+    expect(dialog.getByRole("option", { name: "À classer" })).toBeInTheDocument();
     fireEvent.change(name, { target: { value: "Retraite" } });
     choose(dialog, "Ce qu'est AMIS", "Placement : Retraite");
     await onTo(dialog, REVIEW);
