@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use jiff::civil::Date;
 
 use super::*;
+use crate::context::accounts::domain::*;
 use crate::context::accounts::error::{AccountsError, EntityKind, Refusal};
 
 fn day(y: i16, m: i8, d: i8) -> Date {
