@@ -343,8 +343,8 @@ export type MigrationError =
  */
 { code: "storage_failure" };
 
-/**  Where a refused category or payee is: its line in its file, from 1 (IMP-135). */
-export type MigrationLine = { file: "category_report"; line: number } | { file: "payee_export"; line: number };
+/**  Where a refused payee is: its line in its file, from 1 (IMP-135). */
+export type MigrationLine = { file: "payee_export"; line: number };
 
 /**
  *  What the migration of the folder would do with the owner's answers so far (IMP-018), and what
@@ -390,8 +390,8 @@ export type MigrationProgress = {
 
 /**
  *  One thing the migration refused: an account export by its own name (IMP-040), or an account, an
- *  account group, a category or a payee by its name, as read; a category or a payee whose name
- *  is empty also by its line (IMP-135).
+ *  account group, a category or a payee by its name, as read; a payee whose name is empty also
+ *  by its line (IMP-135).
  */
 export type MigrationRefusal = {
 	what: string,

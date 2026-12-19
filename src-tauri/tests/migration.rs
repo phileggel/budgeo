@@ -974,6 +974,38 @@ async fn test_imp150_categories_are_created_at_their_place_in_the_report_order()
 }
 
 #[tokio::test]
+async fn test_imv_s27_imp155_imp157_a_category_with_no_name_comes_with_a_generated_one() {
+    let core = started().await;
+    let dir = folder();
+    write(
+        dir.path(),
+        "Courant.xml",
+        &export("Courant", &["01/01/2003"]),
+    );
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Courant", &["Courant"])]),
+    );
+    write(
+        dir.path(),
+        "Liste des rubriques.txt",
+        &category_report(&[
+            (1, "Maison", "Dépense"),
+            (1, "", "Dépense"),
+            (2, "Loyer", "Dépense"),
+        ]),
+    );
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(result.refused, []);
+    let tree = core.categories.categories().await.unwrap();
+    let node = |name: &str| tree.iter().find(|c| c.name == name).unwrap().clone();
+    let house = Some(node("Maison").category_id);
+    assert_eq!(node("Maison_01").category_group_id, house);
+    assert_eq!(node("Loyer").category_group_id, house);
+}
+
+#[tokio::test]
 async fn test_imv_s18_categories_prepared_in_advance_are_kept_and_matched() {
     let core = started().await;
     let (house, _) = core

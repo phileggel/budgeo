@@ -14,8 +14,10 @@ pub type Outcome<T> = Result<(T, Vec<Fact>), CategoriesError>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unrestorable(pub &'static str);
 
-const NAME_MAX: usize = 100;
-const DEEPEST: u32 = 4;
+/// The most characters a name has (CAT-010).
+pub const NAME_MAX: usize = 100;
+/// The deepest level (CAT-030).
+pub const DEEPEST: u32 = 4;
 
 /// Where a category goes: at the top of a kind, or under another category (CAT-040, CAT-080).
 /// An unknown field is rejected before the command runs, as the boundary's argument error.

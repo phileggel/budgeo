@@ -38,8 +38,8 @@ pub enum MigrationRefusalReason {
 }
 
 /// One thing the migration refused: an account export by its own name (IMP-040), or an account, an
-/// account group, a category or a payee by its name, as read; a category or a payee whose name
-/// is empty also by its line (IMP-135).
+/// account group, a category or a payee by its name, as read; a payee whose name is empty also
+/// by its line (IMP-135).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 pub struct MigrationRefusal {
     pub what: String,
@@ -47,16 +47,16 @@ pub struct MigrationRefusal {
     pub reason: MigrationRefusalReason,
 }
 
-/// Where a refused category or payee is: its line in its file, from 1 (IMP-135).
+/// Where a refused payee is: its line in its file, from 1 (IMP-135).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
 #[serde(tag = "file", rename_all = "snake_case")]
 pub enum MigrationLine {
-    CategoryReport { line: u32 },
     PayeeExport { line: u32 },
 }
 
 impl MigrationRefusal {
-    /// An account export, an account or an account group refused: named by its name alone.
+    /// An account export, an account, an account group or a category refused: named by its name
+    /// alone.
     pub(super) fn named(what: String, reason: MigrationRefusalReason) -> Self {
         Self {
             what,
@@ -65,7 +65,7 @@ impl MigrationRefusal {
         }
     }
 
-    /// A category or a payee refused: by its line too when its name is empty (IMP-135).
+    /// A payee refused: by its line too when its name is empty (IMP-135).
     pub(super) fn placed(
         what: String,
         line: MigrationLine,

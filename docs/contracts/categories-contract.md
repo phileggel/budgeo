@@ -1,6 +1,6 @@
 # Categories contract
 
-> Last updated by: `core/categories.md` (CAT-040, CAT-070, CAT-080, CAT-090, CAT-130, CAT-140), `core/migration.md` (IMP-016, IMP-020, IMP-150, IMP-280, IMP-285), ADR-002, #86, #94, #84, #151, #185, #166, #210
+> Last updated by: `core/categories.md` (CAT-040, CAT-070, CAT-080, CAT-090, CAT-130, CAT-140), `core/migration.md` (IMP-016, IMP-020, IMP-150, IMP-155, IMP-157, IMP-280, IMP-285), ADR-002, #86, #94, #84, #151, #185, #166, #210, #211
 
 ## Commands
 
@@ -80,13 +80,16 @@ contract) reads for the category tree. In Windows-1252.
   headings (the line that starts with `Libellé`) are the tree, except blank lines and the
   page's number (`Page` and digits). A line starts with the category's name, up to its first
   run of two blanks, and holds its kind's word: `Dépense` (expense) or `Recette` (income).
-- **Its tree**: the report's distinct indentations, from the least, are the levels: the least
-  indented lines are the two kinds (`DÉPENSES`, `REVENUS`), not categories; the next are
-  level 1, and so on. A category of level 1 goes at the top of the kind its own line's word
-  gives; a deeper one under the nearest category above it one level up (IMP-150).
+  A line that starts with its kind's word and holds no other is a category with no name, whose
+  indentation says nothing: IMP-155 names it and IMP-157 places it.
+- **Its tree**: the distinct indentations of the lines that have a name, from the least, are
+  the levels: the least indented lines are the two kinds (`DÉPENSES`, `REVENUS`), not
+  categories; the next are level 1, and so on. A category of level 1 goes at the top of the
+  kind its own line's word gives, or, with no name, of the kind of the line above that names it
+  (IMP-157); a deeper one under the nearest category above it one level up (IMP-150).
 - **Unreadable** (IMP-020, `category_report_unreadable`): no page has column headings, a line
-  holds no kind's word, the first line is not a kind, or a line is more than one level below
-  the one above it.
+  holds no kind's word, the first line is not a kind or has no name, or a line is more than one
+  level below the one above it.
 
 ## Events
 
@@ -128,3 +131,5 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
   the event `budgeo_emptied`, from `core/migration.md` (IMP-016) (#166).
 - 2026-12-19 — `category_created` cites IMP-285, the categories of what has none, from
   `core/migration.md` (IMP-285) (#210).
+- 2026-12-19 — the category report's lines with no name, from `core/migration.md` (IMP-155, IMP-157)
+  (#211).

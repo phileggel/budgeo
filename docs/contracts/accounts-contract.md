@@ -1,6 +1,6 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-010, ACC-015, ACC-030, ACC-165, ACC-167, ACC-325 to ACC-360, ACC-390 to ACC-420), `core/transactions.md` (TRX-010, TRX-245), `core/migration.md` (IMP-010 to IMP-395), `surfaces/frontend/migration.md` (IMV-020, IMV-070, IMV-420, IMV-510, IMV-540), `surfaces/frontend/accounts.md` (ACV-580 to ACV-730), `surfaces/frontend/transactions.md` (TRV-340), `surfaces/frontend/common.md` (UXC-190, UXC-320), ADR-002, #86, #94, #84, #85, #116, #117, #131, #143, #138, #139, #140, #141, #151, #150, #166, #155, #210, #216
+> Last updated by: `core/accounts.md` (ACC-010, ACC-015, ACC-030, ACC-165, ACC-167, ACC-325 to ACC-360, ACC-390 to ACC-420), `core/transactions.md` (TRX-010, TRX-245), `core/migration.md` (IMP-010 to IMP-395), `surfaces/frontend/migration.md` (IMV-020, IMV-070, IMV-420, IMV-510, IMV-540), `surfaces/frontend/accounts.md` (ACV-580 to ACV-730), `surfaces/frontend/transactions.md` (TRV-340), `surfaces/frontend/common.md` (UXC-190, UXC-320), ADR-002, #86, #94, #84, #85, #116, #117, #131, #143, #138, #139, #140, #141, #151, #150, #166, #155, #210, #216, #211
 
 ## Commands
 
@@ -162,10 +162,9 @@
   two accounts that became an expense or an income), `refused: Vec<MigrationRefusal>`.
 - **`MigrationRefusal`**: `what: String`, an account export by its file's name without its
   extension (IMP-040, IMP-135), or an account, an account group, a category or a payee by its
-  name; `at: Option<MigrationLine>`, set for a category or a payee whose name is empty, none
-  otherwise (IMP-135); `reason: MigrationRefusalReason`.
-- **`MigrationLine`**, by its `file`: `category_report` with `line: u32`, a category's line in
-  the category report; `payee_export` with `line: u32`, the line where a payee's row starts in
+  name; `at: Option<MigrationLine>`, set for a payee whose name is empty, none otherwise
+  (IMP-135); `reason: MigrationRefusalReason`.
+- **`MigrationLine`**, by its `file`: `payee_export` with `line: u32`, the line where a payee's row starts in
   the payee export (IMP-135).
 - **`MigrationRefusalReason`**, by its `code`: `unreadable` with `line: u32`, `file_unreadable`,
   `not_an_account_export` (IMP-030), `name_repeated` (IMP-060), `invalid_transaction` with
@@ -436,5 +435,7 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
   `unknown_answer`, from `core/migration.md` (IMP-285, IMP-315, IMP-330 to IMP-395) and
   `surfaces/frontend/migration.md` (IMV-510) (#210).
 - 2026-12-19 — `FolderProblem` gains `no_transaction`, `folder_unusable`
-  `refused_export_count`, and `MigrationPreview` `proposed_account_group`, from `core/migration.md` (IMP-020) and
+  gains `refused_export_count`, and `MigrationPreview` gains `proposed_account_group`, from `core/migration.md` (IMP-020) and
   `surfaces/frontend/migration.md` (IMV-420, IMV-540) (#216).
+- 2026-12-19 — `MigrationLine` loses `category_report`: a category with no name is given one, from
+  `core/migration.md` (IMP-135, IMP-155) (#211).
