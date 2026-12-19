@@ -67,7 +67,7 @@ export function KeyTip({
         <span
           ref={tip}
           role="tooltip"
-          className={`absolute z-30 flex items-center gap-2 rounded-ui border border-line-strong bg-surface-2 px-2 py-1 text-xs whitespace-nowrap text-text shadow-lg ${flip.up ? "bottom-full mb-1" : "top-full mt-1"} ${flip.left ? "right-0" : "left-0"}`}
+          className={`absolute z-30 flex items-center gap-2 rounded-ui bg-tip px-2 py-1 text-small whitespace-nowrap text-on-tip shadow-lg ${flip.up ? "bottom-full mb-1" : "top-full mt-1"} ${flip.left ? "right-0" : "left-0"}`}
         >
           {label}
           <span className="flex gap-0.5">

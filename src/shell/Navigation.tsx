@@ -1,3 +1,4 @@
+import { Landmark, Shapes, Users } from "lucide-react";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useDialogOpen } from "../ui/Dialog";
@@ -7,9 +8,21 @@ import { KEEPS_SHELL_KEYS } from "../ui/shortcuts";
 
 /** The views the navigation lists, in order, each with its key (SHV-200). */
 export const VIEWS = [
-  { id: "accounts", label: "shell.accounts", key: "1", codes: ["Digit1", "Numpad1"] },
-  { id: "categories", label: "shell.categories", key: "2", codes: ["Digit2", "Numpad2"] },
-  { id: "payees", label: "shell.payees", key: "3", codes: ["Digit3", "Numpad3"] },
+  {
+    id: "accounts",
+    label: "shell.accounts",
+    key: "1",
+    codes: ["Digit1", "Numpad1"],
+    Icon: Landmark,
+  },
+  {
+    id: "categories",
+    label: "shell.categories",
+    key: "2",
+    codes: ["Digit2", "Numpad2"],
+    Icon: Shapes,
+  },
+  { id: "payees", label: "shell.payees", key: "3", codes: ["Digit3", "Numpad3"], Icon: Users },
 ] as const;
 
 export type ViewId = (typeof VIEWS)[number]["id"];
@@ -61,8 +74,9 @@ export function Navigation({
               type="button"
               aria-current={on ? "page" : undefined}
               onClick={() => onShow(view.id)}
-              className={`w-full rounded-ui px-2 py-1.5 text-left ${on ? "bg-accent-soft font-semibold text-accent" : "text-text hover:bg-surface-2"}`}
+              className={`flex h-row w-full items-center gap-2.5 rounded-ui px-2.5 text-left ${on ? "bg-nav font-semibold text-white" : "text-text hover:bg-bg-hover"}`}
             >
+              <view.Icon aria-hidden size={16} />
               {t(view.label)}
             </PlainButton>
           </KeyTip>

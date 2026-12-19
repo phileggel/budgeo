@@ -118,15 +118,13 @@ export function Dialog({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={keep}
-        className={`${widths[size]} rounded-ui border border-line-strong bg-surface text-text shadow-xl`}
+        className={`raised ${widths[size]} rounded-dialog bg-raised text-text shadow-2xl`}
       >
-        <h2 id={titleId} className="border-b border-line px-4 py-3 text-[15px] font-semibold">
+        <h2 id={titleId} className="px-6 pt-5 pb-1 text-[17px] font-semibold">
           {title}
         </h2>
-        <div className="flex flex-col gap-3 px-4 py-4">{children}</div>
-        <div className="flex items-center justify-end gap-2 border-t border-line px-4 py-3">
-          {actions}
-        </div>
+        <div className="flex flex-col gap-3 px-6 py-3">{children}</div>
+        <div className="flex items-center justify-end gap-2 px-6 pt-3 pb-5">{actions}</div>
       </div>
     </div>
   );

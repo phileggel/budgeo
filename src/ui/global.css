@@ -1,65 +1,110 @@
 @import "tailwindcss";
 
-/* Graphite, Budgeo's design system (#16; budgeo-design@cdd78fc/proposals/16): cool greys,
-   one amber accent, Geist and Geist Mono, 28 px rows. The theme follows the system's. */
+/* Cobalt, Budgeo's design system (#173; budgeo-design@01bc1bb/proposals/173): cobalt blues on
+   a pale blue ground, Onest, 32 px rows, round buttons. The theme follows the system's. */
 :root {
   color-scheme: light dark;
-  --bg: #f3f3f4;
+  --bg: #dfe7f7;
+  --bg-hover: #cfdbf4;
   --surface: #ffffff;
-  --surface-2: #ebebed;
-  --line: #e3e3e6;
-  --line-strong: #cdcdd3;
-  --text: #17171a;
-  --muted: #6f6f78;
-  --accent: #b45309;
+  --raised: #ffffff;
+  --field: #eff3fb;
+  --surface-2: #f0f4fc;
+  --line: #e6ebf6;
+  --line-strong: #cad5ec;
+  --mark: #8c9abb;
+  --text: #0c1a3a;
+  --muted: #56648a;
+  --accent: #1746e0;
   --on-accent: #ffffff;
-  --accent-soft: #fcefd9;
-  --positive: #15803d;
-  --negative: #b91c1c;
+  --ring: #1746e033;
+  --accent-soft: #dfe8ff;
+  --nav: #1746e0;
+  --band: #1746e0;
+  --positive: #0a7350;
+  --negative: #c2224a;
   --on-negative: #ffffff;
-  --scrim: rgb(0 0 0 / 0.35);
+  --scrim: rgb(12 26 58 / 0.36);
+  --tip: #0c1a3a;
+  --on-tip: #ffffff;
+  /* On the band. */
+  --on-band: #ffffff;
+  --on-band-muted: #dbe5ff;
+  --on-band-negative: #ffd3dc;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0a0a0b;
-    --surface: #111113;
-    --surface-2: #1b1b1e;
-    --line: #222226;
-    --line-strong: #34343a;
-    --text: #ededef;
-    --muted: #8a8a93;
-    --accent: #f59e0b;
-    --on-accent: #1a1203;
-    --accent-soft: #2b2110;
-    --positive: #4ade80;
-    --negative: #f87171;
-    --on-negative: #1f0707;
-    --scrim: rgb(0 0 0 / 0.6);
+    --bg: #060b1a;
+    --bg-hover: #121c3c;
+    --surface: #0e1630;
+    --raised: #152042;
+    --field: #18244a;
+    --surface-2: #162145;
+    --line: #1a264c;
+    --line-strong: #2b3b6d;
+    --mark: #6579b3;
+    --text: #eaf0ff;
+    --muted: #9dabd2;
+    --accent: #8db0ff;
+    --on-accent: #07102a;
+    --ring: #8db0ff38;
+    --accent-soft: #1f3272;
+    --nav: #2350e8;
+    --band: #1c3fb8;
+    --positive: #5fdcab;
+    --negative: #ff8fa6;
+    --on-negative: #33060f;
+    --scrim: rgb(2 5 15 / 0.6);
+    --tip: #eaf0ff;
+    --on-tip: #0c1a3a;
+  }
+
+  /* In a dialog or a menu, raised over the view. */
+  .raised {
+    --field: #213063;
+    --surface-2: #24346a;
+    --line: #2b3b6d;
   }
 }
 
 @theme inline {
   --color-bg: var(--bg);
+  --color-bg-hover: var(--bg-hover);
   --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-field: var(--field);
   --color-surface-2: var(--surface-2);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
+  --color-mark: var(--mark);
   --color-text: var(--text);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-on-accent: var(--on-accent);
+  --color-ring: var(--ring);
   --color-accent-soft: var(--accent-soft);
+  --color-nav: var(--nav);
+  --color-band: var(--band);
+  --color-on-band: var(--on-band);
+  --color-on-band-muted: var(--on-band-muted);
+  --color-on-band-negative: var(--on-band-negative);
   --color-positive: var(--positive);
   --color-negative: var(--negative);
   --color-on-negative: var(--on-negative);
   --color-scrim: var(--scrim);
-  --font-sans: "Geist Sans", system-ui, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, monospace;
-  --radius-ui: 4px;
-  --spacing-row: 28px;
+  --color-tip: var(--tip);
+  --color-on-tip: var(--on-tip);
+  --font-sans: "Onest", system-ui, sans-serif;
+  --radius-ui: 9px;
+  --radius-band: 11px;
+  --radius-sheet: 16px;
+  --radius-dialog: 18px;
+  --spacing-row: 32px;
   --text-ui: 13px;
-  --text-small: 11px;
+  --text-small: 12px;
+  --text-title: 22px;
+  --text-balance: 28px;
 }
 
 body {
@@ -69,6 +114,17 @@ body {
   font-family: var(--font-sans);
   font-size: var(--text-ui);
   line-height: 1.4;
+}
+
+/* On the band, an amount is white, a negative one pale red, and its cents not lighter. */
+.band [data-tone] {
+  color: var(--on-band);
+}
+.band [data-tone="negative"] {
+  color: var(--on-band-negative);
+}
+.band [data-tone] span {
+  opacity: 1;
 }
 
 /* A key hint inside a filled button takes the button's text colour. */
