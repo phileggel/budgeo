@@ -1,14 +1,9 @@
 use super::*;
 use crate::context::categories::domain::Place;
+use crate::test_database::database;
 
 async fn repository() -> SqliteCategoriesRepository {
-    let pool = sqlx::sqlite::SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
-        .await
-        .unwrap();
-    sqlx::migrate!("./migrations").run(&pool).await.unwrap();
-    SqliteCategoriesRepository::new(pool)
+    SqliteCategoriesRepository::new(database().await)
 }
 
 #[tokio::test]

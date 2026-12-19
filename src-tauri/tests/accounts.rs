@@ -1,5 +1,7 @@
 //! Flow tests: the accounts service from input to stored result, on SQLite in memory.
 
+mod common;
+
 use budgeo_lib::changes::{Change, ChangeBus};
 use budgeo_lib::context::accounts::domain::{
     AccountValues, Amount, Fact, HolderId, Language, NewAccount,
@@ -14,7 +16,8 @@ use budgeo_lib::unit_of_work::Storage;
 use budgeo_lib::use_cases::first_start;
 use jiff::civil::Date;
 use sqlx::SqlitePool;
-use sqlx::sqlite::SqlitePoolOptions;
+
+use common::database;
 
 async fn service() -> (AccountsService<SqliteAccountsRepository>, FirstStart) {
     service_on(&ChangeBus::default()).await
@@ -129,12 +132,7 @@ async fn test_acc380_refused_change_leaves_the_stored_account_as_it_was() {
 }
 
 async fn service_on(bus: &ChangeBus) -> (AccountsService<SqliteAccountsRepository>, FirstStart) {
-    let pool = SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
-        .await
-        .unwrap();
-    sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+    let pool = database().await;
     (
         AccountsService::new(SqliteAccountsRepository::new(pool.clone()), bus.clone()),
         FirstStart::on(&pool, bus),

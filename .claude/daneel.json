@@ -55,6 +55,11 @@
       "TextField"
     ]
   },
+  "dead-code": {
+    "keep": {
+      "values": "Account::values: the tests start from an account's values to change one"
+    }
+  },
   "release": {
     "release_check": "harness",
     "version_files": [

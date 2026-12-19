@@ -1,6 +1,8 @@
 //! Flow tests: the payees service and the use case `payee_categories`, from input to stored
 //! result, on SQLite in memory.
 
+mod common;
+
 use std::collections::{HashMap, HashSet};
 
 use budgeo_lib::changes::{Change, ChangeBus};
@@ -17,7 +19,8 @@ use budgeo_lib::context::transactions::service::TransactionsService;
 use budgeo_lib::unit_of_work::Storage;
 use budgeo_lib::use_cases::payee_categories::PayeeCategories;
 use budgeo_lib::use_cases::payee_transactions::PayeeTransactions;
-use sqlx::sqlite::SqlitePoolOptions;
+
+use common::{database, published};
 
 type Categories = CategoriesService<SqliteCategoriesRepository>;
 type Payees = PayeesService<SqlitePayeesRepository>;
@@ -26,15 +29,7 @@ type Transactions = TransactionsService<SqliteTransactionsRepository>;
 /// The three services on one database, and the storage the use cases begin their units of
 /// work on, as the application starts them.
 async fn services_on(bus: &ChangeBus) -> (Categories, Payees, Transactions, Storage) {
-    let pool = SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
-        .await
-        .expect("an in-memory database");
-    sqlx::migrate!("./migrations")
-        .run(&pool)
-        .await
-        .expect("the migrations apply");
+    let pool = database().await;
     (
         CategoriesService::new(SqliteCategoriesRepository::new(pool.clone()), bus.clone()),
         PayeesService::new(SqlitePayeesRepository::new(pool.clone()), bus.clone()),
@@ -53,10 +48,6 @@ fn values(name: &str) -> PayeeValues {
 
 fn default_category(id: &CategoryId) -> Option<DefaultCategoryId> {
     Some(DefaultCategoryId(id.0.clone()))
-}
-
-fn published(receiver: &mut tokio::sync::broadcast::Receiver<Change>) -> Vec<Change> {
-    std::iter::from_fn(|| receiver.try_recv().ok()).collect()
 }
 
 async fn category(categories: &Categories, name: &str, place: Place) -> CategoryId {
@@ -428,15 +419,7 @@ async fn payees_unwritable(pool: &sqlx::SqlitePool) {
 #[tokio::test]
 async fn test_cat090_deletion_whose_payees_cannot_be_written_changes_nothing() {
     let bus = ChangeBus::default();
-    let pool = SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
-        .await
-        .expect("an in-memory database");
-    sqlx::migrate!("./migrations")
-        .run(&pool)
-        .await
-        .expect("the migrations apply");
+    let pool = database().await;
     let categories =
         CategoriesService::new(SqliteCategoriesRepository::new(pool.clone()), bus.clone());
     let payees = PayeesService::new(SqlitePayeesRepository::new(pool.clone()), bus.clone());

@@ -6,18 +6,19 @@ use jiff::civil::Date;
 
 use super::*;
 use crate::context::transactions::domain::*;
+use crate::test_database::database;
+
+impl SqliteTransactionsRepository {
+    /// Puts transactions in the database, in a unit of work of their own.
+    async fn add(&self, transactions: &[Transaction]) -> Result<(), TransactionsError> {
+        let mut work = UnitOfWork::begin(&self.pool).await?;
+        self.add_in(&mut work, transactions).await?;
+        Ok(work.commit().await?)
+    }
+}
 
 async fn repository() -> SqliteTransactionsRepository {
-    let pool = sqlx::sqlite::SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
-        .await
-        .expect("an in-memory database");
-    sqlx::migrate!("./migrations")
-        .run(&pool)
-        .await
-        .expect("the migrations apply");
-    SqliteTransactionsRepository::new(pool)
+    SqliteTransactionsRepository::new(database().await)
 }
 
 fn day(text: &str) -> Date {

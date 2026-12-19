@@ -1,7 +1,7 @@
 use super::*;
 use crate::context::accounts::domain::{Language, NewAccount};
 use crate::logging::captured;
-use sqlx::sqlite::SqlitePoolOptions;
+use crate::test_database::database;
 
 #[test]
 fn test_unreadable_value_is_logged_by_its_column_and_is_a_storage_failure() {
@@ -38,13 +38,7 @@ async fn test_database_error_is_logged_by_its_kind_never_by_a_stored_value() {
 }
 
 async fn repository() -> SqliteAccountsRepository {
-    let pool = SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
-        .await
-        .unwrap();
-    sqlx::migrate!("./migrations").run(&pool).await.unwrap();
-    SqliteAccountsRepository::new(pool)
+    SqliteAccountsRepository::new(database().await)
 }
 
 fn today() -> Date {

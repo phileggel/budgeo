@@ -4,6 +4,11 @@
 use serde::Serialize;
 use specta::Type;
 
+/// A count or a position as the window reads it, the greatest one it can past that.
+pub(super) fn count_of(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
 /// Why an account export, an account, an account group, a category or a payee was refused
 /// (IMP-030, IMP-060, IMP-090, IMP-160, IMP-180, IMP-300).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]

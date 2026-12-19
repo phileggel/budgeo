@@ -49,13 +49,6 @@ pub trait TransactionsRepository: Send + Sync {
         first: bool,
     ) -> impl Future<Output = Result<(), TransactionsError>> + Send;
 
-    /// Keeps new transactions with their transaction lines, in one database transaction of its
-    /// own, recorded in the order given (TRX-040): the tests seed with it.
-    fn add(
-        &self,
-        transactions: &[Transaction],
-    ) -> impl Future<Output = Result<(), TransactionsError>> + Send;
-
     /// Keeps new transactions with their transaction lines on `work`, which the caller
     /// commits, recorded in the order given (TRX-040, TRX-225).
     fn add_in(
@@ -206,10 +199,6 @@ impl TransactionsRepository for SqliteTransactionsRepository {
         first: bool,
     ) -> Result<(), TransactionsError> {
         Self::save_payment_methods(self, work, before, after, first).await
-    }
-
-    async fn add(&self, transactions: &[Transaction]) -> Result<(), TransactionsError> {
-        Self::add(self, transactions).await
     }
 
     async fn add_in(
