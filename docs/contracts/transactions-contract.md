@@ -1,6 +1,6 @@
 # Transactions contract
 
-> Last updated by: `core/transactions.md` (TRX-010 to TRX-290), `core/migration.md` (IMP-016, IMP-190, IMP-210, IMP-230, IMP-250, IMP-260, IMP-290 to IMP-320), `core/accounts.md` (ACC-165, ACC-310, ACC-325 to ACC-340), `surfaces/frontend/transactions.md` (TRV-010, TRV-060, TRV-080, TRV-160, TRV-190, TRV-240 to TRV-270), `surfaces/frontend/accounts.md` (ACV-160, ACV-170, ACV-530, ACV-540, ACV-550), #86, #94, #88, #138, #139, #140, #141, #151, #166, #155
+> Last updated by: `core/transactions.md` (TRX-010 to TRX-290), `core/migration.md` (IMP-016, IMP-190, IMP-210, IMP-230, IMP-250, IMP-260, IMP-290 to IMP-320, IMP-360, IMP-390), `core/accounts.md` (ACC-165, ACC-310, ACC-325 to ACC-340), `surfaces/frontend/transactions.md` (TRV-010, TRV-060, TRV-080, TRV-160, TRV-190, TRV-240 to TRV-270), `surfaces/frontend/accounts.md` (ACV-160, ACV-170, ACV-530, ACV-540, ACV-550), #86, #94, #88, #138, #139, #140, #141, #151, #166, #155, #210
 
 ## Commands
 
@@ -46,10 +46,10 @@
 - No command creates or changes a transaction yet (TRX-140; the entry #21). The migration
   creates them (`migrate_former_software`, `accounts-contract.md`, IMP-210), with TRX-140's
   limits, and the payment methods they name that do not exist (IMP-250). No command creates a
-  transfer yet (TRX-260): the migration links them (IMP-310, IMP-320), with TRX-260's and
+  transfer yet (TRX-260): the migration links them (IMP-310, IMP-320, IMP-360, IMP-390), with TRX-260's and
   TRX-270's limits. The refusal of a plain transaction in an investment account (ACC-165)
-  comes with the first command that can meet it: the migration creates no investment account
-  before #210. No command removes a transaction yet (TRX-290): a confirmed migration
+  comes with the first command that can meet it (the entry #21): every transaction the
+  migration brings into an investment account is a side of a transfer (IMP-360). No command removes a transaction yet (TRX-290): a confirmed migration
   removes them all, with their transfers (IMP-016).
 - The transactions' sums give the accounts' balances and totals (`get_accounts`,
   `accounts-contract.md`); their counts give the payees' transaction counts (`get_payees`,
@@ -141,14 +141,14 @@ read without its blanks around it except a note, kept as given (TRX-100, TRX-245
 
 A fact is not stored: it names a change, in the tests and on the change bus (ADR-002).
 
-| Event                    | Recorded when (rule)      |
-| ------------------------ | ------------------------- |
-| `payment_method_created` | TRX-010, TRX-150, IMP-250 |
-| `payment_method_renamed` | TRX-160                   |
-| `payment_method_deleted` | TRX-170                   |
-| `transactions_migrated`  | IMP-210                   |
-| `transfers_linked`       | IMP-310, IMP-320          |
-| `budgeo_emptied`         | IMP-016                   |
+| Event                    | Recorded when (rule)               |
+| ------------------------ | ---------------------------------- |
+| `payment_method_created` | TRX-010, TRX-150, IMP-250          |
+| `payment_method_renamed` | TRX-160                            |
+| `payment_method_deleted` | TRX-170                            |
+| `transactions_migrated`  | IMP-210                            |
+| `transfers_linked`       | IMP-310, IMP-320, IMP-360, IMP-390 |
+| `budgeo_emptied`         | IMP-016                            |
 
 ## Changelog
 
@@ -192,3 +192,6 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
   (#166).
 - 2026-12-19 — `get_account_transactions` gives an investment account its paid-in amount and
   its value as balances, from `core/accounts.md` (ACC-325 to ACC-340) (#155).
+- 2026-12-19 — the migration meets no refusal of ACC-165, and links the transfers the owner's
+  answers make, from `core/migration.md` (IMP-360, IMP-390)
+  (#210).

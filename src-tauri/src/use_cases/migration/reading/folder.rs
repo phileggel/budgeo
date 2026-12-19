@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsString;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use jiff::civil::Date;
 
@@ -47,7 +47,7 @@ pub struct MigrationFolder(Mutex<Chosen>);
 #[derive(Default, Clone)]
 struct Chosen {
     folder: Option<PathBuf>,
-    previewed: Option<FolderContents>,
+    previewed: Option<Arc<ReadFolder>>,
 }
 
 impl MigrationFolder {
@@ -69,15 +69,15 @@ impl MigrationFolder {
     }
 
     /// What the preview of `folder` read, unless the owner chose another one meanwhile.
-    pub(crate) fn previewed(&self, folder: &PathBuf, contents: FolderContents) {
+    pub(crate) fn previewed(&self, folder: &PathBuf, read: ReadFolder) {
         let mut chosen = self.lock();
         if chosen.folder.as_ref() == Some(folder) {
-            chosen.previewed = Some(contents);
+            chosen.previewed = Some(Arc::new(read));
         }
     }
 
     /// The folder to migrate with what its preview read; none of the latter when it has none.
-    pub(crate) fn to_migrate(&self) -> Option<(PathBuf, Option<FolderContents>)> {
+    pub(crate) fn to_migrate(&self) -> Option<(PathBuf, Option<Arc<ReadFolder>>)> {
         let chosen = self.lock().clone();
         Some((chosen.folder?, chosen.previewed))
     }
@@ -94,6 +94,7 @@ struct Read {
 
 /// What the migration reads in its folder (IMP-010): every account export it can read, the
 /// others refused.
+#[derive(Clone)]
 pub(in crate::use_cases::migration) struct Folder {
     pub exports: Vec<AccountExport>,
     pub refused: Vec<MigrationRefusal>,
@@ -103,6 +104,15 @@ pub(in crate::use_cases::migration) struct Folder {
     pub report: Vec<ReportGroup>,
     pub categories: Vec<ReportCategory>,
     pub payees: Vec<ExportPayee>,
+    /// The account exports the folder holds, those refused among them.
+    pub account_export_count: u32,
+}
+
+/// What the preview read in the folder: what its files held, and what the migration then brings.
+#[derive(Clone)]
+pub struct ReadFolder {
+    pub(in crate::use_cases::migration) contents: FolderContents,
+    pub(in crate::use_cases::migration) folder: Folder,
 }
 
 /// The folder's account exports: those read, and those IMP-030, IMP-060 and IMP-300 refuse.
@@ -306,6 +316,7 @@ pub(in crate::use_cases::migration) fn read_folder(
             report,
             categories,
             payees,
+            account_export_count: count,
         }),
         _ => Err(MigrationError::FolderUnusable {
             problems,

@@ -45,6 +45,7 @@ fn export_bindings() {
         .register::<newer_version::NewerVersionError>()
         .register::<crate::use_cases::migration::MigrationResult>()
         .register::<crate::use_cases::migration::preview::MigrationPreview>()
+        .register::<crate::use_cases::migration::answers::MigrationAnswers>()
         .register::<crate::use_cases::migration::MigrationProgress>()
         .register::<crate::use_cases::migration::MigrationError>();
     specta_typescript::Typescript::default()

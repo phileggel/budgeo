@@ -1,6 +1,9 @@
 //! Flow tests: the migration of the former software's account groups and accounts (IMP), from a
 //! folder of invented exports to the stored accounts, on SQLite in memory.
 
+#[path = "migration/answers.rs"]
+mod answers;
+
 use std::path::Path;
 
 use budgeo_lib::changes::{Change, ChangeBus};
@@ -22,12 +25,13 @@ use budgeo_lib::context::transactions::repository::SqliteTransactionsRepository;
 use budgeo_lib::context::transactions::service::TransactionsService;
 use budgeo_lib::unit_of_work::{Storage, UnitOfWork};
 use budgeo_lib::use_cases::first_start;
+use budgeo_lib::use_cases::migration::answers::MigrationAnswers;
 use budgeo_lib::use_cases::migration::preview::{
     Holdings, MigrationPreview, PreviewAccount, preview_migration,
 };
 use budgeo_lib::use_cases::migration::{
     Domains, FolderProblem, MigrationError, MigrationLine, MigrationProgress,
-    MigrationRefusalReason, MigrationResult, migrate_former_software,
+    MigrationRefusalReason, MigrationRequest, MigrationResult, migrate_former_software,
 };
 use jiff::civil::Date;
 use sqlx::SqlitePool;
@@ -109,15 +113,18 @@ impl<A: AccountsRepository> Core<A> {
         erase: bool,
         progress: impl FnMut(MigrationProgress),
     ) -> Result<MigrationResult, MigrationError> {
-        let (_, contents) =
+        let (_, read) =
             preview_migration(self.domains(), folder, Language::Fr, today(), |_| {}).await?;
         migrate_former_software(
             self.domains(),
-            folder,
-            Some(&contents),
+            MigrationRequest {
+                folder,
+                previewed: Some(&read),
+                answers: &MigrationAnswers::default(),
+                erase,
+            },
             Language::Fr,
             today(),
-            erase,
             progress,
         )
         .await
@@ -328,7 +335,7 @@ async fn test_imp070_listed_accounts_are_created_open_in_their_group_with_no_hol
 }
 
 #[tokio::test]
-async fn test_imp080_unlisted_accounts_are_closed_in_to_sort_by_name() {
+async fn test_imv_s23_imp080_unlisted_accounts_are_closed_in_to_sort_by_name() {
     let core = started().await;
     let accounts = &core.accounts;
     let dir = folder();
@@ -508,6 +515,11 @@ async fn test_imp090_a_name_too_long_is_refused() {
     write(dir.path(), "long.xml", &export(&long, &["01/01/2003"]));
     write(dir.path(), "classeurs.txt", &report(&[("Courant", &[])]));
     write(dir.path(), "Vieux.xml", &export("Vieux", &["01/01/2001"]));
+    let preview = core.preview(dir.path()).await;
+    assert_eq!(
+        (preview.account_export_count, preview.refused_export_count),
+        (2, 1)
+    );
     let result = core.run(dir.path()).await.unwrap();
     assert_eq!(result.accounts_to_sort, 1);
     assert_eq!(
@@ -870,7 +882,8 @@ async fn test_imp150_categories_are_created_at_their_place_in_the_report_order()
         ]),
     );
     let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(result.categories_created, 5);
+    // Its transaction, which has no category, is under Autres dépenses (IMP-285).
+    assert_eq!(result.categories_created, 6);
     let tree = core.categories.categories().await.unwrap();
     let node = |name: &str| tree.iter().find(|c| c.name == name).unwrap().clone();
     let id = |name: &str| Some(node(name).category_id);
@@ -932,11 +945,12 @@ async fn test_imv_s18_categories_prepared_in_advance_are_kept_and_matched() {
         .unwrap();
     // IMP-012: a Budgeo with categories and no account is empty, so nothing is confirmed.
     let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(result.categories_created, 1);
+    // Its transaction, which has no category, is under Autres dépenses (IMP-285).
+    assert_eq!(result.categories_created, 2);
     let tree = core.categories.categories().await.unwrap();
     let rent = tree.iter().find(|c| c.name == "Loyer").unwrap();
     assert_eq!(rent.category_group_id, Some(house));
-    assert_eq!(core.category_names().await.len(), 3);
+    assert_eq!(core.category_names().await.len(), 4);
 }
 
 #[tokio::test]
@@ -1005,7 +1019,8 @@ async fn test_imp160_invalid_categories_are_refused_with_those_under_them() {
             ),
         ]
     );
-    assert_eq!(result.categories_created, 5);
+    // Its transaction, which has no category, is under Autres dépenses (IMP-285).
+    assert_eq!(result.categories_created, 6);
 }
 
 #[tokio::test]
@@ -1124,7 +1139,8 @@ async fn test_imp200_categories_that_cannot_be_written_undo_the_accounts_too() {
             result.accounts_to_sort,
             result.categories_created
         ),
-        (2, 1, 1)
+        // Maison, and Autres dépenses (IMP-285).
+        (2, 1, 2)
     );
 }
 
@@ -1210,6 +1226,8 @@ async fn test_imp120_the_migration_records_category_created_and_no_other_categor
         facts,
         [
             CategoriesFact::CategoryCreated,
+            CategoriesFact::CategoryCreated,
+            // Autres dépenses (IMP-285).
             CategoriesFact::CategoryCreated
         ]
     );
@@ -1863,13 +1881,16 @@ async fn test_imp260_e1_e2_the_former_software_s_marks_give_the_transaction_stat
 }
 
 #[tokio::test]
-async fn test_imp290_e4_a_transaction_with_no_category_has_one_line_of_its_amount() {
+async fn test_imp290_imp285_a_transaction_with_no_part_has_one_line_under_the_default() {
     let core = started().await;
     let dir = ops_folder(&[paid("500,00")]);
     core.run(dir.path()).await.unwrap();
     let read = core.transactions_of("Courant").await;
-    assert_eq!(read[0].lines, [(None, -50_000_000, None)]);
-    assert!(core.category_names().await.is_empty());
+    assert_eq!(
+        read[0].lines,
+        [(some("Autres dépenses"), -50_000_000, None)]
+    );
+    assert_eq!(core.category_names().await, ["Autres dépenses"]);
 }
 
 #[tokio::test]
@@ -1939,12 +1960,15 @@ async fn test_imp295_e2_a_line_with_no_category_is_added_for_a_cent_or_more() {
         read[0].lines,
         [
             (some("Frais bancaires"), -1_200_000, None),
-            (None, -98_800_000, None),
+            (some("Autres dépenses"), -98_800_000, None),
         ]
     );
     assert_eq!(
         read[1].lines,
-        [(some("Courses"), -1_000_000, None), (None, 1_000, None)]
+        [
+            (some("Courses"), -1_000_000, None),
+            (some("Autres revenus"), 1_000, None)
+        ]
     );
 }
 
@@ -1962,7 +1986,7 @@ async fn test_imp280_e1_e2_e3_a_line_s_category_is_matched_or_created_at_the_top
         filed("courses", "D", "12,00"),
         // The first line that names it decided: "Parking" stays an expense.
         filed("parking", "C", "4,50"),
-        // CAT-010 refuses the name: no category.
+        // CAT-010 refuses the name: the line has no category (IMP-285).
         filed(LONG_NAME, "D", "1,00"),
         filed("Néant", "D", "0"),
     ]);
@@ -1981,7 +2005,7 @@ async fn test_imp280_e1_e2_e3_a_line_s_category_is_matched_or_created_at_the_top
             Some("Prime"),
             Some("Courses"),
             Some("Parking"),
-            None,
+            Some("Autres dépenses"),
             Some("Néant")
         ]
     );
@@ -1997,7 +2021,7 @@ async fn test_imp280_e1_e2_e3_a_line_s_category_is_matched_or_created_at_the_top
     assert_eq!(placed("Prime"), (Kind::Income, 1, 1));
     assert_eq!(placed("Courses").1, 2);
     // IMP-130: the report's two and the three the lines name.
-    assert_eq!(result.categories_created, 5);
+    assert_eq!(result.categories_created, 6);
 }
 
 #[tokio::test]
@@ -2201,7 +2225,7 @@ async fn test_imp300_e1_e2_an_export_with_a_transaction_it_cannot_bring_is_refus
         assert_eq!(result.transactions_created, 1);
         // IMP-255: nothing is created from the refused export.
         assert!(core.payee_names().await.is_empty());
-        assert!(core.category_names().await.is_empty());
+        assert_eq!(core.category_names().await, ["Autres dépenses"]);
         assert!(!core.payment_method_names().await.contains(&"Troc".into()));
     }
 }
@@ -2307,7 +2331,7 @@ impl Core {
 }
 
 #[tokio::test]
-async fn test_imp310_e1_trx280_move_out_and_move_in_form_one_transfer() {
+async fn test_imv_s7_imp310_e1_trx280_move_out_and_move_in_form_one_transfer() {
     let bus = ChangeBus::default();
     let core = started_on(&bus).await;
     let dir = moves_folder(&[
@@ -2415,7 +2439,10 @@ async fn test_imv_s2_imp016_a_confirmed_migration_replaces_everything_budgeo_hel
         ("Livret", &[moved("C", "500,00", "")]),
         ("Joint", &[moved("D", "500,00", "")]),
     ]);
+    let before = everything(&core).await;
     let preview = core.preview(dir.path()).await;
+    // IMP-018, IMV-S3: the preview changes nothing.
+    assert_eq!(everything(&core).await, before);
     assert_eq!(
         preview.holdings,
         Some(Holdings {
@@ -2512,36 +2539,35 @@ async fn test_imv_s1_imp018_the_preview_says_what_the_migration_brings_and_saves
     );
     assert_eq!(preview.result.refused.len(), 1);
     assert_eq!(preview.holdings, None);
-    // IMP-330: the move whose other side is in no export, as the owner recognises it.
-    let [one_sided] = preview.one_sided.as_slice() else {
-        panic!("one one-sided move: {:?}", preview.one_sided);
-    };
+    // IMP-340: the move whose other side is in no export, by its payee; those of the choice are
+    // one-sided too until the owner answers.
+    let wordings: Vec<_> = preview
+        .wordings
+        .iter()
+        .map(|w| (w.wording.as_str(), w.transaction_count, w.outgoing))
+        .collect();
     assert_eq!(
-        (
-            one_sided.account_name.as_str(),
-            one_sided.amount,
-            one_sided.payee_name.as_deref(),
-            one_sided.note.as_deref()
-        ),
-        (
-            "Courant",
-            Amount(-2_000_000),
-            Some("Virement retraite"),
-            Some("Vers retraite")
-        )
+        wordings,
+        [
+            ("", 3, Amount(-5_000_000)),
+            ("Virement retraite", 1, Amount(-2_000_000))
+        ]
     );
     // IMP-390: the move out of 50 euros could match either move in.
-    let out = preview
-        .several
-        .iter()
-        .find(|choice| choice.transaction.account_name == "Courant")
-        .unwrap();
-    let candidates: Vec<&str> = out
+    let [choice] = preview.choices.as_slice() else {
+        panic!("one choice: {:?}", preview.choices);
+    };
+    assert_eq!(choice.transaction.account_name, "Courant");
+    let candidates: Vec<&str> = choice
         .candidates
         .iter()
         .map(|one| one.account_name.as_str())
         .collect();
     assert_eq!(candidates, ["Livret", "Joint"]);
+    assert_eq!(
+        (preview.account_export_count, preview.refused_export_count),
+        (4, 1)
+    );
     assert_eq!(everything(&core).await, before);
     assert!(changes.try_recv().is_err());
     let result = core.run(dir.path()).await.unwrap();
@@ -2707,8 +2733,13 @@ async fn test_imp310_a_move_whose_category_is_refused_is_not_linked() {
     let result = core.run(dir.path()).await.unwrap();
     assert_eq!((result.transfers_created, result.moves_left_plain), (0, 2));
     // IMP-330: only the move with no category is asked about.
-    let one_sided: Vec<_> = preview.one_sided.iter().map(|m| &m.account_name).collect();
-    assert_eq!(one_sided, ["Livret"]);
+    let [wording] = preview.wordings.as_slice() else {
+        panic!("one wording: {:?}", preview.wordings);
+    };
+    assert_eq!(
+        (wording.transaction_count, wording.incoming),
+        (1, Amount(50_000_000))
+    );
 }
 
 #[tokio::test]
@@ -2739,18 +2770,20 @@ async fn test_imp050_account_groups_come_last_in_the_report_s_order_one_for_each
 async fn test_imv_s17_imp022_a_folder_changed_since_its_preview_is_refused() {
     let core = started().await;
     let dir = ops_folder(&[paid("1,00")]);
-    let (_, contents) =
-        preview_migration(core.domains(), dir.path(), Language::Fr, today(), |_| {})
-            .await
-            .unwrap();
+    let (_, read) = preview_migration(core.domains(), dir.path(), Language::Fr, today(), |_| {})
+        .await
+        .unwrap();
     let migrate = async |previewed| {
         migrate_former_software(
             core.domains(),
-            dir.path(),
-            previewed,
+            MigrationRequest {
+                folder: dir.path(),
+                previewed,
+                answers: &MigrationAnswers::default(),
+                erase: false,
+            },
             Language::Fr,
             today(),
-            false,
             |_| {},
         )
         .await
@@ -2763,7 +2796,7 @@ async fn test_imv_s17_imp022_a_folder_changed_since_its_preview_is_refused() {
         &ops_export("Courant", &[paid("2,00")]),
     );
     assert_eq!(
-        migrate(Some(&contents)).await,
+        migrate(Some(&read)).await,
         Err(MigrationError::FolderChanged)
     );
     assert!(core.account_names().await.is_empty());

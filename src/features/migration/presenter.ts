@@ -2,43 +2,97 @@ import type {
   FolderProblem,
   MigrationError,
   MigrationLine,
+  MigrationPreview,
   MigrationRefusalReason,
   MigrationResult,
+  Refusal,
 } from "../../bindings";
+import { shownCents } from "../../ui/amounts";
 
-const PROBLEMS: Record<FolderProblem, string> = {
-  folder_unreadable: "migration.folderUnreadable",
-  no_account_export: "migration.noAccountExport",
-  no_usable_account_export: "migration.noUsableAccountExport",
-  no_account_group_report: "migration.noAccountGroupReport",
-  several_account_group_reports: "migration.severalAccountGroupReports",
-  account_group_report_unreadable: "migration.accountGroupReportUnreadable",
-  no_category_report: "migration.noCategoryReport",
-  several_category_reports: "migration.severalCategoryReports",
-  category_report_unreadable: "migration.categoryReportUnreadable",
-  no_payee_export: "migration.noPayeeExport",
-  several_payee_exports: "migration.severalPayeeExports",
-  payee_export_unreadable: "migration.payeeExportUnreadable",
-  not_a_payee_export: "migration.notAPayeeExport",
+/** The dialog's steps, in order; the last is `review` or `review-erase` (IMV-390). */
+export type Step = "files" | "several" | "wordings" | "review";
+
+/** IMV-390: the steps that have something to show; all of them before the folder is read. */
+export function stepsOf(preview: MigrationPreview | null): Step[] {
+  const steps: Step[] = ["files"];
+  if (!preview || preview.choices.length > 0) steps.push("several");
+  if (!preview || preview.wordings.length > 0) steps.push("wordings");
+  return [...steps, "review"];
+}
+
+/** A file the migration needs (IMP-010). */
+export type Need = "accounts" | "groups" | "categories" | "payees";
+
+/** What became of a need once the folder is read: its message (IMV-090), or none before. */
+export type NeedState = { found: boolean; message: string; values: Record<string, number> } | null;
+
+const PROBLEMS: Partial<Record<FolderProblem, [Need, string]>> = {
+  no_account_export: ["accounts", "migration.notInFolder"],
+  no_account_group_report: ["groups", "migration.notInFolder"],
+  several_account_group_reports: ["groups", "migration.severalInFolder"],
+  account_group_report_unreadable: ["groups", "migration.cannotBeRead"],
+  no_category_report: ["categories", "migration.notInFolder"],
+  several_category_reports: ["categories", "migration.severalInFolder"],
+  category_report_unreadable: ["categories", "migration.cannotBeRead"],
+  no_payee_export: ["payees", "migration.notInFolder"],
+  // A CSV file that is not the payee export: the payee export itself is not there.
+  not_a_payee_export: ["payees", "migration.notInFolder"],
+  several_payee_exports: ["payees", "migration.severalInFolder"],
+  payee_export_unreadable: ["payees", "migration.cannotBeRead"],
 };
 
-/**
- * IMV-090, IMV-150, IMV-490: the messages of a migration refused or that could not finish, one
- * for each problem of the folder. A failure that is not a `MigrationError` reaches the view as
- * `storage_failure` (the gateway).
- */
-export function failureMessages(error: MigrationError): string[] {
-  switch (error.code) {
-    case "folder_unusable":
-      return error.problems.map((problem) => PROBLEMS[problem]);
-    case "folder_changed":
-      return ["migration.folderChanged"];
-    case "not_empty":
-      return ["migration.notEmpty"];
-    case "no_folder_chosen":
-      return ["migration.noFolder"];
-    case "storage_failure":
-      return ["migration.couldNotFinish"];
+/** IMV-090: each need of the folder read, `problems` empty when it can be migrated. */
+export function needStates(
+  problems: FolderProblem[],
+  accountExports: number,
+  refusedExports: number,
+): Record<Need, NeedState> {
+  // IMV-440: of a folder that cannot be read, nothing is known.
+  const unread = problems.includes("folder_unreadable");
+  const of = (need: Need): NeedState => {
+    if (unread) return null;
+    const problem = problems.map((one) => PROBLEMS[one]).find((one) => one?.[0] === need);
+    if (problem) return { found: false, message: problem[1], values: {} };
+    if (need !== "accounts") return { found: true, message: "migration.found", values: {} };
+    return {
+      found: !problems.includes("no_usable_account_export"),
+      message: refusedExports > 0 ? "migration.accountsFoundRefused" : "migration.accountsFound",
+      values: { count: accountExports, refused: refusedExports },
+    };
+  };
+  return {
+    accounts: of("accounts"),
+    groups: of("groups"),
+    categories: of("categories"),
+    payees: of("payees"),
+  };
+}
+
+/** IMV-440, IMV-450, IMV-520: what is said of a folder that cannot be migrated. */
+export function folderMessages(problems: FolderProblem[]): string[] {
+  const messages = [];
+  if (problems.includes("folder_unreadable")) messages.push("migration.folderUnreadable");
+  if (problems.includes("no_usable_account_export")) messages.push("migration.noUsable");
+  if (problems.some((problem) => PROBLEMS[problem])) messages.push("migration.addFiles");
+  return messages;
+}
+
+/** IMV-150, IMV-490: the message of a migration refused, or that could not finish. */
+export function failureMessage(error: MigrationError): string {
+  return error.code === "folder_changed" || error.code === "folder_unusable"
+    ? "migration.folderChanged"
+    : "migration.couldNotFinish";
+}
+
+/** IMV-530, IMP-365: the message of a new investment's name refused. */
+export function nameMessage(refusal: Refusal): string {
+  switch (refusal) {
+    case "name_empty":
+      return "common.nameEmpty";
+    case "name_too_long":
+      return "common.nameTooLong";
+    default:
+      return "accounts.nameTaken";
   }
 }
 
@@ -86,30 +140,50 @@ export function refusalMessage(
   }
 }
 
+/** A translation key with its count. */
+type Counted = [string, number];
+
 /**
- * IMV-100: what the migration brought, one line per kind of item: the line's translation key,
- * and each part's translation key with its count.
+ * IMV-100: what the migration brought: each line's translation key, and its parts' keys with
+ * their counts; a part whose count is zero is left out, and a line with no part too.
  */
-export function summaryLines(
-  result: MigrationResult,
-): [string, Record<string, [string, number]>][] {
-  return [
+export function summaryLines(result: MigrationResult): [string, Record<string, Counted | null>][] {
+  const part = (key: string, count: number): Counted | null => (count > 0 ? [key, count] : null);
+  const payees = part("migration.donePayees", result.payees_created);
+  const lines: [string, Record<string, Counted | null>][] = [
     [
-      "migration.summary",
+      "migration.doneAccountsLine",
       {
-        imported: ["migration.imported", result.accounts_created],
-        groups: ["migration.inGroups", result.account_groups],
-        sorted: ["migration.sorted", result.accounts_to_sort],
+        accounts: part("migration.doneAccounts", result.accounts_created),
+        investments: part("migration.doneInvestments", result.investments.length),
+        groups: part("migration.doneGroups", result.account_groups),
+        sorted: part("migration.doneSorted", result.accounts_to_sort),
       },
     ],
     [
-      "migration.summaryCategories",
-      { categories: ["migration.categoriesImported", result.categories_created] },
+      result.categories_created > 0 && payees ? "migration.doneBoth" : "migration.doneOne",
+      { categories: part("migration.doneCategories", result.categories_created), payees },
     ],
-    ["migration.summaryPayees", { payees: ["migration.payeesImported", result.payees_created] }],
     [
-      "migration.summaryTransactions",
-      { transactions: ["migration.transactionsImported", result.transactions_created] },
+      "migration.doneTransactionsLine",
+      {
+        transactions: part("migration.doneTransactions", result.transactions_created),
+        transfers: part("migration.doneTransfers", result.transfers_created),
+      },
+    ],
+    [
+      "migration.doneOne",
+      { categories: part("migration.donePlain", result.moves_left_plain), payees: null },
     ],
   ];
+  return lines.filter(([, parts]) => Object.values(parts).some(Boolean));
+}
+
+/** An amount in euros as text, with its sign, for an option of a drop-down field. */
+export function amountText(amount: number, language: string): string {
+  return new Intl.NumberFormat(language, {
+    style: "currency",
+    currency: "EUR",
+    signDisplay: "exceptZero",
+  }).format(shownCents(amount) / 100);
 }

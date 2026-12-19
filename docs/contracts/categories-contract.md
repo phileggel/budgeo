@@ -1,6 +1,6 @@
 # Categories contract
 
-> Last updated by: `core/categories.md` (CAT-040, CAT-070, CAT-080, CAT-090, CAT-130, CAT-140), `core/migration.md` (IMP-016, IMP-020, IMP-150, IMP-280), ADR-002, #86, #94, #84, #151, #185, #166
+> Last updated by: `core/categories.md` (CAT-040, CAT-070, CAT-080, CAT-090, CAT-130, CAT-140), `core/migration.md` (IMP-016, IMP-020, IMP-150, IMP-280, IMP-285), ADR-002, #86, #94, #84, #151, #185, #166, #210
 
 ## Commands
 
@@ -92,14 +92,14 @@ contract) reads for the category tree. In Windows-1252.
 
 A fact is not stored: it names a change, in the tests and on the change bus (ADR-002).
 
-| Event                  | Recorded when (rule) |
-| ---------------------- | -------------------- |
-| `category_created`     | CAT-040, IMP-280     |
-| `category_renamed`     | CAT-050              |
-| `categories_reordered` | CAT-070              |
-| `category_moved`       | CAT-080              |
-| `category_deleted`     | CAT-090              |
-| `budgeo_emptied`       | IMP-016              |
+| Event                  | Recorded when (rule)      |
+| ---------------------- | ------------------------- |
+| `category_created`     | CAT-040, IMP-280, IMP-285 |
+| `category_renamed`     | CAT-050                   |
+| `categories_reordered` | CAT-070                   |
+| `category_moved`       | CAT-080                   |
+| `category_deleted`     | CAT-090                   |
+| `budgeo_emptied`       | IMP-016                   |
 
 ## Changelog
 
@@ -126,3 +126,5 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
   (CAT-130, CAT-140) (#185).
 - 2026-12-19 — the import is the migration (`accounts-contract.md`), and empties Budgeo first:
   the event `budgeo_emptied`, from `core/migration.md` (IMP-016) (#166).
+- 2026-12-19 — `category_created` cites IMP-285, the migration's default categories, from
+  `core/migration.md` (IMP-285) (#210).

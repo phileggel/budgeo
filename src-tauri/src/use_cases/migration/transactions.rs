@@ -1,16 +1,12 @@
 //! The migration of the transactions, their transaction lines and their transfers (IMP-210 to
-//! IMP-330).
+//! IMP-390).
 
-use std::collections::HashMap;
-
-use jiff::civil::Date;
+use std::collections::{BTreeMap, HashMap};
 
 use super::MigrationResult;
-use super::preview::{PreviewChoice, PreviewMove};
-use super::reading::account_export::{AccountExport, ExportTransaction};
+use super::reading::account_export::{AccountExport, Becomes, ExportTransaction};
 use super::reading::amounts::under_a_cent;
-use super::transfers;
-use crate::context::accounts::domain::{AccountId, Amount as AccountsAmount};
+use crate::context::accounts::domain::AccountId;
 use crate::context::categories::domain::{CategoryId, name_key_of as category_name_key};
 use crate::context::payees::domain::{
     PayeeId, name_key_of as payee_name_key, name_too_long as payee_name_too_long,
@@ -20,7 +16,7 @@ use crate::context::transactions::domain::{
     NewTransaction, PayeeId as TransactionsPayeeId, TransactionId, TransactionLine,
     TransactionStatus, name_too_long as payment_method_name_too_long,
 };
-use crate::context::transactions::error::TransactionsError;
+use crate::context::transactions::error::{Refusal, TransactionsError};
 use crate::context::transactions::repository::TransactionsRepository;
 use crate::context::transactions::service::TransactionsMigration;
 
@@ -115,42 +111,48 @@ pub(super) fn export_lines(transaction: &ExportTransaction) -> Vec<LineOf<'_>> {
     lines
 }
 
-/// A transaction the migration brought that its account export marks as a move between two
-/// accounts (IMP-310).
-pub(super) struct Brought<'a> {
-    id: TransactionId,
-    account: &'a AccountId,
-    account_name: &'a str,
-    date: Date,
-    amount: i64,
-    plain_line: bool,
-    payee: Option<&'a str>,
-    note: Option<&'a str>,
+/// The identity of each category by the key of its name, and those of IMP-285, none when the
+/// migration needs none.
+#[derive(Default)]
+pub(super) struct CategoryIds {
+    pub named: HashMap<String, CategoryId>,
+    pub other_expenses: Option<CategoryId>,
+    pub other_income: Option<CategoryId>,
 }
 
-impl Brought<'_> {
-    fn shown(&self) -> PreviewMove {
-        PreviewMove {
-            account_name: self.account_name.to_owned(),
-            transaction_date: self.date,
-            amount: AccountsAmount(self.amount),
-            payee_name: self.payee.map(str::to_owned),
-            note: self.note.map(str::to_owned),
-        }
+impl CategoryIds {
+    /// IMP-280, IMP-285, IMP-370: the category of a transaction line; none in a transfer.
+    fn of(&self, line: &LineOf<'_>, becomes: &Becomes) -> Option<TransactionsCategoryId> {
+        let Becomes::Plain { category } = becomes else {
+            return None;
+        };
+        let other = if line.amount > 0 {
+            &self.other_income
+        } else {
+            &self.other_expenses
+        };
+        line.category
+            .or(category.as_deref())
+            .and_then(|name| self.named.get(&category_name_key(name)))
+            .or(other.as_ref())
+            .map(|id| TransactionsCategoryId(id.0.clone()))
     }
 }
 
-/// IMP-210 to IMP-260, IMP-290: each transaction of the exports to bring, in their order, with
-/// its payee, its payment method and its transaction lines. The moves between two accounts it
-/// brought, in that order (IMP-310).
-pub(super) fn bring_transactions<'a, T: TransactionsRepository>(
+/// The two sides of a transfer brought so far, the outgoing one first.
+type Sides = (Option<TransactionId>, Option<TransactionId>);
+
+/// IMP-210 to IMP-260, IMP-290 to IMP-390: each transaction of the exports to bring, in their
+/// order, with its payee, its payment method and its transaction lines, then the transfers the
+/// moves were settled into, with TRX-260's and TRX-270's limits.
+pub(super) fn bring_transactions<T: TransactionsRepository>(
     migration: &mut TransactionsMigration<'_, T>,
-    bringing: &'a [(AccountId, AccountExport)],
-    category_ids: &HashMap<String, CategoryId>,
+    bringing: &[(AccountId, AccountExport)],
+    categories: &CategoryIds,
     payee_ids: &HashMap<String, PayeeId>,
     result: &mut MigrationResult,
-) -> Result<Vec<Brought<'a>>, TransactionsError> {
-    let mut brought = Vec::new();
+) -> Result<(), TransactionsError> {
+    let mut transfers: BTreeMap<usize, Sides> = BTreeMap::new();
     for (account, export) in bringing {
         for transaction in &export.transactions {
             // IMP-300 refused the export of a transaction with no date or no amount.
@@ -167,20 +169,14 @@ pub(super) fn bring_transactions<'a, T: TransactionsRepository>(
                 .as_deref()
                 .and_then(|name| payee_ids.get(&payee_name_key(name)))
                 .map(|id| TransactionsPayeeId(id.0.clone()));
-            let lines = export_lines(transaction);
-            // IMP-310: the category the export gives counts, even one CAT-010 refuses.
-            let plain_line = matches!(lines.as_slice(), [line] if line.category.is_none());
-            let lines = lines
+            let lines = export_lines(transaction)
                 .into_iter()
                 .map(|line| TransactionLine {
-                    category_id: line
-                        .category
-                        .and_then(|name| category_ids.get(&category_name_key(name)))
-                        .map(|id| TransactionsCategoryId(id.0.clone())),
+                    category_id: categories.of(&line, &transaction.becomes),
                     amount: Amount(line.amount),
                     note: line.note.map(str::to_owned),
                 })
-                .collect::<Vec<_>>();
+                .collect();
             // IMP-260.
             let transaction_status = if transaction.reconciled {
                 TransactionStatus::Reconciled
@@ -201,71 +197,29 @@ pub(super) fn bring_transactions<'a, T: TransactionsRepository>(
                 note: transaction.note.clone(),
                 lines,
             })?;
-            if transaction.between_accounts {
-                brought.push(Brought {
-                    id,
-                    account,
-                    account_name: &export.name,
-                    date: transaction_date,
-                    amount,
-                    plain_line,
-                    payee: transaction.payee.as_deref(),
-                    note: transaction.note.as_deref(),
-                });
-            }
             result.transactions_created += 1;
+            match transaction.becomes {
+                Becomes::Transfer(transfer) => {
+                    let (outgoing, incoming) = transfers.entry(transfer).or_default();
+                    *(if amount < 0 { outgoing } else { incoming }) = Some(id);
+                }
+                Becomes::Plain { .. } if transaction.between_accounts => {
+                    result.moves_left_plain += 1;
+                }
+                Becomes::Plain { .. } => {}
+            }
         }
     }
-    Ok(brought)
-}
-
-/// The moves between two accounts the migration brings and links into no transfer (IMP-018).
-#[derive(Default)]
-pub(super) struct Unlinked {
-    /// Those with no candidate (IMP-330).
-    pub one_sided: Vec<PreviewMove>,
-    /// Those with a candidate, and their candidates (IMP-390).
-    pub several: Vec<PreviewChoice>,
-}
-
-/// IMP-310 to IMP-330: the transfers among the moves the migration brings, linked with
-/// TRX-260's and TRX-270's limits; the others with their candidates.
-pub(super) fn link_transfers<T: TransactionsRepository>(
-    migration: &mut TransactionsMigration<'_, T>,
-    brought: &[Brought<'_>],
-    result: &mut MigrationResult,
-) -> Result<Unlinked, TransactionsError> {
-    let moves: Vec<transfers::Move<'_>> = brought
-        .iter()
-        .map(|one| transfers::Move {
-            account: one.account,
-            date: one.date,
-            amount: one.amount,
-            plain_line: one.plain_line,
-        })
-        .collect();
-    let links = transfers::link_moves(&moves);
-    for &(outgoing, incoming) in &links.linked {
-        migration.link(&brought[outgoing].id, &brought[incoming].id)?;
+    for sides in transfers.into_values() {
+        let (Some(outgoing), Some(incoming)) = sides else {
+            return Err(TransactionsError::refused(
+                Refusal::TransferTransactionMissing,
+            ));
+        };
+        migration.link(&outgoing, &incoming)?;
+        result.transfers_created += 1;
     }
-    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
-    result.transfers_created = count(links.linked.len());
-    result.moves_left_plain = count(brought.len() - 2 * links.linked.len());
-    Ok(Unlinked {
-        one_sided: links
-            .one_sided
-            .iter()
-            .map(|&at| brought[at].shown())
-            .collect(),
-        several: links
-            .several
-            .iter()
-            .map(|(at, candidates)| PreviewChoice {
-                transaction: brought[*at].shown(),
-                candidates: candidates.iter().map(|&at| brought[at].shown()).collect(),
-            })
-            .collect(),
-    })
+    Ok(())
 }
 
 #[cfg(test)]

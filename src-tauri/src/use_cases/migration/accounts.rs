@@ -6,9 +6,10 @@ use jiff::civil::Date;
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
+use super::answers::Investment;
 use super::preview::PreviewAccount;
 use super::reading::account_export::{AccountExport, FiledTransaction};
-use super::reading::folder::ReadExports;
+use super::reading::folder::{Folder, ReadExports};
 use super::reading::reports::ReportGroup;
 use super::{MigrationProgress, MigrationRefusal, MigrationRefusalReason, MigrationResult};
 use crate::context::accounts::domain::{
@@ -18,6 +19,7 @@ use crate::context::accounts::error::{AccountsError, Refusal as AccountsRefusal}
 use crate::context::accounts::service::Publications;
 
 /// What the plan of the accounts gives the rest of the migration.
+#[derive(Default)]
 pub(super) struct PlannedAccounts {
     /// Each write's facts, in order, with the account they touch.
     pub publications: Publications,
@@ -28,6 +30,52 @@ pub(super) struct PlannedAccounts {
     pub placed: Vec<(AccountId, AccountExport)>,
     /// Each account created, in that order, with its number of transactions (IMP-018).
     pub brought: Vec<PreviewAccount>,
+    /// An answer gives a new account an account group the book does not hold (IMP-365).
+    pub unknown_group: bool,
+}
+
+/// What the accounts are planned from: the folder's exports and report, and the accounts the owner
+/// attached a wording to (IMP-360).
+pub(super) struct GivenAccounts {
+    pub read: ReadExports,
+    pub report: Vec<ReportGroup>,
+    pub investments: Vec<Investment>,
+}
+
+/// The accounts the migration would create from the folder, in its order, with the book that
+/// holds them: one of its own, whose other account groups are those of the first start.
+pub(super) fn tried(
+    folder: &Folder,
+    language: Language,
+    today: Date,
+) -> Result<(AccountBook, Vec<(AccountId, String)>), AccountsError> {
+    let mut book = AccountBook::default();
+    book.first_start(language);
+    // What an account is created from: its transactions are not.
+    let exports = folder.exports.iter().map(|export| AccountExport {
+        name: export.name.clone(),
+        earliest: export.earliest,
+        ..AccountExport::default()
+    });
+    let given = GivenAccounts {
+        read: ReadExports {
+            exports: exports.collect(),
+            refused: Vec::new(),
+            refused_names: folder.refused_names.clone(),
+        },
+        report: folder.report.clone(),
+        investments: Vec::new(),
+    };
+    let planned = plan_accounts(
+        &mut book,
+        given,
+        language,
+        today,
+        |_| {},
+        &mut MigrationResult::default(),
+    )?;
+    let placed = planned.placed.into_iter();
+    Ok((book, placed.map(|(id, e)| (id, e.name)).collect()))
 }
 
 /// IMP-020, IMP-090: the refusals of the account exports read when the migration can create the
@@ -42,14 +90,17 @@ pub(super) fn none_usable(
     let mut result = MigrationResult::default();
     let names: HashSet<String> = exports.iter().map(|e| name_key_of(&e.name)).collect();
     let of_an_export = |name: &str| names.contains(&name_key_of(name));
-    let tried = ReadExports {
-        exports: exports.to_vec(),
-        ..ReadExports::default()
+    let given = GivenAccounts {
+        read: ReadExports {
+            exports: exports.to_vec(),
+            ..ReadExports::default()
+        },
+        report: report.to_vec(),
+        investments: Vec::new(),
     };
     let planned = plan_accounts(
         &mut AccountBook::default(),
-        tried,
-        report.to_vec(),
+        given,
         language,
         today,
         |_| {},
@@ -66,21 +117,25 @@ pub(super) fn none_usable(
     }
 }
 
-/// IMP-040 to IMP-090, IMP-140 on the account book, which holds no account.
+/// IMP-040 to IMP-090, IMP-140, IMP-360 on the account book, which holds no account.
 pub(super) fn plan_accounts(
     book: &mut AccountBook,
-    read: ReadExports,
-    report: Vec<ReportGroup>,
+    given: GivenAccounts,
     language: Language,
     today: Date,
     mut progress: impl FnMut(MigrationProgress),
     result: &mut MigrationResult,
 ) -> Result<PlannedAccounts, AccountsError> {
-    let ReadExports {
-        mut exports,
-        refused,
-        refused_names,
-    } = read;
+    let GivenAccounts {
+        read:
+            ReadExports {
+                mut exports,
+                refused,
+                refused_names,
+            },
+        report,
+        investments,
+    } = given;
     let mut done = u32::try_from(refused.len()).unwrap_or(u32::MAX);
     let count = done.saturating_add(u32::try_from(exports.len()).unwrap_or(u32::MAX));
     if done > 0 {
@@ -91,6 +146,9 @@ pub(super) fn plan_accounts(
         progress(MigrationProgress { done, count });
     };
     result.refused.extend(refused);
+    let (new_investments, mut attached): (Vec<Investment>, Vec<Investment>) = investments
+        .into_iter()
+        .partition(|investment| investment.account_group.is_some());
     let mut plan = AccountsPlan {
         book,
         today,
@@ -137,25 +195,27 @@ pub(super) fn plan_accounts(
             }
         };
         for account in listed {
-            // An account the report lists with no export in the folder has no transaction.
-            let export = match position_of(&exports, &account) {
-                Some(at) => {
-                    step();
-                    exports.remove(at)
-                }
-                None if refused_names.contains(&name_key_of(&account)) => continue,
-                None => AccountExport {
+            if let Some(at) = position_of(&exports, &account) {
+                step();
+                plan.place(exports.remove(at), &group, savings_by_name(&name));
+            } else if let Some(at) = attached
+                .iter()
+                .position(|one| name_key_of(&one.export.name) == name_key_of(&account))
+            {
+                plan.place_investment(attached.remove(at).export, &group);
+            } else if !refused_names.contains(&name_key_of(&account)) {
+                // An account the report lists with no export in the folder has no transaction.
+                let export = AccountExport {
                     name: account,
                     ..AccountExport::default()
-                },
-            };
-            if let Some(id) = plan.create(&export, &group, savings_by_name(&name)) {
-                plan.placed.push((id, export));
+                };
+                plan.place(export, &group, savings_by_name(&name));
             }
         }
     }
 
     plan.place_unlisted(&mut groups, exports, language, step);
+    let unknown_group = !plan.place_new(&groups, new_investments);
     if let Some(failure) = plan.failure {
         return Err(failure);
     }
@@ -165,6 +225,7 @@ pub(super) fn plan_accounts(
         filed,
         placed: plan.placed,
         brought: plan.brought,
+        unknown_group,
     })
 }
 
@@ -251,6 +312,51 @@ impl AccountsPlan<'_> {
         }
     }
 
+    /// An account created in its group, with what its export brings; nothing when it is refused.
+    fn place(
+        &mut self,
+        export: AccountExport,
+        group: &AccountGroupId,
+        account_type: Option<AccountType>,
+    ) -> bool {
+        let Some(id) = self.create(&export, group, account_type) else {
+            return false;
+        };
+        self.placed.push((id, export));
+        true
+    }
+
+    /// IMP-360: an account the owner attached a wording to.
+    fn place_investment(&mut self, export: AccountExport, group: &AccountGroupId) {
+        let name = export.name.clone();
+        if self.place(export, group, Some(AccountType::Investment)) {
+            self.result.investments.push(name);
+        }
+    }
+
+    /// IMP-360: the new accounts the owner gave, each in the account group of its name; false
+    /// when one has none.
+    fn place_new(
+        &mut self,
+        groups: &[(AccountGroupId, String)],
+        investments: Vec<Investment>,
+    ) -> bool {
+        let mut known = true;
+        for Investment {
+            export,
+            account_group,
+        } in investments
+        {
+            let key = account_group.as_deref().map(group_key);
+            let group = groups.iter().find(|(_, name)| Some(group_key(name)) == key);
+            match group {
+                Some((group, _)) => self.place_investment(export, group),
+                None => known = false,
+            }
+        }
+        known
+    }
+
     /// IMP-080: the accounts the report does not list, closed in To sort, by name.
     fn place_unlisted(
         &mut self,
@@ -310,7 +416,7 @@ fn account_reason(error: AccountsError) -> Result<MigrationRefusalReason, Accoun
 
 /// UXC-140's alphabetical order: letters first, an accented letter beside its letter, case
 /// and accents deciding only between names otherwise the same.
-fn alphabetical(a: &str, b: &str) -> std::cmp::Ordering {
+pub(super) fn alphabetical(a: &str, b: &str) -> std::cmp::Ordering {
     group_key(a)
         .cmp(&group_key(b))
         .then_with(|| a.to_lowercase().cmp(&b.to_lowercase()))
@@ -338,7 +444,7 @@ fn savings_by_name(group: &str) -> Option<AccountType> {
 
 /// IMP-050: an account group's key: ACC-020's, a letter with an accent counting as the letter
 /// without it.
-fn group_key(name: &str) -> String {
+pub(super) fn group_key(name: &str) -> String {
     name_key_of(name)
         .nfd()
         .filter(|c| !is_combining_mark(*c))

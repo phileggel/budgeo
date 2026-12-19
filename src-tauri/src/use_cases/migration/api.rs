@@ -12,6 +12,7 @@ use crate::context::payees::api::Payees;
 use crate::context::transactions::api::Transactions;
 use crate::logging;
 use crate::unit_of_work::Storage;
+use crate::use_cases::migration::answers::MigrationAnswers;
 use crate::use_cases::migration::folder::MigrationFolder;
 use crate::use_cases::migration::preview::MigrationPreview;
 use crate::use_cases::migration::{MigrationError, MigrationProgress, MigrationResult};
@@ -50,7 +51,7 @@ pub async fn choose_migration_folder(
 
 /// What the migration of the chosen folder would bring (IMP-018), sending how many account
 /// exports it has read on `on_progress` (IMP-140); it saves nothing. What it read is what
-/// `migrate_former_software` then accepts (IMP-022).
+/// `preview_migration_answers` plans, and what `migrate_former_software` accepts (IMP-022).
 #[tauri::command(rename_all = "snake_case")]
 #[expect(
     clippy::too_many_arguments,
@@ -77,19 +78,50 @@ pub async fn preview_migration(
         payees: &payees,
         transactions: &transactions,
     };
-    let (preview, contents) =
+    let (preview, read) =
         super::preview::preview_migration(domains, &chosen, language, today, |progress| {
             // A progress the window no longer hears changes nothing to the preview.
             let _ = on_progress.send(progress);
         })
         .await?;
-    folder.previewed(&chosen, contents);
+    folder.previewed(&chosen, read);
     Ok(preview)
 }
 
-/// Migrates the chosen folder as its preview read it (IMP-010 to IMP-320), sending how many
-/// account exports it has brought on `on_progress` (IMP-140). `erase`: the owner confirms that
-/// a Budgeo that is not empty is emptied first (IMP-014, IMP-016).
+/// What the migration would bring with the owner's answers (IMP-018), from what
+/// `preview_migration` read in the chosen folder: it reads no file and saves nothing.
+#[tauri::command(rename_all = "snake_case")]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a command receives each service it uses as its own managed state"
+)]
+pub async fn preview_migration_answers(
+    storage: State<'_, Storage>,
+    accounts: State<'_, Accounts>,
+    categories: State<'_, Categories>,
+    payees: State<'_, Payees>,
+    transactions: State<'_, Transactions>,
+    folder: State<'_, MigrationFolder>,
+    language: Language,
+    answers: MigrationAnswers,
+) -> Result<MigrationPreview, MigrationError> {
+    let Some((_, Some(read))) = folder.to_migrate() else {
+        return Err(MigrationError::NoFolderChosen);
+    };
+    let today = jiff::ZonedDateTime::now().date();
+    let domains = super::Domains {
+        storage: &storage,
+        accounts: &accounts,
+        categories: &categories,
+        payees: &payees,
+        transactions: &transactions,
+    };
+    super::preview::preview_answers(domains, &read, &answers, language, today).await
+}
+
+/// Migrates the chosen folder as its preview read it (IMP-010 to IMP-390), with the owner's
+/// answers, sending how many account exports it has brought on `on_progress` (IMP-140). `erase`:
+/// the owner confirms that a Budgeo that is not empty is emptied first (IMP-014, IMP-016).
 #[tauri::command(rename_all = "snake_case")]
 #[expect(
     clippy::too_many_arguments,
@@ -103,6 +135,7 @@ pub async fn migrate_former_software(
     transactions: State<'_, Transactions>,
     folder: State<'_, MigrationFolder>,
     language: Language,
+    answers: MigrationAnswers,
     erase: bool,
     on_progress: Channel<MigrationProgress>,
 ) -> Result<MigrationResult, MigrationError> {
@@ -119,11 +152,14 @@ pub async fn migrate_former_software(
     };
     super::migrate_former_software(
         domains,
-        &chosen,
-        previewed.as_ref(),
+        super::MigrationRequest {
+            folder: &chosen,
+            previewed: previewed.as_deref(),
+            answers: &answers,
+            erase,
+        },
         language,
         today,
-        erase,
         |progress| {
             // A progress the window no longer hears changes nothing to the migration.
             let _ = on_progress.send(progress);

@@ -6,7 +6,6 @@ import { KeyboardHelp } from "../../shell/KeyboardHelp";
 import { Navigation } from "../../shell/Navigation";
 import { useNavigation } from "../../shell/useNavigation";
 import { layOut, renderWithCache } from "../../test-support";
-import { MigrationEntry } from "../migration/MigrationEntry";
 import { payeesGateway } from "./gateway";
 import { PayeesView } from "./PayeesView";
 
@@ -41,7 +40,6 @@ function Window() {
   return (
     <>
       <Navigation shown="payees" onShow={onShow} />
-      <MigrationEntry />
       <KeyboardHelp />
       <PayeesView />
     </>
@@ -490,15 +488,11 @@ describe("view payees (PYV, #19)", () => {
     expect(await screen.findByRole("dialog", { name: "Modifier le tiers" })).toBeInTheDocument();
   });
 
-  it("PYV-290, SHV-200, SHV-220: in the search, Ctrl+1 and Ctrl+I keep their meaning", async () => {
+  it("PYV-290, SHV-200: in the search, Ctrl+1 keeps its meaning", async () => {
     await shown();
     press("f", { ctrlKey: true });
     press("&", { ctrlKey: true, code: "Digit1" });
     expect(onShow).toHaveBeenCalledWith("accounts");
-    press("i", { ctrlKey: true });
-    expect(
-      await screen.findByRole("dialog", { name: "Importer depuis MS Comptes Bancaires" }),
-    ).toBeInTheDocument();
   });
 
   it("PYV-290, SHV-230: in the search, Ctrl+B closes the navigation", async () => {
