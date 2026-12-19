@@ -1,5 +1,5 @@
 use super::*;
-use crate::use_cases::migration::exports::ExportPart;
+use crate::use_cases::migration::reading::account_export::ExportPart;
 
 fn of(amount: i64, parts: &[(&str, i64)]) -> ExportTransaction {
     ExportTransaction {
