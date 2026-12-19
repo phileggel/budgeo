@@ -218,8 +218,9 @@ fn test_place_with_an_unknown_field_is_rejected_by_the_boundary() {
 
 #[test]
 fn test_cat130_cat140_nodes_come_in_tree_order_each_with_its_path() {
-    let (mut tree, [_, groceries, ..]) = tree();
+    let (mut tree, [_, groceries, restaurants, ..]) = tree();
     tree.create("Bio", &under(&groceries)).unwrap();
+    tree.reorder(&restaurants, 1).unwrap();
     let nodes: Vec<(String, Vec<String>)> =
         tree.nodes().into_iter().map(|n| (n.name, n.path)).collect();
     assert_eq!(nodes.len(), tree.categories().len());
@@ -229,12 +230,12 @@ fn test_cat130_cat140_nodes_come_in_tree_order_each_with_its_path() {
         vec![
             ("Salaires".to_owned(), path(&["Salaires"])),
             ("Alimentation".to_owned(), path(&["Alimentation"])),
-            ("Courses".to_owned(), path(&["Alimentation", "Courses"])),
-            ("Bio".to_owned(), path(&["Alimentation", "Courses", "Bio"])),
             (
                 "Restaurants".to_owned(),
                 path(&["Alimentation", "Restaurants"])
             ),
+            ("Courses".to_owned(), path(&["Alimentation", "Courses"])),
+            ("Bio".to_owned(), path(&["Alimentation", "Courses", "Bio"])),
             ("Logement".to_owned(), path(&["Logement"])),
         ]
     );
