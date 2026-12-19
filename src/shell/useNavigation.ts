@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { useDialogOpen } from "../../ui/Dialog";
-import { KEEPS_SHELL_KEYS } from "../../ui/shortcuts";
+import { useDialogOpen } from "../ui/Dialog";
+import { KEEPS_SHELL_KEYS } from "../ui/shortcuts";
 
 /** Where the window keeps whether the owner last left the navigation open or closed. */
 const STORED = "budgeo.navigation";

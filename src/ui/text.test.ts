@@ -1,4 +1,12 @@
-import { holds, readAmount } from "./text";
+import { holds, joinedPath, readAmount } from "./text";
+
+describe("a path", () => {
+  it("is its parts from the top down, as one text", () => {
+    expect(joinedPath(["Dépenses", "Alimentation", "Courses"])).toBe(
+      "Dépenses › Alimentation › Courses",
+    );
+  });
+});
 
 describe("what the owner types", () => {
   it("PYV-180: the name holds the text anywhere, capitals and accents aside", () => {

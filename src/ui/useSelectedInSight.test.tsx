@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import { useRef } from "react";
-import { layOut } from "../../test-support";
+import { layOut } from "../test-support";
 import { useSelectedInSight } from "./useSelectedInSight";
 
 /** A list of items in the given order, the one named `selected` selected. */

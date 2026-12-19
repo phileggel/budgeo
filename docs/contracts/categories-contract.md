@@ -1,6 +1,6 @@
 # Categories contract
 
-> Last updated by: `core/categories.md` (CAT-040, CAT-070, CAT-080, CAT-090), `core/import.md` (IMP-020, IMP-150, IMP-280), ADR-002, #86, #94, #84, #151
+> Last updated by: `core/categories.md` (CAT-040, CAT-070, CAT-080, CAT-090, CAT-130, CAT-140), `core/import.md` (IMP-020, IMP-150, IMP-280), ADR-002, #86, #94, #84, #151, #185
 
 ## Commands
 
@@ -31,8 +31,9 @@
 - The category and its payees are saved together or not at all: when either cannot be
   written, nothing changes, nothing is published, and the command fails with
   `storage_failure`.
-- `get_categories` reads CAT-030, CAT-060 and CAT-100: every category, from which the window
-  builds the tree by each one's `category_group_id` and `position`.
+- `get_categories` reads CAT-030, CAT-060 and CAT-100: every category, in the order of the
+  category tree (CAT-140), each with its path (CAT-130). The window nests the rows by each
+  one's `category_group_id`; it never builds a path.
 - _A command fails with `not_found` before anything else is checked. Then `create_category`
   checks the level (`too_deep`) before the name (`refused`); `move_category` checks the
   destination's kind (`other_kind`), then whether it is the category or one it holds
@@ -50,7 +51,7 @@
 - **`CategoryNode`**: a category as the window reads it: `category_id: CategoryId`,
   `name: String`, `kind: CategoryKind`,
   `category_group_id: Option<CategoryId>` (none at the top), `position: u32` (CAT-060),
-  `level: u32` (CAT-030), `category_count: u32` (CAT-100).
+  `level: u32` (CAT-030), `category_count: u32` (CAT-100), `path: Vec<String>` (CAT-130), never empty.
 - **`CategoryRefusal`** (`Refusal` in the core): `name_empty`, `name_too_long`, `name_taken`
   (CAT-010).
 - **`CategoriesError`**, by its `code`:
@@ -119,3 +120,6 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
   above it one level up, from `core/import.md` (IMP-150).
 - 2026-12-12 — `category_created` cites IMP-280, the import's creation of a transaction line's
   category, from `core/import.md` (IMP-280) (#151).
+- 2026-12-19 — `get_categories` gives the categories in the order of the category tree, and
+  `CategoryNode` its `path`, which the window no longer builds, from `core/categories.md`
+  (CAT-130, CAT-140) (#185).

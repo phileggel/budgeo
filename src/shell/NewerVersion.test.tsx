@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import type { DownloadProgress } from "../../bindings";
-import { Dialog } from "../../ui/Dialog";
+import type { DownloadProgress } from "../bindings";
+import { Dialog } from "../ui/Dialog";
 import { shellGateway } from "./gateway";
 import { NewerVersion } from "./NewerVersion";
 

@@ -3,6 +3,7 @@ import { StrictMode, useState } from "react";
 import { Amount } from "./Amount";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
+import { IconButton } from "./IconButton";
 import { Kbd } from "./Kbd";
 import { StatusBadge } from "./StatusBadge";
 import { TextField } from "./TextField";
@@ -39,6 +40,19 @@ describe("Graphite components (#16)", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Créer" }));
     expect(act).not.toHaveBeenCalled();
+  });
+
+  it("an icon button is named by its label, keeps its id and acts on a click", () => {
+    const act = vi.fn();
+    render(
+      <IconButton id="shell-navigation-open" aria-label="Ouvrir" onClick={act}>
+        »
+      </IconButton>,
+    );
+    const button = screen.getByRole("button", { name: "Ouvrir" });
+    expect(button.id).toBe("shell-navigation-open");
+    fireEvent.click(button);
+    expect(act).toHaveBeenCalledOnce();
   });
 
   it("a key hint shows its key", () => {

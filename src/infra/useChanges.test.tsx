@@ -1,11 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, render } from "@testing-library/react";
-import type { Changes } from "../../bindings";
-import { sharedGateway } from "./gateway";
+import type { Changes } from "../bindings";
+import { changesGateway } from "./gateway";
 import { makeQueryClient, queryKeys } from "./queries";
 import { useChanges } from "./useChanges";
 
-vi.mock("./gateway", () => ({ sharedGateway: { onChanges: vi.fn() } }));
+vi.mock("./gateway", () => ({ changesGateway: { onChanges: vi.fn() } }));
 
 function Listener() {
   useChanges();
@@ -16,7 +16,7 @@ describe("useChanges (ADR-002, #57)", () => {
   it("marks stale what the facts touch, everything but the first start when changes were lost, and stops on unmount", async () => {
     let deliver: (changes: Changes) => void = () => {};
     const unlisten = vi.fn();
-    vi.mocked(sharedGateway.onChanges).mockImplementation(async (handler) => {
+    vi.mocked(changesGateway.onChanges).mockImplementation(async (handler) => {
       deliver = handler;
       return unlisten;
     });

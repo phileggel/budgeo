@@ -1,18 +1,18 @@
 import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { CategoryNode, Changes, PayeeSummary } from "../../bindings";
+import { changesGateway } from "../../infra/gateway";
+import { useChanges } from "../../infra/useChanges";
+import { KeyboardHelp } from "../../shell/KeyboardHelp";
+import { Navigation } from "../../shell/Navigation";
+import { useNavigation } from "../../shell/useNavigation";
 import { layOut, renderWithCache } from "../../test-support";
 import { importGateway } from "../import/gateway";
 import { ImportEntry } from "../import/ImportEntry";
-import { sharedGateway } from "../shared/gateway";
-import { useChanges } from "../shared/useChanges";
-import { KeyboardHelp } from "../shell/KeyboardHelp";
-import { Navigation } from "../shell/Navigation";
-import { useNavigation } from "../shell/useNavigation";
 import { payeesGateway } from "./gateway";
 import { PayeesView } from "./PayeesView";
 
-vi.mock("../shared/gateway", () => ({
-  sharedGateway: { onChanges: vi.fn(async () => () => {}) },
+vi.mock("../../infra/gateway", () => ({
+  changesGateway: { onChanges: vi.fn(async () => () => {}) },
 }));
 
 vi.mock("../import/gateway", () => ({
@@ -66,6 +66,7 @@ function node(
   kind: "income" | "expense",
   group: string | null,
   position: number,
+  path: string[],
   count = 0,
 ): CategoryNode {
   return {
@@ -76,6 +77,7 @@ function node(
     position,
     level: group ? 2 : 1,
     category_count: count,
+    path,
   };
 }
 
@@ -89,12 +91,15 @@ const payees: PayeeSummary[] = [
 ];
 
 const nodes: CategoryNode[] = [
-  node("salary", "Salaires", "income", null, 1),
-  node("food", "Alimentation", "expense", null, 1, 1),
-  node("bread", "Pain", "expense", "food", 1),
-  node("housing", "Logement", "expense", null, 2, 2),
-  node("energy", "Énergie", "expense", "housing", 1),
-  node("insurance", "Assurance habitation", "expense", "housing", 2),
+  node("salary", "Salaires", "income", null, 1, ["Salaires"]),
+  node("food", "Alimentation", "expense", null, 1, ["Alimentation"], 1),
+  node("bread", "Pain", "expense", "food", 1, ["Alimentation", "Pain"]),
+  node("housing", "Logement", "expense", null, 2, ["Logement"], 2),
+  node("energy", "Énergie", "expense", "housing", 1, ["Logement", "Énergie"]),
+  node("insurance", "Assurance habitation", "expense", "housing", 2, [
+    "Logement",
+    "Assurance habitation",
+  ]),
 ];
 
 const row = (name: string) => screen.getByRole("row", { name: new RegExp(`^${name}`) });
@@ -112,7 +117,7 @@ async function shown(data: PayeeSummary[] = payees) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(sharedGateway.onChanges).mockImplementation(async () => () => {});
+  vi.mocked(changesGateway.onChanges).mockImplementation(async () => () => {});
   vi.mocked(importGateway.getImportFolder).mockResolvedValue(null);
   gateway.getCategories.mockResolvedValue(nodes);
   gateway.createPayee.mockResolvedValue("p9");
@@ -537,7 +542,7 @@ describe("view payees (PYV, #19)", () => {
 
   it("PYV-280: a payee created that the search would hide empties the search, and is selected", async () => {
     let changed: (changes: Changes) => void = () => {};
-    vi.mocked(sharedGateway.onChanges).mockImplementation(async (onChanges) => {
+    vi.mocked(changesGateway.onChanges).mockImplementation(async (onChanges) => {
       changed = onChanges;
       return () => {};
     });

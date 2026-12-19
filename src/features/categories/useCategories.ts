@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { CategoriesError, CategoryId, CategoryNode, Place } from "../../bindings";
-import { queryKeys } from "../shared/queries";
+import { queryKeys } from "../../infra/queries";
 import { categoriesGateway } from "./gateway";
 import { categoryFailure } from "./presenter";
 

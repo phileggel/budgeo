@@ -5,10 +5,10 @@ import { Amount } from "../../ui/Amount";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
 import { Dialog } from "../../ui/Dialog";
+import { dateFormatter } from "../../ui/dates";
 import { KeyTip } from "../../ui/KeyTip";
 import { useShortcuts } from "../../ui/shortcuts";
 import { TextField } from "../../ui/TextField";
-import { dateFormatter } from "../shared/dates";
 import {
   notLinkedInOrder,
   refusalMessage,

@@ -1,4 +1,4 @@
-import { fromCents } from "../../ui/amounts";
+import { fromCents } from "./amounts";
 
 // What several views read from what the owner types: a search text and an amount.
 
@@ -27,4 +27,9 @@ export function readAmount(text: string): AmountInput {
   if (decimals.length > 2) return { problem: "fraction" };
   const cents = Number(units) * 100 + Number(decimals.padEnd(2, "0"));
   return { amount: fromCents(sign === "-" ? -cents : cents) };
+}
+
+/** The parts of a path, from the top down, as one text. */
+export function joinedPath(parts: string[]): string {
+  return parts.join(" › ");
 }

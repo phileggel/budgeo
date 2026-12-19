@@ -62,16 +62,17 @@ one SQLite file in the application's data folder.
 
 ```
 main.tsx           mounts the application
-App.tsx            mounts the view `shell`: the window's frame and navigation
+App.tsx            listens to the core's changes and mounts the router
+router.tsx         the view shown and the passage from one view to another, in the shell
 bindings.ts        generated from the backend; never edited by hand
 commands.ts        the backend's commands, written by hand until tauri-specta lists them (ticket #15)
 features/<view>/   one folder per view of the spec, holding as needed: gateway.ts, hooks,
                    components, presenter
-features/shared/   what several views use: the cache of readings, its keys, the core's
-                   change listener and its gateway (ADR-002)
-ui/                the design system: tokens, shared components, and the helpers for
-                   shortcuts, clicks and drag
-i18n/              the translations: fr.json, en.json
+shell/             the view `shell`: the window's frame and its navigation; it mounts the
+                   import's entry
+ui/                the design system: tokens, components and the generic helpers
+infra/             the app-wide pieces: the cache of readings, its keys, the core's change
+                   listener and its gateway (ADR-002); i18n/, the translations
 ```
 
 ## Data flow
@@ -83,7 +84,7 @@ through its repository. A service that saved a write publishes its facts on the 
 ([ADR-002](docs/adr/002-the-core-publishes-changes-the-window-reads-what-changed.md)), whoever
 asked for the write. A use case that writes in several contexts saves their changes on one
 unit of work (`unit_of_work.rs`); each change publishes its facts once it is committed. The forwarder started in `lib.rs` sends them to the window as the event
-`changes`. The window's one listener (`features/shared/useChanges.ts`) marks stale the readings
+`changes`. The window's one listener (`infra/useChanges.ts`) marks stale the readings
 the facts touch, and the views read them again through the cache; everything, when some were
 lost.
 

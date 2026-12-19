@@ -1,6 +1,6 @@
 import type { PayeeRefusal, PayeeSummary, PayeesError } from "../../bindings";
-import { byName } from "../shared/lists";
-import { holds } from "../shared/text";
+import { byName } from "../../ui/lists";
+import { holds } from "../../ui/text";
 
 /** The payees the search shows, in the order of UXC-140 (PYV-110, PYV-180). */
 export function shownPayees(

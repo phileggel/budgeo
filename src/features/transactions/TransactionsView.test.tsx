@@ -8,18 +8,18 @@ import type {
   PayeeSummary,
   PaymentMethodSummary,
 } from "../../bindings";
+import { changesGateway } from "../../infra/gateway";
+import { useChanges } from "../../infra/useChanges";
+import { KeyboardHelp } from "../../shell/KeyboardHelp";
+import { Navigation } from "../../shell/Navigation";
+import { useNavigation } from "../../shell/useNavigation";
 import { renderWithCache } from "../../test-support";
 import { fromCents } from "../../ui/amounts";
-import { sharedGateway } from "../shared/gateway";
-import { useChanges } from "../shared/useChanges";
-import { KeyboardHelp } from "../shell/KeyboardHelp";
-import { Navigation } from "../shell/Navigation";
-import { useNavigation } from "../shell/useNavigation";
 import { transactionsGateway } from "./gateway";
 import { TransactionsView } from "./TransactionsView";
 
-vi.mock("../shared/gateway", () => ({
-  sharedGateway: { onChanges: vi.fn(async () => () => {}) },
+vi.mock("../../infra/gateway", () => ({
+  changesGateway: { onChanges: vi.fn(async () => () => {}) },
 }));
 
 vi.mock("./gateway", () => ({
@@ -114,6 +114,7 @@ const nodes: CategoryNode[] = [
     position: 1,
     level: 1,
     category_count: 0,
+    path: ["Salaires"],
   },
   {
     category_id: "c2",
@@ -123,6 +124,7 @@ const nodes: CategoryNode[] = [
     position: 1,
     level: 1,
     category_count: 1,
+    path: ["Alimentation"],
   },
   {
     category_id: "c3",
@@ -132,6 +134,7 @@ const nodes: CategoryNode[] = [
     position: 1,
     level: 2,
     category_count: 0,
+    path: ["Alimentation", "Courses"],
   },
   {
     category_id: "c4",
@@ -141,6 +144,7 @@ const nodes: CategoryNode[] = [
     position: 2,
     level: 1,
     category_count: 0,
+    path: ["Santé"],
   },
 ];
 
@@ -291,7 +295,7 @@ async function shown(data: AccountTransactions = list, navigation = false) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(sharedGateway.onChanges).mockImplementation(async () => () => {});
+  vi.mocked(changesGateway.onChanges).mockImplementation(async () => () => {});
   gateway.getAccounts.mockResolvedValue(overview);
   gateway.getPayees.mockResolvedValue(payees);
   gateway.getCategories.mockResolvedValue(nodes);
@@ -421,7 +425,7 @@ describe("view transactions (TRV)", () => {
 
   it("TRV-080: a renamed payee, or a change to the account's transactions, shows without asking", async () => {
     let changed: (changes: Changes) => void = () => {};
-    vi.mocked(sharedGateway.onChanges).mockImplementation(async (onChanges) => {
+    vi.mocked(changesGateway.onChanges).mockImplementation(async (onChanges) => {
       changed = onChanges;
       return () => {};
     });
@@ -454,7 +458,7 @@ describe("view transactions (TRV)", () => {
 
   it("TRV-270-E1, TRV-080-E1: a transfer names the account on its other side, renamed without asking", async () => {
     let changed: (changes: Changes) => void = () => {};
-    vi.mocked(sharedGateway.onChanges).mockImplementation(async (onChanges) => {
+    vi.mocked(changesGateway.onChanges).mockImplementation(async (onChanges) => {
       changed = onChanges;
       return () => {};
     });
@@ -490,7 +494,7 @@ describe("view transactions (TRV)", () => {
 
   it("TRV-080: the filters and the sort stay when the core's data changes", async () => {
     let changed: (changes: Changes) => void = () => {};
-    vi.mocked(sharedGateway.onChanges).mockImplementation(async (onChanges) => {
+    vi.mocked(changesGateway.onChanges).mockImplementation(async (onChanges) => {
       changed = onChanges;
       return () => {};
     });

@@ -1,7 +1,7 @@
-import { commands } from "../../commands";
+import { commands } from "../commands";
 import { shellGateway } from "./gateway";
 
-vi.mock("../../commands", () => ({
+vi.mock("../commands", () => ({
   commands: {
     appInfo: vi.fn(),
     checkForNewerVersion: vi.fn(),

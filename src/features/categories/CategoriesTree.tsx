@@ -11,7 +11,7 @@ import { Menu, type MenuEntry } from "../../ui/Menu";
 import { MoreMark } from "../../ui/MoreMark";
 import { KEEPS_TYPING, useShortcuts } from "../../ui/shortcuts";
 import { droppedPosition, useDragReorder } from "../../ui/useDragReorder";
-import { useSelectedInSight } from "../shared/useSelectedInSight";
+import { useSelectedInSight } from "../../ui/useSelectedInSight";
 import { MoveToDialog } from "./MoveToDialog";
 import {
   childrenOf,

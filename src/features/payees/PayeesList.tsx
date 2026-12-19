@@ -4,13 +4,12 @@ import type { CategoryNode, PayeeId, PayeeSummary } from "../../bindings";
 import { Button } from "../../ui/Button";
 import { useDialogOpen } from "../../ui/Dialog";
 import { KeyTip } from "../../ui/KeyTip";
+import { nextSelection } from "../../ui/lists";
 import { Menu, type MenuEntry } from "../../ui/Menu";
 import { MoreMark } from "../../ui/MoreMark";
 import { SHELL_KEYS_ACT, type Shortcut, useShortcuts } from "../../ui/shortcuts";
-import { categoryChoices } from "../shared/categories";
-import { nextSelection } from "../shared/lists";
-import { holds } from "../shared/text";
-import { useSelectedInSight } from "../shared/useSelectedInSight";
+import { holds, joinedPath } from "../../ui/text";
+import { useSelectedInSight } from "../../ui/useSelectedInSight";
 import { MergeDialog } from "./MergeDialog";
 import { PayeeDialog } from "./PayeeDialog";
 import { shownPayees } from "./presenter";
@@ -45,9 +44,9 @@ export function PayeesList({ payees, nodes }: { payees: PayeeSummary[]; nodes: C
   const expenseLabel = t("payees.kindExpense");
   const categories = useMemo(
     () =>
-      categoryChoices(nodes, { income: incomeLabel, expense: expenseLabel }).map((choice) => ({
-        id: choice.id,
-        label: choice.path,
+      nodes.map((node) => ({
+        id: node.category_id,
+        label: joinedPath([node.kind === "income" ? incomeLabel : expenseLabel, ...node.path]),
       })),
     [nodes, incomeLabel, expenseLabel],
   );

@@ -1,5 +1,5 @@
-import type { AppInfo, DownloadProgress, NewerVersion, NewerVersionError } from "../../bindings";
-import { commands } from "../../commands";
+import type { AppInfo, DownloadProgress, NewerVersion, NewerVersionError } from "../bindings";
+import { commands } from "../commands";
 
 /**
  * A failed newer-version call rejects with the backend's `NewerVersionError`, or with the

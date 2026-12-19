@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { useDialogOpen } from "../../ui/Dialog";
-import { KeyTip } from "../../ui/KeyTip";
-import { KEEPS_SHELL_KEYS } from "../../ui/shortcuts";
+import { useDialogOpen } from "../ui/Dialog";
+import { KeyTip } from "../ui/KeyTip";
+import { KEEPS_SHELL_KEYS } from "../ui/shortcuts";
 
 /** The views the navigation lists, in order, each with its key (SHV-200). */
 export const VIEWS = [

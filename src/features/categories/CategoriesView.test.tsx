@@ -34,6 +34,7 @@ function node(
     position,
     level,
     category_count: count,
+    path: [name],
   };
 }
 

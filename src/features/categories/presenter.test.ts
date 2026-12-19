@@ -1,4 +1,4 @@
-import i18n from "../../i18n/config";
+import i18n from "../../infra/i18n/config";
 import { categoryFailure } from "./presenter";
 
 describe("categories presenter", () => {

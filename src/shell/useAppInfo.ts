@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AppInfo } from "../../bindings";
+import type { AppInfo } from "../bindings";
 import { shellGateway } from "./gateway";
 
 /** The application's name and version, or whether they could not be read. */

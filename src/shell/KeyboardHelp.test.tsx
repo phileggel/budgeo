@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
-import { useShortcuts } from "../../ui/shortcuts";
+import { useShortcuts } from "../ui/shortcuts";
 import { KeyboardHelp } from "./KeyboardHelp";
 
 /** A view that declares its keys, with a field typed in place (invented labels). */

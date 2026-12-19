@@ -2,8 +2,8 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { makeQueryClient } from "./features/shared/queries";
-import "./i18n/config";
+import { makeQueryClient } from "./infra/queries";
+import "./infra/i18n/config";
 import "./ui/fonts";
 import "./ui/global.css";
 

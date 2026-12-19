@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ImportProgress, ImportResult, ReplaceOffer } from "../../bindings";
+import { KeyboardHelp } from "../../shell/KeyboardHelp";
 import { renderWithCache } from "../../test-support";
 import { Dialog } from "../../ui/Dialog";
-import { KeyboardHelp } from "../shell/KeyboardHelp";
 import { importGateway } from "./gateway";
 import { ImportEntry } from "./ImportEntry";
 

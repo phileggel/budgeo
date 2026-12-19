@@ -6,16 +6,16 @@ import type {
   Changes,
   PaymentMethodSummary,
 } from "../../bindings";
-import i18n from "../../i18n/config";
+import { changesGateway } from "../../infra/gateway";
+import i18n from "../../infra/i18n/config";
+import { useChanges } from "../../infra/useChanges";
+import { KeyboardHelp } from "../../shell/KeyboardHelp";
 import { layOut, renderWithCache } from "../../test-support";
-import { sharedGateway } from "../shared/gateway";
-import { useChanges } from "../shared/useChanges";
-import { KeyboardHelp } from "../shell/KeyboardHelp";
 import { AccountsView } from "./AccountsView";
 import { accountsGateway } from "./gateway";
 
-vi.mock("../shared/gateway", () => ({
-  sharedGateway: { onChanges: vi.fn(async () => () => {}) },
+vi.mock("../../infra/gateway", () => ({
+  changesGateway: { onChanges: vi.fn(async () => () => {}) },
 }));
 
 /** The view as the window holds it: with the one listener of the core's changes. */
@@ -191,7 +191,7 @@ describe("view accounts (ACV, UXC)", () => {
       await i18n.changeLanguage("fr");
     });
     expect(gateway.prepareFirstStart).toHaveBeenCalledTimes(1);
-    expect(sharedGateway.onChanges).toHaveBeenCalledTimes(1);
+    expect(changesGateway.onChanges).toHaveBeenCalledTimes(1);
   });
 
   it("ACV-010, UXC-270: when the accounts cannot be read, Try again reads them again", async () => {
@@ -432,7 +432,7 @@ describe("view accounts (ACV, UXC)", () => {
 
   it("UXC-085-E4: an account moved out of sight by Alt+Down stays in sight", async () => {
     let changed: (changes: Changes) => void = () => {};
-    vi.mocked(sharedGateway.onChanges).mockImplementation(async (onChanges) => {
+    vi.mocked(changesGateway.onChanges).mockImplementation(async (onChanges) => {
       changed = onChanges;
       return () => {};
     });
@@ -634,7 +634,7 @@ describe("view accounts (ACV, UXC)", () => {
 
   it("ADR-002: the view reads again when the core's changes touch the accounts", async () => {
     let changed: (changes: Changes) => void = () => {};
-    vi.mocked(sharedGateway.onChanges).mockImplementation(async (onChanges) => {
+    vi.mocked(changesGateway.onChanges).mockImplementation(async (onChanges) => {
       changed = onChanges;
       return () => {};
     });

@@ -69,6 +69,9 @@ pub struct CategoryNode {
     pub position: u32,
     pub level: u32,
     pub category_count: u32,
+    /// The names of the category groups it is under, from the top of its kind, then its own
+    /// (CAT-130).
+    pub path: Vec<String>,
 }
 
 /// CAT-010, as ACC-020 keeps names: composed, without leading and trailing blanks, at most
@@ -348,12 +351,35 @@ impl CategoryTree {
             .count() as u32
     }
 
-    /// The tree as the view reads it, by kind, then category group, then position.
+    /// The tree as the window reads it, in its order: the kind income, then expense; each
+    /// category before those it holds, by position (CAT-140).
     pub fn nodes(&self) -> Vec<CategoryNode> {
-        let mut nodes: Vec<CategoryNode> = self
+        let mut nodes = Vec::with_capacity(self.categories.len());
+        for kind in [Kind::Income, Kind::Expense] {
+            self.push_nodes(kind, None, &[], &mut nodes);
+        }
+        nodes
+    }
+
+    /// Pushes the categories under `group` (the top of `kind` for none), each followed by
+    /// those it holds; `above` is the path of `group`.
+    fn push_nodes(
+        &self,
+        kind: Kind,
+        group: Option<&CategoryId>,
+        above: &[String],
+        nodes: &mut Vec<CategoryNode>,
+    ) {
+        let mut children: Vec<&Category> = self
             .categories
             .iter()
-            .map(|c| CategoryNode {
+            .filter(|c| c.kind == kind && c.group.as_ref() == group)
+            .collect();
+        children.sort_by_key(|c| c.position);
+        for c in children {
+            let mut path = above.to_vec();
+            path.push(c.name.clone());
+            nodes.push(CategoryNode {
                 category_id: c.id.clone(),
                 name: c.name.clone(),
                 kind: c.kind,
@@ -361,17 +387,10 @@ impl CategoryTree {
                 position: c.position,
                 level: self.level(&c.id),
                 category_count: self.count(&c.id),
-            })
-            .collect();
-        nodes.sort_by(|a, b| {
-            (a.kind.as_str(), a.level, &a.category_group_id, a.position).cmp(&(
-                b.kind.as_str(),
-                b.level,
-                &b.category_group_id,
-                b.position,
-            ))
-        });
-        nodes
+                path: path.clone(),
+            });
+            self.push_nodes(kind, Some(&c.id), &path, nodes);
+        }
     }
 }
 

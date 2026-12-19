@@ -5,7 +5,7 @@ import { Amount } from "../../ui/Amount";
 import { Button } from "../../ui/Button";
 import { useDialogOpen } from "../../ui/Dialog";
 import { useShortcuts } from "../../ui/shortcuts";
-import { useElementSize } from "../shared/useElementSize";
+import { useElementSize } from "../../ui/useElementSize";
 import { FilterBar } from "./FilterBar";
 import {
   NARROW_WIDTH,

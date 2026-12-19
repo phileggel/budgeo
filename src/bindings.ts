@@ -196,6 +196,11 @@ export type CategoryNode = {
 	position: number,
 	level: number,
 	category_count: number,
+	/**
+	 *  The names of the category groups it is under, from the top of its kind, then its own
+	 *  (CAT-130).
+	 */
+	path: string[],
 };
 
 /**  One refused name (CAT-010). */

@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { AccountLists, AccountOverview, AccountsOverview } from "../../bindings";
+import { KeyboardHelp } from "../../shell/KeyboardHelp";
 import { renderWithCache } from "../../test-support";
-import { KeyboardHelp } from "../shell/KeyboardHelp";
 import { AccountsView } from "./AccountsView";
 import { accountsGateway } from "./gateway";
 

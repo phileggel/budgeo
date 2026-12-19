@@ -49,6 +49,7 @@ chosen independently of the glossary.
 | category             | A heading of the category tree, which income and expenses are filed under.                                                                                           |
 | category tree        | All categories, each at the top or under a category group. Every category is of one kind: income or expense.                                                         |
 | category group       | A category that holds other categories. It is itself a category.                                                                                                     |
+| path                 | A category's name preceded by those of the category groups it is under. Its derivation is a core rule.                                                               |
 | transaction line     | A part of a transaction's amount, with its own category and note. A transaction has at least one. After "a transaction's", it is written "line".                     |
 | split transaction    | A transaction that has several transaction lines.                                                                                                                    |
 | payee                | Who the money of a transaction comes from or goes to.                                                                                                                |

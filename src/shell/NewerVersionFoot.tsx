@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Button } from "../../ui/Button";
+import { Button } from "../ui/Button";
 import type { NewerVersionState } from "./useNewerVersion";
 
 /** What the foot shows in each state: nothing in `idle` (SHV-010). */
