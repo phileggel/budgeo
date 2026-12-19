@@ -1,17 +1,16 @@
 //! The migration of the former software's account groups, accounts, category tree, payees and
 //! transactions (`core/migration.md`, IMP), through the accounts, categories, payees and
 //! transactions contexts' public surfaces, on one unit of work. The exports' formats:
-//! `exports.rs`.
+//! `reading/`.
 
 pub mod api;
 mod error;
-mod exports;
-pub mod folder;
 pub mod preview;
+mod reading;
 mod transfers;
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use jiff::civil::Date;
 use serde::Serialize;
@@ -51,12 +50,13 @@ use crate::context::transactions::service::{TransactionsMigration, TransactionsS
 use crate::logging;
 use crate::unit_of_work::Storage;
 pub use error::{FolderProblem, MigrationError};
-use exports::{
-    AccountExport, ExportPayee, ExportRefusal, ExportTransaction, FiledTransaction, ReportCategory,
-    ReportGroup, under_a_cent,
-};
-use folder::FolderContents;
 use preview::{Holdings, PreviewAccount, PreviewChoice, PreviewMove};
+use reading::account_export::{AccountExport, ExportTransaction, FiledTransaction};
+use reading::amounts::under_a_cent;
+pub use reading::folder;
+use reading::folder::{Folder, FolderContents, ReadExports, read_files, read_folder};
+use reading::payee_export::ExportPayee;
+use reading::reports::{ReportCategory, ReportGroup};
 
 /// Why an account export, an account, an account group, a category or a payee was refused
 /// (IMP-030, IMP-060, IMP-090, IMP-160, IMP-180, IMP-300).
@@ -151,28 +151,6 @@ pub struct MigrationResult {
 pub struct MigrationProgress {
     pub done: u32,
     pub count: u32,
-}
-
-/// An account export the migration read, by its own name: its file's name without its extension
-/// (IMP-040).
-struct Read {
-    stem: String,
-    /// The account's name the export gives, when it can be found.
-    given: Option<String>,
-    export: Result<AccountExport, ExportRefusal>,
-}
-
-/// What the migration reads in its folder (IMP-010): every account export it can read, the
-/// others refused.
-struct Folder {
-    exports: Vec<AccountExport>,
-    refused: Vec<MigrationRefusal>,
-    /// The names of the accounts whose export is refused, as ACC-020 compares them (IMP-030,
-    /// IMP-300).
-    refused_names: HashSet<String>,
-    report: Vec<ReportGroup>,
-    categories: Vec<ReportCategory>,
-    payees: Vec<ExportPayee>,
 }
 
 /// What the migration writes on: the storage and the services of the domains it brings.
@@ -743,64 +721,6 @@ struct PlannedAccounts {
     brought: Vec<PreviewAccount>,
 }
 
-/// The folder's account exports: those read, and those IMP-030, IMP-060 and IMP-300 refuse.
-#[derive(Default)]
-struct ReadExports {
-    exports: Vec<AccountExport>,
-    refused: Vec<MigrationRefusal>,
-    refused_names: HashSet<String>,
-}
-
-/// IMP-040: the account's name in an export, even one damaged further on.
-fn name_given(text: &str) -> Option<String> {
-    let (_, account) = text.split_once("<COMPTE>")?;
-    let (_, name) = account.split_once("<LIBELLE>")?;
-    Some(name.split_once("</LIBELLE>")?.0.trim().to_owned())
-}
-
-/// IMP-030, IMP-060, IMP-300: the exports read, the refused and the repeated set aside.
-fn set_aside(files: Vec<Read>) -> ReadExports {
-    let mut read = ReadExports::default();
-    let mut seen: HashSet<String> = HashSet::new();
-    for Read {
-        stem,
-        given,
-        export,
-    } in files
-    {
-        let reason = match export {
-            Err(refusal) => {
-                read.refused_names.insert(name_key_of(&stem));
-                read.refused_names.extend(given.as_deref().map(name_key_of));
-                match refusal {
-                    ExportRefusal::Unreadable { line } => {
-                        MigrationRefusalReason::Unreadable { line }
-                    }
-                    ExportRefusal::NotAnAccountExport => MigrationRefusalReason::NotAnAccountExport,
-                    ExportRefusal::FileUnreadable => MigrationRefusalReason::FileUnreadable,
-                }
-            }
-            Ok(export) if !seen.insert(name_key_of(&export.name)) => {
-                MigrationRefusalReason::NameRepeated
-            }
-            Ok(export) => match invalid_transaction(&export) {
-                Some(line) => {
-                    read.refused_names.insert(name_key_of(&stem));
-                    read.refused_names.insert(name_key_of(&export.name));
-                    MigrationRefusalReason::InvalidTransaction { line }
-                }
-                None => {
-                    read.exports.push(export);
-                    continue;
-                }
-            },
-        };
-        // IMP-135: a refused account export is named by its own name.
-        read.refused.push(MigrationRefusal::named(stem, reason));
-    }
-    read
-}
-
 /// IMP-020, IMP-090: the refusals of the account exports read when the migration can create the
 /// account of none of them; none when it can create one. The names are tried on a book of their
 /// own, whose account groups are those of the report, when it was read.
@@ -1319,211 +1239,6 @@ fn plan_payees(
         }
     }
     Ok(facts)
-}
-
-/// The folder's files as they were on the disk at one moment.
-struct Files {
-    /// Each file's path, its extension in lower case and its content, none when it could not be
-    /// opened; by path.
-    files: Vec<(PathBuf, String, Option<Vec<u8>>)>,
-    contents: FolderContents,
-}
-
-/// IMP-010: the folder's `.xml`, `.txt` and `.csv` files, read once.
-fn read_files(folder: &Path) -> Result<Files, MigrationError> {
-    // backend-rules: a path from outside is canonicalised, and read only where it points.
-    let folder = std::fs::canonicalize(folder).map_err(unreadable_folder)?;
-    let mut read = Files {
-        files: Vec::new(),
-        contents: FolderContents::default(),
-    };
-    for entry in std::fs::read_dir(&folder).map_err(unreadable_folder)? {
-        let path = entry.map_err(unreadable_folder)?.path();
-        let extension = path
-            .extension()
-            .map(|e| e.to_string_lossy().to_lowercase())
-            .unwrap_or_default();
-        if !path.is_file() || !["xml", "txt", "csv"].contains(&extension.as_str()) {
-            continue;
-        }
-        let bytes = std::fs::read(&path)
-            .inspect_err(|error| {
-                tracing::warn!(target: logging::MIGRATION, kind = ?error.kind(), extension, "a file of the folder cannot be read");
-            })
-            .ok();
-        read.contents.add(
-            path.file_name().unwrap_or_default().to_owned(),
-            bytes.as_deref(),
-        );
-        read.files.push((path, extension, bytes));
-    }
-    read.files.sort();
-    Ok(read)
-}
-
-/// IMP-010, IMP-020: the folder's account exports, by file name, its one account group report,
-/// its one category report and its one payee export; every problem at once when it cannot be
-/// used. `progress` says how many account exports were read (IMP-140).
-fn read_folder(
-    files: Files,
-    language: Language,
-    today: Date,
-    mut progress: impl FnMut(MigrationProgress),
-) -> Result<Folder, MigrationError> {
-    let mut xml = Vec::new();
-    let mut csv: Vec<Option<String>> = Vec::new();
-    let mut reports: Vec<String> = Vec::new();
-    let mut category_reports: Vec<String> = Vec::new();
-    for (path, extension, bytes) in files.files {
-        if extension == "xml" {
-            xml.push((path, bytes));
-            continue;
-        }
-        let text = bytes.as_deref().map(exports::decode);
-        match text {
-            text if extension == "csv" => csv.push(text),
-            Some(text) if exports::is_account_group_report(&text) => reports.push(text),
-            Some(text) if exports::is_category_report(&text) => category_reports.push(text),
-            _ => {}
-        }
-    }
-    let mut problems = Vec::new();
-    let count = u32::try_from(xml.len()).unwrap_or(u32::MAX);
-    let mut done = 0;
-    let read: Vec<Read> = xml
-        .into_iter()
-        .map(|(path, bytes)| {
-            let stem = path
-                .file_stem()
-                .map(|stem| stem.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let text = bytes.as_deref().map(exports::decode);
-            let export = match &text {
-                Some(text) => exports::read_account_export(&stem, text),
-                None => Err(ExportRefusal::FileUnreadable),
-            };
-            let given = text.as_deref().and_then(name_given);
-            done += 1;
-            progress(MigrationProgress { done, count });
-            Read {
-                stem,
-                given,
-                export,
-            }
-        })
-        .collect();
-    // XML files none of which is an account export: the folder holds none.
-    let no_export = read
-        .iter()
-        .all(|read| read.export == Err(ExportRefusal::NotAnAccountExport));
-    let ReadExports {
-        exports,
-        mut refused,
-        refused_names,
-    } = set_aside(read);
-    let report = one_of(
-        &reports,
-        exports::read_account_group_report,
-        [
-            FolderProblem::NoAccountGroupReport,
-            FolderProblem::SeveralAccountGroupReports,
-            FolderProblem::AccountGroupReportUnreadable,
-        ],
-    );
-    let unnamed = none_usable(
-        &exports,
-        report.as_deref().unwrap_or_default(),
-        language,
-        today,
-    );
-    if no_export {
-        problems.push(FolderProblem::NoAccountExport);
-        refused.clear();
-    } else if let Some(unnamed) = unnamed {
-        problems.push(FolderProblem::NoUsableAccountExport);
-        refused.extend(unnamed);
-    }
-    let categories = one_of(
-        &category_reports,
-        exports::read_category_report,
-        [
-            FolderProblem::NoCategoryReport,
-            FolderProblem::SeveralCategoryReports,
-            FolderProblem::CategoryReportUnreadable,
-        ],
-    );
-    let payees = payee_export(&csv);
-    problems.extend(report.as_ref().err());
-    problems.extend(categories.as_ref().err());
-    problems.extend(payees.as_ref().err());
-    match (report, categories, payees) {
-        (Ok(report), Ok(categories), Ok(payees)) if problems.is_empty() => Ok(Folder {
-            exports,
-            refused,
-            refused_names,
-            report,
-            categories,
-            payees,
-        }),
-        _ => Err(MigrationError::FolderUnusable {
-            problems,
-            account_export_count: if no_export { 0 } else { count },
-            refused,
-        }),
-    }
-}
-
-/// IMP-020: the folder's one report of a kind, read; the problem when it is missing, when there
-/// are several, or when it cannot be read, in this order.
-fn one_of<R>(
-    found: &[String],
-    read: fn(&str) -> Option<R>,
-    [missing, several, unreadable]: [FolderProblem; 3],
-) -> Result<R, FolderProblem> {
-    match found {
-        [] => Err(missing),
-        [one] => read(one).ok_or(unreadable),
-        _ => Err(several),
-    }
-}
-
-/// IMP-020: the payees of the folder's one payee export among its `.csv` files, known by its
-/// columns. With none: a CSV file that cannot be opened makes it unreadable, else one that is
-/// not it makes it not a payee export. Its content that cannot be read makes it unreadable.
-fn payee_export(csv: &[Option<String>]) -> Result<Vec<ExportPayee>, FolderProblem> {
-    let found: Vec<String> = csv
-        .iter()
-        .flatten()
-        .filter(|text| exports::is_payee_export(text))
-        .cloned()
-        .collect();
-    let missing = if csv.is_empty() {
-        FolderProblem::NoPayeeExport
-    } else if csv.contains(&None) {
-        FolderProblem::PayeeExportUnreadable
-    } else {
-        FolderProblem::NotAPayeeExport
-    };
-    one_of(
-        &found,
-        exports::read_payee_export,
-        [
-            missing,
-            FolderProblem::SeveralPayeeExports,
-            FolderProblem::PayeeExportUnreadable,
-        ],
-    )
-}
-
-/// IMP-020: the folder cannot be read; the log says why, never where (the path names the
-/// owner's files).
-fn unreadable_folder(error: std::io::Error) -> MigrationError {
-    tracing::warn!(target: logging::MIGRATION, kind = ?error.kind(), "the migration's folder cannot be read");
-    MigrationError::FolderUnusable {
-        problems: vec![FolderProblem::FolderUnreadable],
-        account_export_count: 0,
-        refused: Vec::new(),
-    }
 }
 
 #[cfg(test)]

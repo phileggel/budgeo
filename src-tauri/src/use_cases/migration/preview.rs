@@ -6,10 +6,8 @@ use jiff::civil::Date;
 use serde::Serialize;
 use specta::Type;
 
-use super::folder::FolderContents;
-use super::{
-    Domains, MigrationError, MigrationProgress, MigrationResult, read_files, read_folder, stage,
-};
+use super::reading::folder::{FolderContents, read_files, read_folder};
+use super::{Domains, MigrationError, MigrationProgress, MigrationResult, stage};
 use crate::context::accounts::domain::{AccountBook, Amount, Language};
 use crate::context::accounts::repository::AccountsRepository;
 use crate::context::categories::repository::CategoriesRepository;
