@@ -1,6 +1,6 @@
 name: Task
 description: Something a user will not see — a refactor, a chore, an enabler for a feature, a gap a reviewer found
-labels: ["task"]
+labels: ["task", "P3"]
 projects: ["phileggel/7"]
 body:
   - type: markdown
