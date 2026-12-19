@@ -1,7 +1,7 @@
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ImportEntry } from "../features/import/ImportEntry";
+import { MigrationEntry } from "../features/migration/MigrationEntry";
 import { IconButton } from "../ui/IconButton";
 import { KeyTip } from "../ui/KeyTip";
 import { KeyboardHelp } from "./KeyboardHelp";
@@ -73,7 +73,7 @@ export function Shell({
         )}
         <Navigation shown={shown} onShow={onShow} folded={folded} />
         <div className={`mt-auto flex flex-col gap-2 text-xs text-muted ${folded ? "" : "px-2"}`}>
-          <ImportEntry folded={folded} />
+          <MigrationEntry folded={folded} />
           <KeyboardHelp folded={folded} navigationKey={navigationKey} />
           {!folded && info && <p>{t("app.version", { version: info.version })}</p>}
           {!folded && failed && (

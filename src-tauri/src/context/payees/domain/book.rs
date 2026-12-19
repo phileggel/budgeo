@@ -75,6 +75,12 @@ impl PayeeBook {
         &self.payees
     }
 
+    /// IMP-016: removes every payee.
+    pub fn empty(&mut self) -> Vec<Fact> {
+        self.payees.clear();
+        vec![Fact::BudgeoEmptied]
+    }
+
     fn find(&self, id: &PayeeId) -> Result<&Payee, PayeesError> {
         self.payees
             .iter()

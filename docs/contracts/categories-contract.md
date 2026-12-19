@@ -1,6 +1,6 @@
 # Categories contract
 
-> Last updated by: `core/categories.md` (CAT-040, CAT-070, CAT-080, CAT-090, CAT-130, CAT-140), `core/import.md` (IMP-020, IMP-150, IMP-280), ADR-002, #86, #94, #84, #151, #185
+> Last updated by: `core/categories.md` (CAT-040, CAT-070, CAT-080, CAT-090, CAT-130, CAT-140), `core/migration.md` (IMP-016, IMP-020, IMP-150, IMP-280), ADR-002, #86, #94, #84, #151, #185, #166
 
 ## Commands
 
@@ -71,7 +71,7 @@
 
 ## The former software's category report
 
-What the import (`core/import.md`, IMP; `use_cases/import/`, its command in the accounts
+What the migration (`core/migration.md`, IMP; `use_cases/migration/`, its command in the accounts
 contract) reads for the category tree. In Windows-1252.
 
 - **Which file**: a file whose name ends in `.txt` (any case) holding a line that reads
@@ -99,6 +99,7 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
 | `categories_reordered` | CAT-070              |
 | `category_moved`       | CAT-080              |
 | `category_deleted`     | CAT-090              |
+| `budgeo_emptied`       | IMP-016              |
 
 ## Changelog
 
@@ -123,3 +124,5 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
 - 2026-12-19 — `get_categories` gives the categories in the order of the category tree, and
   `CategoryNode` its `path`, which the window no longer builds, from `core/categories.md`
   (CAT-130, CAT-140) (#185).
+- 2026-12-19 — the import is the migration (`accounts-contract.md`), and empties Budgeo first:
+  the event `budgeo_emptied`, from `core/migration.md` (IMP-016) (#166).

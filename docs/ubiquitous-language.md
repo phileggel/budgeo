@@ -66,13 +66,17 @@ chosen independently of the glossary.
 | outgoing transaction | The transaction of a transfer in the account the money left.                                                                                                         |
 | incoming transaction | The transaction of a transfer in the account the money entered.                                                                                                      |
 | plain transaction    | A transaction in no transfer.                                                                                                                                        |
-| former software      | The budgeting software the owner used before Budgeo, whose exports the import reads.                                                                                 |
-| import               | Bringing into Budgeo what the former software's exports hold.                                                                                                        |
-| folder               | The place on the owner's computer that holds the former software's exports, which the import reads.                                                                  |
+| former software      | The budgeting software the owner used before Budgeo, whose exports the migration reads.                                                                              |
+| migration            | Bringing into an empty Budgeo, once, what the former software's exports hold.                                                                                        |
+| preview              | What the migration will bring, given before it writes anything. Its content is a core rule.                                                                          |
+| empty                | What Budgeo is when it holds no account and no transaction.                                                                                                          |
+| folder               | The place on the owner's computer that holds the former software's exports, which the migration reads.                                                               |
 | account export       | The former software's export of one account and its transactions.                                                                                                    |
 | account group report | The former software's report that lists each open account under its account group.                                                                                   |
 | category report      | The former software's report of the category tree. It lists each category under its kind or its category group.                                                      |
 | payee export         | The former software's export of its payees. It gives each payee's note and the category code of its default category.                                                |
 | category code        | The former software's number for a category. The payee export gives a payee's default category by this number.                                                       |
-| import result        | What an import created, found already there and refused. Its derivation is a core rule.                                                                              |
+| migration result     | What a migration created and refused. Its derivation is a core rule.                                                                                                 |
+| candidate            | Another transaction that could be the other side of a transfer. When one is, is a core rule.                                                                         |
+| one-sided            | Said of a transaction that the former software marks as a move between two accounts and the migration puts in no transfer. Its derivation is a core rule.            |
 | version              | A numbered release of Budgeo. The owner runs one version; a newer one may be published.                                                                              |

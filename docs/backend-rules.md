@@ -33,6 +33,11 @@ the two differ, this file wins. Where code lives: [`ARCHITECTURE.md`](../ARCHITE
   [`contracts/README.md`](contracts/README.md) § Rules asks for.
 - The application's start reports its failure in `main.rs`.
 
+## Commands
+
+- A command receives each service it uses as its own managed state. It may then carry
+  `#[expect(clippy::too_many_arguments)]`, which BE-40 keeps for a factory or a constructor.
+
 ## Repositories
 
 - Queries are checked at compile time against `src-tauri/.sqlx` (`just prepare-sqlx` rewrites

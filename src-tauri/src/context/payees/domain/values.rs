@@ -41,4 +41,6 @@ pub enum Fact {
     PayeeNoteChanged,
     PayeesMerged,
     PayeeDeleted,
+    /// IMP-016: recorded by each domain, which then holds nothing the owner made.
+    BudgeoEmptied,
 }

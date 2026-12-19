@@ -1,6 +1,6 @@
 # Payees contract
 
-> Last updated by: `core/payees.md` (PAY-060, PAY-070, PAY-090, PAY-110), `core/transactions.md` (TRX-070), `core/import.md` (IMP-020, IMP-170, IMP-190, IMP-240), #86, #94, #84, #85, #151
+> Last updated by: `core/payees.md` (PAY-060, PAY-070, PAY-090, PAY-110), `core/transactions.md` (TRX-070), `core/migration.md` (IMP-016, IMP-020, IMP-170, IMP-190, IMP-240), #86, #94, #84, #85, #151, #166
 
 ## Commands
 
@@ -68,7 +68,7 @@
 
 ## The former software's payee export
 
-What the import (`core/import.md`, IMP; `use_cases/import/`, its command in the accounts
+What the migration (`core/migration.md`, IMP; `use_cases/migration/`, its command in the accounts
 contract) reads for the payees. In Windows-1252.
 
 - **Which file**: a file whose name ends in `.csv` (any case) whose first line names its
@@ -96,6 +96,7 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
 | `payee_note_changed`             | PAY-050              |
 | `payees_merged`                  | PAY-060              |
 | `payee_deleted`                  | PAY-070              |
+| `budgeo_emptied`                 | IMP-016              |
 
 ## Changelog
 
@@ -117,3 +118,5 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
   (IMP-020, IMP-170, IMP-190) (#85).
 - 2026-12-12 — `payee_created` cites IMP-240, the import's creation of a transaction's payee,
   from `core/import.md` (IMP-240) (#151).
+- 2026-12-19 — the import is the migration (`accounts-contract.md`), and empties Budgeo first:
+  the event `budgeo_emptied`, from `core/migration.md` (IMP-016) (#166).

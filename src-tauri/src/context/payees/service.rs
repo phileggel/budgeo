@@ -90,7 +90,7 @@ impl<R: PayeesRepository> PayeesService<R> {
             .await
     }
 
-    /// Several creations in the book under the writing lock, unsaved: the use case `import`
+    /// Several creations in the book under the writing lock, unsaved: the use case `migration`
     /// saves them with its other domains' changes (IMP-200). `plan` applies the rules and gives
     /// their facts; its error drops every creation.
     pub async fn stage_plan(

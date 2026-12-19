@@ -1,4 +1,4 @@
-//! Flow tests: the import of the former software's account groups and accounts (IMP), from a
+//! Flow tests: the migration of the former software's account groups and accounts (IMP), from a
 //! folder of invented exports to the stored accounts, on SQLite in memory.
 
 use std::path::Path;
@@ -22,16 +22,19 @@ use budgeo_lib::context::transactions::repository::SqliteTransactionsRepository;
 use budgeo_lib::context::transactions::service::TransactionsService;
 use budgeo_lib::unit_of_work::{Storage, UnitOfWork};
 use budgeo_lib::use_cases::first_start;
-use budgeo_lib::use_cases::import::{
-    Domains, ImportError, ImportLine, ImportProgress, ImportRefusalReason, ImportResult,
-    NotLinkedTransaction, ReplaceOffer, import_former_software, replace_offers,
+use budgeo_lib::use_cases::migration::preview::{
+    Holdings, MigrationPreview, PreviewAccount, preview_migration,
+};
+use budgeo_lib::use_cases::migration::{
+    Domains, FolderProblem, MigrationError, MigrationLine, MigrationProgress,
+    MigrationRefusalReason, MigrationResult, migrate_former_software,
 };
 use jiff::civil::Date;
 use sqlx::SqlitePool;
 use sqlx::sqlite::SqlitePoolOptions;
 use tempfile::TempDir;
 
-/// The services the import uses, on one database, as the application starts them.
+/// The services the migration uses, on one database, as the application starts them.
 struct Core<A = SqliteAccountsRepository> {
     accounts: AccountsService<A>,
     categories: CategoriesService<SqliteCategoriesRepository>,
@@ -95,73 +98,44 @@ impl<A: AccountsRepository> Core<A> {
         }
     }
 
-    /// The transactions context's identity of the account of this name.
-    async fn transactions_account(&self, name: &str) -> trx::AccountId {
-        let overview = self.accounts.accounts(&Default::default()).await.unwrap();
-        let id = overview
-            .account_groups
-            .iter()
-            .flat_map(|g| &g.accounts)
-            .find(|a| a.name == name)
-            .unwrap()
-            .account_id
-            .0
-            .clone();
-        trx::AccountId(id)
+    async fn run(&self, folder: &Path) -> Result<MigrationResult, MigrationError> {
+        self.run_with(folder, false, |_| {}).await
     }
 
-    async fn run(&self, folder: &Path) -> Result<ImportResult, ImportError> {
-        self.run_with(folder, |_| {}).await
-    }
-
+    /// The preview, then the migration of what it read, as the owner goes through them.
     async fn run_with(
         &self,
         folder: &Path,
-        progress: impl FnMut(ImportProgress),
-    ) -> Result<ImportResult, ImportError> {
-        import_former_software(self.domains(), folder, Language::Fr, today(), &[], progress).await
-    }
-
-    /// The import, replacing the transactions of the accounts of these names (IMP-226).
-    async fn run_replacing(
-        &self,
-        folder: &Path,
-        names: &[&str],
-    ) -> Result<ImportResult, ImportError> {
-        let overview = self.accounts.accounts(&Default::default()).await.unwrap();
-        let replaced: Vec<_> = overview
-            .account_groups
-            .iter()
-            .flat_map(|g| &g.accounts)
-            .filter(|a| names.contains(&a.name.as_str()))
-            .map(|a| a.account_id.clone())
-            .collect();
-        assert_eq!(replaced.len(), names.len());
-        import_former_software(
+        erase: bool,
+        progress: impl FnMut(MigrationProgress),
+    ) -> Result<MigrationResult, MigrationError> {
+        let (_, contents) =
+            preview_migration(self.domains(), folder, Language::Fr, today(), |_| {}).await?;
+        migrate_former_software(
             self.domains(),
             folder,
+            Some(&contents),
             Language::Fr,
             today(),
-            &replaced,
-            |_| {},
+            erase,
+            progress,
         )
         .await
     }
 
-    /// The accounts the import asks about (IMP-225): each name, its count, its export's.
-    async fn offers(&self, folder: &Path) -> Vec<(String, u32, u32)> {
-        replace_offers(self.domains(), folder, Language::Fr, today(), |_| {})
+    /// The problems that refuse the folder (IMP-020).
+    async fn problems(&self, folder: &Path) -> Vec<FolderProblem> {
+        match self.run(folder).await {
+            Err(MigrationError::FolderUnusable { problems, .. }) => problems,
+            other => panic!("the folder is not refused: {other:?}"),
+        }
+    }
+
+    async fn preview(&self, folder: &Path) -> MigrationPreview {
+        preview_migration(self.domains(), folder, Language::Fr, today(), |_| {})
             .await
             .unwrap()
-            .into_iter()
-            .map(|offer: ReplaceOffer| {
-                (
-                    offer.account_name,
-                    offer.transaction_count,
-                    offer.export_transaction_count,
-                )
-            })
-            .collect()
+            .0
     }
 
     /// Every category's name, in the tree's order of the view (CAT-100).
@@ -300,7 +274,7 @@ fn payee_export(payees: &[(&str, &str, &str)]) -> String {
 }
 
 /// A folder that holds a category report with no category and a payee export: the files every
-/// import needs besides the account exports and the account group report (IMP-010).
+/// migration needs besides the account exports and the account group report (IMP-010).
 fn folder() -> TempDir {
     let dir = tempfile::tempdir().unwrap();
     write(dir.path(), "Liste des rubriques.txt", &category_report(&[]));
@@ -330,11 +304,11 @@ async fn test_imp070_listed_accounts_are_created_open_in_their_group_with_no_hol
     let result = core.run(dir.path()).await.unwrap();
     assert_eq!(
         (
-            result.created_open,
-            result.created_to_sort,
-            result.already_there
+            result.accounts_created,
+            result.accounts_to_sort,
+            result.account_groups
         ),
-        (2, 0, 0)
+        (2, 0, 2)
     );
     let overview = accounts.accounts(&Default::default()).await.unwrap();
     let group = |name: &str| {
@@ -351,7 +325,6 @@ async fn test_imp070_listed_accounts_are_created_open_in_their_group_with_no_hol
     assert_eq!(joint.opening_date, Date::new(2015, 1, 2).unwrap());
     // IMP-050: "Epargne court terme" is the first start's "Épargne court terme".
     assert_eq!(group("Épargne court terme").accounts[0].name, "Livret");
-    assert_eq!(result.account_groups_created, 1);
 }
 
 #[tokio::test]
@@ -372,7 +345,7 @@ async fn test_imp080_unlisted_accounts_are_closed_in_to_sort_by_name() {
         &report(&[("Courant", &["Courant"])]),
     );
     let result = core.run(dir.path()).await.unwrap();
-    assert_eq!((result.created_open, result.created_to_sort), (1, 2));
+    assert_eq!((result.accounts_created, result.accounts_to_sort), (3, 2));
     let overview = accounts.accounts(&Default::default()).await.unwrap();
     let to_sort = overview
         .account_groups
@@ -387,212 +360,6 @@ async fn test_imp080_unlisted_accounts_are_closed_in_to_sort_by_name() {
             .iter()
             .all(|a| a.account_state == AccountState::Closed)
     );
-}
-
-#[tokio::test]
-async fn test_imp110_running_again_creates_nothing() {
-    let core = started().await;
-    let accounts = &core.accounts;
-    let dir = folder();
-    write(
-        dir.path(),
-        "Courant.xml",
-        &export("Courant", &["01/01/2003"]),
-    );
-    write(dir.path(), "Vieux.xml", &export("Vieux", &["01/01/2001"]));
-    write(
-        dir.path(),
-        "classeurs.txt",
-        &report(&[("Banques", &["Courant"])]),
-    );
-    core.run(dir.path()).await.unwrap();
-    let before = accounts.accounts(&Default::default()).await.unwrap();
-    let again = core.run(dir.path()).await.unwrap();
-    assert_eq!(
-        (
-            again.created_open,
-            again.created_to_sort,
-            again.already_there
-        ),
-        (0, 0, 2)
-    );
-    assert_eq!(again.account_groups_created, 0);
-    assert_eq!(
-        accounts.accounts(&Default::default()).await.unwrap(),
-        before
-    );
-}
-
-#[tokio::test]
-async fn test_imp055_a_renamed_account_group_is_not_created_again() {
-    let core = started().await;
-    let accounts = &core.accounts;
-    let dir = folder();
-    write(
-        dir.path(),
-        "Courant.xml",
-        &export("Courant", &["01/01/2003"]),
-    );
-    write(
-        dir.path(),
-        "classeurs.txt",
-        &report(&[("Non classé", &["Courant"])]),
-    );
-    core.run(dir.path()).await.unwrap();
-    let overview = accounts.accounts(&Default::default()).await.unwrap();
-    let group = overview
-        .account_groups
-        .iter()
-        .find(|g| g.name == "Non classé")
-        .unwrap()
-        .account_group_id
-        .clone();
-    accounts
-        .rename_account_group(&group, "Comptes courants")
-        .await
-        .unwrap();
-    let again = core.run(dir.path()).await.unwrap();
-    assert_eq!(again.account_groups_created, 0);
-    assert_eq!((again.created_open, again.already_there), (0, 1));
-    assert!(again.refused.is_empty());
-    let names: Vec<String> = accounts
-        .accounts(&Default::default())
-        .await
-        .unwrap()
-        .account_groups
-        .into_iter()
-        .map(|g| g.name)
-        .collect();
-    assert!(!names.iter().any(|n| n == "Non classé"));
-    // The accounts it lists stay where they are.
-    let overview = accounts.accounts(&Default::default()).await.unwrap();
-    let renamed = overview
-        .account_groups
-        .iter()
-        .find(|g| g.name == "Comptes courants")
-        .unwrap();
-    assert_eq!(renamed.accounts.len(), 1);
-    assert_eq!(renamed.accounts[0].name, "Courant");
-}
-
-#[tokio::test]
-async fn test_imp055_an_account_group_of_existing_accounts_is_neither_created_nor_refused() {
-    let core = started().await;
-    let dir = folder();
-    write(
-        dir.path(),
-        "Courant.xml",
-        &export("Courant", &["01/01/2003"]),
-    );
-    write(
-        dir.path(),
-        "classeurs.txt",
-        &report(&[("Banques", &["Courant"])]),
-    );
-    core.run(dir.path()).await.unwrap();
-    // IMP-055 holds before IMP-090: a name too long refuses nothing here.
-    let long = "G".repeat(101);
-    write(
-        dir.path(),
-        "classeurs.txt",
-        &report(&[(long.as_str(), &["Courant"])]),
-    );
-    let again = core.run(dir.path()).await.unwrap();
-    assert_eq!(again.account_groups_created, 0);
-    assert_eq!(again.already_there, 1);
-    assert!(again.refused.is_empty());
-}
-
-#[tokio::test]
-async fn test_imp055_an_account_group_listing_only_an_account_the_run_created_is_not_created() {
-    let core = started().await;
-    let dir = folder();
-    write(
-        dir.path(),
-        "Courant.xml",
-        &export("Courant", &["01/01/2003"]),
-    );
-    // The report lists Courant twice: the second group lists only an account that exists by
-    // then (IMP-060), so no empty group is created.
-    write(
-        dir.path(),
-        "classeurs.txt",
-        &report(&[("Banques", &["Courant"]), ("Doublon", &["Courant"])]),
-    );
-    let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(result.account_groups_created, 1);
-    assert_eq!((result.created_open, result.already_there), (1, 0));
-}
-
-#[tokio::test]
-async fn test_imp055_an_existing_account_whose_export_is_refused_is_not_counted() {
-    let core = started().await;
-    let dir = folder();
-    write(
-        dir.path(),
-        "Courant.xml",
-        &export("Courant", &["01/01/2003"]),
-    );
-    write(
-        dir.path(),
-        "classeurs.txt",
-        &report(&[("Banques", &["Courant"])]),
-    );
-    core.run(dir.path()).await.unwrap();
-    write(dir.path(), "Courant.xml", "<EXTRAIT><OPERATIONS>");
-    write(
-        dir.path(),
-        "classeurs.txt",
-        &report(&[("Renommé", &["Courant"])]),
-    );
-    let again = core.run(dir.path()).await.unwrap();
-    assert_eq!(again.account_groups_created, 0);
-    assert_eq!(again.already_there, 0);
-    assert_eq!(again.refused.len(), 1);
-}
-
-#[tokio::test]
-async fn test_imp055_an_account_group_listing_no_account_is_still_created() {
-    let core = started().await;
-    let dir = folder();
-    write(
-        dir.path(),
-        "Courant.xml",
-        &export("Courant", &["01/01/2003"]),
-    );
-    write(
-        dir.path(),
-        "classeurs.txt",
-        &report(&[("Banques", &["Courant"]), ("Vide", &[])]),
-    );
-    let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(result.account_groups_created, 2);
-}
-
-#[tokio::test]
-async fn test_imp055_an_account_group_with_a_new_account_is_still_created() {
-    let core = started().await;
-    let dir = folder();
-    write(
-        dir.path(),
-        "Courant.xml",
-        &export("Courant", &["01/01/2003"]),
-    );
-    write(
-        dir.path(),
-        "classeurs.txt",
-        &report(&[("Banques", &["Courant"])]),
-    );
-    core.run(dir.path()).await.unwrap();
-    write(dir.path(), "Livret.xml", &export("Livret", &["01/01/2004"]));
-    write(
-        dir.path(),
-        "classeurs.txt",
-        &report(&[("Épargne", &["Courant", "Livret"])]),
-    );
-    let again = core.run(dir.path()).await.unwrap();
-    assert_eq!(again.account_groups_created, 1);
-    assert_eq!((again.created_open, again.already_there), (1, 1));
 }
 
 #[tokio::test]
@@ -644,41 +411,6 @@ async fn test_imp075_a_new_account_of_a_savings_group_is_savings() {
 }
 
 #[tokio::test]
-async fn test_imp060_an_existing_account_keeps_its_type_under_a_savings_group() {
-    let core = started().await;
-    let accounts = &core.accounts;
-    let dir = folder();
-    for name in ["Courant", "Livret"] {
-        write(
-            dir.path(),
-            &format!("{name}.xml"),
-            &export(name, &["01/01/2003"]),
-        );
-    }
-    write(
-        dir.path(),
-        "classeurs.txt",
-        &report(&[("Banques", &["Courant"]), ("Épargne", &["Livret"])]),
-    );
-    core.run(dir.path()).await.unwrap();
-    write(
-        dir.path(),
-        "classeurs.txt",
-        &report(&[("Épargne", &["Courant", "Livret"])]),
-    );
-    let again = core.run(dir.path()).await.unwrap();
-    assert_eq!(again.already_there, 2);
-    let overview = accounts.accounts(&Default::default()).await.unwrap();
-    let courant = overview
-        .account_groups
-        .iter()
-        .flat_map(|g| g.accounts.iter())
-        .find(|a| a.name == "Courant")
-        .unwrap();
-    assert_eq!(courant.account_type, AccountType::Current);
-}
-
-#[tokio::test]
 async fn test_imp040_an_export_with_no_transaction_is_named_by_its_file_and_opens_today() {
     let core = started().await;
     let accounts = &core.accounts;
@@ -690,7 +422,7 @@ async fn test_imp040_an_export_with_no_transaction_is_named_by_its_file_and_open
         &report(&[("Courant", &["Compte titres"])]),
     );
     let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(result.created_open, 1);
+    assert_eq!(result.accounts_created, 1);
     let overview = accounts.accounts(&Default::default()).await.unwrap();
     let account = &overview.account_groups[0].accounts[0];
     assert_eq!(
@@ -725,7 +457,7 @@ async fn test_imp030_imp135_an_unreadable_export_is_refused_by_its_own_name() {
         &report(&[("Courant", &["Courant", "Abîmé"])]),
     );
     let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(result.created_open, 1);
+    assert_eq!(result.accounts_created, 1);
     let reasons: Vec<_> = result
         .refused
         .iter()
@@ -734,8 +466,8 @@ async fn test_imp030_imp135_an_unreadable_export_is_refused_by_its_own_name() {
     assert_eq!(
         reasons,
         [
-            ("Abîmé", ImportRefusalReason::Unreadable { line: 3 }),
-            ("Autre", ImportRefusalReason::NotAnAccountExport),
+            ("Abîmé", MigrationRefusalReason::Unreadable { line: 3 }),
+            ("Autre", MigrationRefusalReason::NotAnAccountExport),
         ]
     );
     let overview = accounts.accounts(&Default::default()).await.unwrap();
@@ -759,10 +491,13 @@ async fn test_imp060_imp135_the_second_export_with_the_same_name_is_refused_by_i
         &report(&[("Courant", &["Courant"])]),
     );
     let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(result.created_open, 1);
+    assert_eq!(result.accounts_created, 1);
     assert_eq!(result.refused.len(), 1);
     assert_eq!(result.refused[0].what, "b");
-    assert_eq!(result.refused[0].reason, ImportRefusalReason::NameRepeated);
+    assert_eq!(
+        result.refused[0].reason,
+        MigrationRefusalReason::NameRepeated
+    );
 }
 
 #[tokio::test]
@@ -772,9 +507,13 @@ async fn test_imp090_a_name_too_long_is_refused() {
     let long = "L".repeat(101);
     write(dir.path(), "long.xml", &export(&long, &["01/01/2003"]));
     write(dir.path(), "classeurs.txt", &report(&[("Courant", &[])]));
+    write(dir.path(), "Vieux.xml", &export("Vieux", &["01/01/2001"]));
     let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(result.created_to_sort, 0);
-    assert_eq!(result.refused[0].reason, ImportRefusalReason::NameTooLong);
+    assert_eq!(result.accounts_to_sort, 1);
+    assert_eq!(
+        result.refused[0].reason,
+        MigrationRefusalReason::NameTooLong
+    );
 }
 
 #[tokio::test]
@@ -783,7 +522,10 @@ async fn test_imp020_a_folder_it_cannot_use_is_refused_and_nothing_changes() {
     let accounts = &core.accounts;
     let before = accounts.accounts(&Default::default()).await.unwrap();
     let missing = folder().path().join("absent");
-    assert_eq!(core.run(&missing).await, Err(ImportError::FolderUnreadable));
+    assert_eq!(
+        core.problems(&missing).await,
+        vec![FolderProblem::FolderUnreadable]
+    );
 
     let no_export = folder();
     write(
@@ -792,8 +534,8 @@ async fn test_imp020_a_folder_it_cannot_use_is_refused_and_nothing_changes() {
         &report(&[("Courant", &[])]),
     );
     assert_eq!(
-        core.run(no_export.path()).await,
-        Err(ImportError::NoAccountExport)
+        core.problems(no_export.path()).await,
+        vec![FolderProblem::NoAccountExport]
     );
 
     let no_report = folder();
@@ -804,8 +546,8 @@ async fn test_imp020_a_folder_it_cannot_use_is_refused_and_nothing_changes() {
     );
     write(no_report.path(), "notes.txt", "Rien à voir.");
     assert_eq!(
-        core.run(no_report.path()).await,
-        Err(ImportError::NoAccountGroupReport)
+        core.problems(no_report.path()).await,
+        vec![FolderProblem::NoAccountGroupReport]
     );
 
     let two = folder();
@@ -817,8 +559,8 @@ async fn test_imp020_a_folder_it_cannot_use_is_refused_and_nothing_changes() {
     write(two.path(), "a.txt", &report(&[("Courant", &[])]));
     write(two.path(), "b.txt", &report(&[("Courant", &[])]));
     assert_eq!(
-        core.run(two.path()).await,
-        Err(ImportError::SeveralAccountGroupReports)
+        core.problems(two.path()).await,
+        vec![FolderProblem::SeveralAccountGroupReports]
     );
     assert_eq!(
         accounts.accounts(&Default::default()).await.unwrap(),
@@ -827,7 +569,7 @@ async fn test_imp020_a_folder_it_cannot_use_is_refused_and_nothing_changes() {
 }
 
 #[tokio::test]
-async fn test_imp120_the_import_records_only_creations_and_closings() {
+async fn test_imp120_the_migration_records_only_creations_and_closings() {
     let bus = ChangeBus::default();
     let core = started_on(&bus).await;
     let mut changes = bus.subscribe();
@@ -859,16 +601,18 @@ async fn test_imp120_the_import_records_only_creations_and_closings() {
 }
 
 #[tokio::test]
-async fn test_imp140_the_import_says_how_far_it_has_gone() {
+async fn test_imp140_the_migration_says_how_far_it_has_gone() {
     let core = started().await;
     let dir = folder();
     write(dir.path(), "a.xml", &export("A", &["01/01/2003"]));
     write(dir.path(), "b.xml", &export("B", &["01/01/2003"]));
     write(dir.path(), "classeurs.txt", &report(&[("Courant", &["A"])]));
     let mut seen = Vec::new();
-    core.run_with(dir.path(), |p: ImportProgress| seen.push((p.done, p.count)))
-        .await
-        .unwrap();
+    core.run_with(dir.path(), false, |p: MigrationProgress| {
+        seen.push((p.done, p.count))
+    })
+    .await
+    .unwrap();
     assert_eq!(seen.last(), Some(&(2, 2)));
     assert!(seen.windows(2).all(|w| w[0].0 <= w[1].0));
 }
@@ -890,8 +634,8 @@ async fn test_imp020_xml_files_none_of_which_is_an_account_export_are_refused() 
         &report(&[("Courant", &["Courant"])]),
     );
     assert_eq!(
-        core.run(dir.path()).await,
-        Err(ImportError::NoAccountExport)
+        core.problems(dir.path()).await,
+        vec![FolderProblem::NoAccountExport]
     );
     assert_eq!(
         accounts.accounts(&Default::default()).await.unwrap(),
@@ -933,6 +677,7 @@ async fn test_imp090_a_refused_account_group_refuses_its_accounts() {
         "Courant.xml",
         &export("Courant", &["01/01/2003"]),
     );
+    write(dir.path(), "Vieux.xml", &export("Vieux", &["01/01/2001"]));
     write(
         dir.path(),
         "classeurs.txt",
@@ -947,11 +692,11 @@ async fn test_imp090_a_refused_account_group_refuses_its_accounts() {
     assert_eq!(
         reasons,
         [
-            (long.as_str(), ImportRefusalReason::NameTooLong),
-            ("Courant", ImportRefusalReason::AccountGroupRefused),
+            (long.as_str(), MigrationRefusalReason::NameTooLong),
+            ("Courant", MigrationRefusalReason::AccountGroupRefused),
         ]
     );
-    assert_eq!((result.created_open, result.created_to_sort), (0, 0));
+    assert_eq!((result.accounts_created, result.accounts_to_sort), (1, 1));
 }
 
 #[tokio::test]
@@ -970,7 +715,7 @@ async fn test_imp040_a_listed_account_with_no_export_is_created_with_no_transact
         &report(&[("Courant", &["courant", "Sans export"])]),
     );
     let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(result.created_open, 2);
+    assert_eq!(result.accounts_created, 2);
     let overview = accounts.accounts(&Default::default()).await.unwrap();
     let created: Vec<_> = overview.account_groups[0]
         .accounts
@@ -1004,11 +749,11 @@ async fn test_imp030_imp135_an_export_that_cannot_be_read_at_all_is_refused_by_i
         &report(&[("Courant", &["Courant", "Fermé"])]),
     );
     let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(result.created_open, 1);
+    assert_eq!(result.accounts_created, 1);
     assert_eq!(result.refused[0].what, "Fermé");
     assert_eq!(
         result.refused[0].reason,
-        ImportRefusalReason::FileUnreadable
+        MigrationRefusalReason::FileUnreadable
     );
 }
 
@@ -1064,7 +809,7 @@ impl AccountsRepository for Failing {
 }
 
 #[tokio::test]
-async fn test_imp200_a_creation_that_fails_undoes_the_whole_import() {
+async fn test_imp200_a_creation_that_fails_undoes_the_whole_migration() {
     let pool = database().await;
     let failing = Failing {
         inner: SqliteAccountsRepository::new(pool.clone()),
@@ -1087,7 +832,10 @@ async fn test_imp200_a_creation_that_fails_undoes_the_whole_import() {
         "Liste des rubriques.txt",
         &category_report(&[(1, "Maison", "Dépense")]),
     );
-    assert_eq!(core.run(dir.path()).await, Err(ImportError::StorageFailure));
+    assert_eq!(
+        core.run(dir.path()).await,
+        Err(MigrationError::StorageFailure)
+    );
     assert_eq!(
         core.accounts.accounts(&Default::default()).await.unwrap(),
         accounts_before
@@ -1122,10 +870,7 @@ async fn test_imp150_categories_are_created_at_their_place_in_the_report_order()
         ]),
     );
     let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(
-        (result.categories_created, result.categories_already_there),
-        (5, 0)
-    );
+    assert_eq!(result.categories_created, 5);
     let tree = core.categories.categories().await.unwrap();
     let node = |name: &str| tree.iter().find(|c| c.name == name).unwrap().clone();
     let id = |name: &str| Some(node(name).category_id);
@@ -1148,7 +893,7 @@ async fn test_imp150_categories_are_created_at_their_place_in_the_report_order()
 }
 
 #[tokio::test]
-async fn test_imp110_existing_categories_are_kept_and_counted_already_there() {
+async fn test_imv_s18_categories_prepared_in_advance_are_kept_and_matched() {
     let core = started().await;
     let (house, _) = core
         .categories
@@ -1176,20 +921,22 @@ async fn test_imp110_existing_categories_are_kept_and_counted_already_there() {
         "Liste des rubriques.txt",
         &category_report(&[(1, "Maison", "Dépense"), (2, "Loyer", "Dépense")]),
     );
-    let first = core.run(dir.path()).await.unwrap();
-    assert_eq!(
-        (first.categories_created, first.categories_already_there),
-        (1, 1)
-    );
+    core.categories
+        .create_category(
+            "Jardin",
+            &Place::Top {
+                kind: Kind::Expense,
+            },
+        )
+        .await
+        .unwrap();
+    // IMP-012: a Budgeo with categories and no account is empty, so nothing is confirmed.
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(result.categories_created, 1);
     let tree = core.categories.categories().await.unwrap();
     let rent = tree.iter().find(|c| c.name == "Loyer").unwrap();
     assert_eq!(rent.category_group_id, Some(house));
-    let again = core.run(dir.path()).await.unwrap();
-    assert_eq!(
-        (again.categories_created, again.categories_already_there),
-        (0, 2)
-    );
-    assert_eq!(core.category_names().await.len(), 2);
+    assert_eq!(core.category_names().await.len(), 3);
 }
 
 #[tokio::test]
@@ -1226,7 +973,7 @@ async fn test_imp160_invalid_categories_are_refused_with_those_under_them() {
         ]),
     );
     let result = core.run(dir.path()).await.unwrap();
-    let refused: Vec<(String, ImportRefusalReason)> = result
+    let refused: Vec<(String, MigrationRefusalReason)> = result
         .refused
         .into_iter()
         .map(|r| (r.what, r.reason))
@@ -1234,31 +981,31 @@ async fn test_imp160_invalid_categories_are_refused_with_those_under_them() {
     assert_eq!(
         refused,
         vec![
-            ("Quatre".to_owned(), ImportRefusalReason::TooDeep),
-            ("Cinq".to_owned(), ImportRefusalReason::CategoryGroupRefused),
+            ("Quatre".to_owned(), MigrationRefusalReason::TooDeep),
+            (
+                "Cinq".to_owned(),
+                MigrationRefusalReason::CategoryGroupRefused
+            ),
             (
                 "maison".to_owned(),
-                ImportRefusalReason::CategoryNameRepeated
+                MigrationRefusalReason::CategoryNameRepeated
             ),
             (
                 "Sous maison".to_owned(),
-                ImportRefusalReason::CategoryGroupRefused
+                MigrationRefusalReason::CategoryGroupRefused
             ),
-            (long, ImportRefusalReason::NameTooLong),
+            (long, MigrationRefusalReason::NameTooLong),
             (
                 "Prime".to_owned(),
-                ImportRefusalReason::CategoryGroupRefused
+                MigrationRefusalReason::CategoryGroupRefused
             ),
             (
                 "Prime".to_owned(),
-                ImportRefusalReason::CategoryNameRepeated
+                MigrationRefusalReason::CategoryNameRepeated
             ),
         ]
     );
-    assert_eq!(
-        (result.categories_created, result.categories_already_there),
-        (5, 0)
-    );
+    assert_eq!(result.categories_created, 5);
 }
 
 #[tokio::test]
@@ -1282,37 +1029,37 @@ async fn test_imp020_a_folder_without_its_category_report_or_payee_export_is_ref
     let no_report = with("autre.txt", "rien");
     std::fs::remove_file(no_report.path().join("Liste des rubriques.txt")).unwrap();
     assert_eq!(
-        core.run(no_report.path()).await,
-        Err(ImportError::NoCategoryReport)
+        core.problems(no_report.path()).await,
+        vec![FolderProblem::NoCategoryReport]
     );
     let two_reports = with("copie.txt", &category_report(&[]));
     assert_eq!(
-        core.run(two_reports.path()).await,
-        Err(ImportError::SeveralCategoryReports)
+        core.problems(two_reports.path()).await,
+        vec![FolderProblem::SeveralCategoryReports]
     );
     let unreadable = with(
         "Liste des rubriques.txt",
         "  Liste des rubriques\r\n  Libellé\r\n  DÉPENSES\r\n",
     );
     assert_eq!(
-        core.run(unreadable.path()).await,
-        Err(ImportError::CategoryReportUnreadable)
+        core.problems(unreadable.path()).await,
+        vec![FolderProblem::CategoryReportUnreadable]
     );
     let no_payees = with("autre.txt", "rien");
     std::fs::remove_file(no_payees.path().join("tiers.csv")).unwrap();
     assert_eq!(
-        core.run(no_payees.path()).await,
-        Err(ImportError::NoPayeeExport)
+        core.problems(no_payees.path()).await,
+        vec![FolderProblem::NoPayeeExport]
     );
     let two_payees = with("copie.csv", PAYEE_EXPORT);
     assert_eq!(
-        core.run(two_payees.path()).await,
-        Err(ImportError::SeveralPayeeExports)
+        core.problems(two_payees.path()).await,
+        vec![FolderProblem::SeveralPayeeExports]
     );
     let other_csv = with("tiers.csv", "Nom;Adresse\r\n");
     assert_eq!(
-        core.run(other_csv.path()).await,
-        Err(ImportError::NotAPayeeExport)
+        core.problems(other_csv.path()).await,
+        vec![FolderProblem::NotAPayeeExport]
     );
     assert!(core.category_names().await.is_empty());
     assert_eq!(
@@ -1327,7 +1074,7 @@ async fn test_imp020_a_folder_without_its_category_report_or_payee_export_is_ref
     );
 }
 
-/// A category table that refuses every insertion: the import's last write fails (IMP-200).
+/// A category table that refuses every insertion: the migration's last write fails (IMP-200).
 const CATEGORIES_UNWRITABLE: &str = "\
     CREATE TRIGGER category_insert_fails BEFORE INSERT ON category \
       BEGIN SELECT RAISE(ABORT, 'unwritable'); END;";
@@ -1356,7 +1103,10 @@ async fn test_imp200_categories_that_cannot_be_written_undo_the_accounts_too() {
         "Liste des rubriques.txt",
         &category_report(&[(1, "Maison", "Dépense")]),
     );
-    assert_eq!(core.run(dir.path()).await, Err(ImportError::StorageFailure));
+    assert_eq!(
+        core.run(dir.path()).await,
+        Err(MigrationError::StorageFailure)
+    );
     assert_eq!(
         core.accounts.accounts(&Default::default()).await.unwrap(),
         accounts_before
@@ -1370,11 +1120,11 @@ async fn test_imp200_categories_that_cannot_be_written_undo_the_accounts_too() {
     let result = core.run(dir.path()).await.unwrap();
     assert_eq!(
         (
-            result.created_open,
-            result.created_to_sort,
+            result.accounts_created,
+            result.accounts_to_sort,
             result.categories_created
         ),
-        (1, 1, 1)
+        (2, 1, 1)
     );
 }
 
@@ -1401,8 +1151,8 @@ async fn test_imp020_an_unusable_report_or_payee_export_refuses_the_folder() {
         "  Dossier : Exemple\r\n      Détail des soldes par classeur\r\n  En Euros\r\n",
     );
     assert_eq!(
-        core.run(no_headings.path()).await,
-        Err(ImportError::AccountGroupReportUnreadable)
+        core.problems(no_headings.path()).await,
+        vec![FolderProblem::AccountGroupReportUnreadable]
     );
     // Another CSV file beside the payee export is not a second payee export.
     let other_csv = with("autre.csv", "Nom;Adresse\r\n");
@@ -1410,8 +1160,8 @@ async fn test_imp020_an_unusable_report_or_payee_export_refuses_the_folder() {
     let open_quote = with("tiers.csv", "Code;Lib;Rub;Rmq\r\n1;\"Boulangerie;;\r\n");
     let before = core.accounts.accounts(&Default::default()).await.unwrap();
     assert_eq!(
-        core.run(open_quote.path()).await,
-        Err(ImportError::PayeeExportUnreadable)
+        core.problems(open_quote.path()).await,
+        vec![FolderProblem::PayeeExportUnreadable]
     );
     assert_eq!(
         core.accounts.accounts(&Default::default()).await.unwrap(),
@@ -1422,14 +1172,14 @@ async fn test_imp020_an_unusable_report_or_payee_export_refuses_the_folder() {
     std::fs::set_permissions(&payees, std::os::unix::fs::PermissionsExt::from_mode(0o000)).unwrap();
     if std::fs::read(&payees).is_err() {
         assert_eq!(
-            core.run(unopened.path()).await,
-            Err(ImportError::PayeeExportUnreadable)
+            core.problems(unopened.path()).await,
+            vec![FolderProblem::PayeeExportUnreadable]
         );
     }
 }
 
 #[tokio::test]
-async fn test_imp120_the_import_records_category_created_and_no_other_category_fact() {
+async fn test_imp120_the_migration_records_category_created_and_no_other_category_fact() {
     let bus = ChangeBus::default();
     let core = started_on(&bus).await;
     let mut changes = bus.subscribe();
@@ -1535,14 +1285,7 @@ async fn test_imp170_payees_are_created_with_their_note_and_default_category() {
         ],
     );
     let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(
-        (
-            result.payees_created,
-            result.payees_created_with_default_category,
-            result.payees_already_there
-        ),
-        (4, 3, 0)
-    );
+    assert_eq!(result.payees_created, 4);
     let some = |text: &str| Some(text.to_owned());
     assert_eq!(
         core.payees_read().await,
@@ -1581,13 +1324,7 @@ async fn test_imp190_a_code_designates_no_category_without_a_single_most_counted
         &filed_export("Courant", &[("Refusé", &["Loyer"])]),
     );
     let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(
-        (
-            result.payees_created,
-            result.payees_created_with_default_category
-        ),
-        (5, 0)
-    );
+    assert_eq!(result.payees_created, 5);
     assert!(
         core.payees_read()
             .await
@@ -1624,7 +1361,7 @@ async fn test_imp180_invalid_payees_are_refused_and_existing_ones_kept() {
         ],
     );
     let first = core.run(dir.path()).await.unwrap();
-    let refused: Vec<(String, ImportRefusalReason)> = first
+    let refused: Vec<(String, MigrationRefusalReason)> = first
         .refused
         .into_iter()
         .map(|r| (r.what, r.reason))
@@ -1634,19 +1371,19 @@ async fn test_imp180_invalid_payees_are_refused_and_existing_ones_kept() {
         [
             (
                 "BOULANGERIE".to_owned(),
-                ImportRefusalReason::PayeeNameRepeated
+                MigrationRefusalReason::PayeeNameRepeated
             ),
-            // Repeated even though it exists: not counted as already there (IMP-170).
-            ("DÉJÀ LÀ".to_owned(), ImportRefusalReason::PayeeNameRepeated),
-            ("   ".to_owned(), ImportRefusalReason::NameEmpty),
-            (long, ImportRefusalReason::NameTooLong),
-            ("Bavard".to_owned(), ImportRefusalReason::NoteTooLong),
+            // Repeated even though it exists (IMP-180).
+            (
+                "DÉJÀ LÀ".to_owned(),
+                MigrationRefusalReason::PayeeNameRepeated
+            ),
+            ("   ".to_owned(), MigrationRefusalReason::NameEmpty),
+            (long, MigrationRefusalReason::NameTooLong),
+            ("Bavard".to_owned(), MigrationRefusalReason::NoteTooLong),
         ]
     );
-    assert_eq!((first.payees_created, first.payees_already_there), (1, 1));
-    // IMP-110: running it again creates no payee.
-    let again = core.run(dir.path()).await.unwrap();
-    assert_eq!((again.payees_created, again.payees_already_there), (0, 2));
+    assert_eq!(first.payees_created, 1);
     assert_eq!(core.payees_read().await.len(), 2);
 }
 
@@ -1659,7 +1396,7 @@ async fn test_imp135_a_payee_with_an_empty_name_is_named_by_its_line() {
         &[("Boulangerie", "", ""), ("   ", "", ""), (" ", "", "")],
     );
     let result = core.run(dir.path()).await.unwrap();
-    let refused: Vec<(String, Option<ImportLine>, ImportRefusalReason)> = result
+    let refused: Vec<(String, Option<MigrationLine>, MigrationRefusalReason)> = result
         .refused
         .into_iter()
         .map(|r| (r.what, r.at, r.reason))
@@ -1669,14 +1406,14 @@ async fn test_imp135_a_payee_with_an_empty_name_is_named_by_its_line() {
         [
             (
                 "   ".to_owned(),
-                Some(ImportLine::PayeeExport { line: 3 }),
-                ImportRefusalReason::NameEmpty
+                Some(MigrationLine::PayeeExport { line: 3 }),
+                MigrationRefusalReason::NameEmpty
             ),
             // Whatever the reason it is refused (IMP-135).
             (
                 " ".to_owned(),
-                Some(ImportLine::PayeeExport { line: 4 }),
-                ImportRefusalReason::PayeeNameRepeated
+                Some(MigrationLine::PayeeExport { line: 4 }),
+                MigrationRefusalReason::PayeeNameRepeated
             ),
         ]
     );
@@ -1693,7 +1430,7 @@ async fn test_imp135_a_refused_item_with_a_name_is_named_by_its_name_alone() {
 }
 
 #[tokio::test]
-async fn test_imp120_the_import_records_payee_created_and_no_other_payee_fact() {
+async fn test_imp120_the_migration_records_payee_created_and_no_other_payee_fact() {
     let bus = ChangeBus::default();
     let core = started_on(&bus).await;
     let mut changes = bus.subscribe();
@@ -1708,7 +1445,7 @@ async fn test_imp120_the_import_records_payee_created_and_no_other_payee_fact() 
     assert_eq!(facts, [PayeesFact::PayeeCreated, PayeesFact::PayeeCreated]);
 }
 
-/// A payee table that refuses every insertion: the import's last write fails (IMP-200).
+/// A payee table that refuses every insertion: the migration's last write fails (IMP-200).
 const PAYEES_UNWRITABLE: &str = "\
     CREATE TRIGGER payee_insert_fails BEFORE INSERT ON payee \
       BEGIN SELECT RAISE(ABORT, 'unwritable'); END;";
@@ -1725,7 +1462,10 @@ async fn test_imp200_payees_that_cannot_be_written_undo_the_accounts_and_categor
         .unwrap();
     let mut changes = bus.subscribe();
     let dir = payee_folder(&[("Agence", &["Loyer"])], &[("Agence", "1", "")]);
-    assert_eq!(core.run(dir.path()).await, Err(ImportError::StorageFailure));
+    assert_eq!(
+        core.run(dir.path()).await,
+        Err(MigrationError::StorageFailure)
+    );
     assert_eq!(
         core.accounts.accounts(&Default::default()).await.unwrap(),
         accounts_before
@@ -1938,25 +1678,17 @@ async fn test_imp210_e1_e4_new_account_receives_every_transaction_and_an_empty_o
     assert_eq!(core.transactions_of("Courant").await.len(), 250);
     assert_eq!(core.account_names().await, ["Courant", "Livret"]);
     assert!(core.transactions_of("Livret").await.is_empty());
-    // IMP-130: the transactions imported, and the accounts they were imported in.
-    assert_eq!(
-        (
-            result.transactions_imported,
-            result.accounts_with_imported_transactions,
-            result.accounts_with_transactions_already_there
-        ),
-        (250, 1, 0)
-    );
-    // IMP-210, IMP-120: *transactions imported* once, for the account that received them.
-    let mut imported = Vec::new();
+    assert_eq!(result.transactions_created, 250);
+    // IMP-210, IMP-120: *transactions migrated* once, for the account that received them.
+    let mut migrated = Vec::new();
     while let Ok(change) = changes.try_recv() {
         if let Change::Transactions { account_id, facts } = change {
-            assert_eq!(facts, [TransactionsFact::TransactionsImported]);
-            imported.push(account_id);
+            assert_eq!(facts, [TransactionsFact::TransactionsMigrated]);
+            migrated.push(account_id);
         }
     }
-    assert_eq!(imported.len(), 1);
-    assert!(imported[0].is_some());
+    assert_eq!(migrated.len(), 1);
+    assert!(migrated[0].is_some());
 }
 
 #[tokio::test]
@@ -2037,94 +1769,6 @@ async fn test_imp210_e3_e5_a_move_between_accounts_is_a_transaction_of_each_expo
     assert_eq!(
         amounts(core.transactions_of("Courant").await),
         [-50_000_000]
-    );
-}
-
-#[tokio::test]
-async fn test_imp220_e1_an_account_that_has_transactions_keeps_them_and_is_counted() {
-    let bus = ChangeBus::default();
-    let core = started_on(&bus).await;
-    let dir = ops_folder(&[paid("1,00"), paid("2,00")]);
-    core.run(dir.path()).await.unwrap();
-    let before = core.transactions_of("Courant").await;
-    // The export now holds another transaction, of a payee and a category not there yet.
-    let more = Op {
-        payee: "Fleuriste",
-        method: "Troc",
-        parts: vec![("Fleurs", "D", "9,00", "")],
-        ..paid("9,00")
-    };
-    write(
-        dir.path(),
-        "Courant.xml",
-        &ops_export("Courant", &[paid("1,00"), paid("2,00"), more]),
-    );
-    let mut changes = bus.subscribe();
-    let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(core.transactions_of("Courant").await, before);
-    assert_eq!(
-        (
-            result.transactions_imported,
-            result.accounts_with_imported_transactions,
-            result.accounts_with_transactions_already_there
-        ),
-        (0, 0, 1)
-    );
-    // IMP-255: nothing is created from an export left aside.
-    assert!(core.payee_names().await.is_empty());
-    assert!(core.category_names().await.is_empty());
-    assert!(!core.payment_method_names().await.contains(&"Troc".into()));
-    assert!(changes.try_recv().is_err());
-
-    // IMP-300 refuses the export: its account is not counted as keeping its transactions.
-    let undated = Op {
-        date: "",
-        ..paid("1,00")
-    };
-    write(
-        dir.path(),
-        "Courant.xml",
-        &ops_export("Courant", &[paid("1,00"), undated]),
-    );
-    let refused = core.run(dir.path()).await.unwrap();
-    assert_eq!(refused.accounts_with_transactions_already_there, 0);
-    assert_eq!(core.transactions_of("Courant").await, before);
-}
-
-#[tokio::test]
-async fn test_imp220_e2_an_existing_account_with_no_transaction_receives_its_export_s() {
-    let core = started().await;
-    let dir = ops_folder(&[]);
-    core.run(dir.path()).await.unwrap();
-    assert!(core.transactions_of("Courant").await.is_empty());
-    write(
-        dir.path(),
-        "Courant.xml",
-        &ops_export("Courant", &[paid("1,00")]),
-    );
-    let result = core.run(dir.path()).await.unwrap();
-    // IMP-210: the transaction is dated before the account's opening date, today, and is
-    // brought as any other.
-    let read = core.transactions_of("Courant").await;
-    assert_eq!(read.len(), 1);
-    assert_eq!(read[0].date, "05/01/2026");
-    let overview = core.accounts.accounts(&Default::default()).await.unwrap();
-    let opening = overview
-        .account_groups
-        .iter()
-        .flat_map(|g| &g.accounts)
-        .find(|a| a.name == "Courant")
-        .unwrap()
-        .opening_date;
-    assert!(Date::new(2026, 1, 5).unwrap() < opening);
-    assert_eq!(
-        (
-            result.already_there,
-            result.transactions_imported,
-            result.accounts_with_imported_transactions,
-            result.accounts_with_transactions_already_there
-        ),
-        (1, 1, 1, 0)
     );
 }
 
@@ -2357,8 +2001,7 @@ async fn test_imp280_e1_e2_e3_a_line_s_category_is_matched_or_created_at_the_top
 }
 
 #[tokio::test]
-async fn test_imp190_counts_the_exports_imp090_refuses_or_imp220_leaves_and_not_those_imp300_refuses()
- {
+async fn test_imp190_counts_the_exports_imp090_refuses_and_not_those_imp300_refuses() {
     let core = started().await;
     let dir = folder();
     let filed = |payee, category, euros| Op {
@@ -2424,24 +2067,6 @@ async fn test_imp190_counts_the_exports_imp090_refuses_or_imp220_leaves_and_not_
     assert_eq!(default_of(&payees, "Agence"), None);
     assert_eq!(default_of(&payees, "Club"), some("Courses"));
     assert_eq!(default_of(&payees, "Primeur"), some("Courses"));
-
-    // IMP-220 leaves "Courant" as it is: its transactions are still counted.
-    write(
-        dir.path(),
-        "Courant.xml",
-        &ops_export("Courant", &[filed("Garage", "Courses", "12,00")]),
-    );
-    write(
-        dir.path(),
-        "tiers.csv",
-        &payee_export(&[("Garage", "6", "")]),
-    );
-    let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(result.accounts_with_transactions_already_there, 1);
-    assert_eq!(
-        default_of(&core.payees_read().await, "Garage"),
-        some("Courses")
-    );
 }
 
 #[tokio::test]
@@ -2511,7 +2136,7 @@ async fn test_imp255_an_export_imp060_or_imp090_refuses_creates_nothing() {
     assert!(core.payee_names().await.is_empty());
     assert!(core.category_names().await.is_empty());
     assert!(!core.payment_method_names().await.contains(&"Troc".into()));
-    assert_eq!(result.transactions_imported, 0);
+    assert_eq!(result.transactions_created, 0);
 }
 
 #[tokio::test]
@@ -2568,12 +2193,12 @@ async fn test_imp300_e1_e2_an_export_with_a_transaction_it_cannot_bring_is_refus
         assert_eq!(result.refused[0].what, "Courant");
         assert_eq!(
             result.refused[0].reason,
-            ImportRefusalReason::InvalidTransaction { line: 13 }
+            MigrationRefusalReason::InvalidTransaction { line: 13 }
         );
-        // Its account is not created and none of its transactions is imported; the other
+        // Its account is not created and none of its transactions is migrated; the other
         // export is.
         assert_eq!(core.account_names().await, ["Livret"]);
-        assert_eq!(result.transactions_imported, 1);
+        assert_eq!(result.transactions_created, 1);
         // IMP-255: nothing is created from the refused export.
         assert!(core.payee_names().await.is_empty());
         assert!(core.category_names().await.is_empty());
@@ -2581,40 +2206,13 @@ async fn test_imp300_e1_e2_an_export_with_a_transaction_it_cannot_bring_is_refus
     }
 }
 
-#[tokio::test]
-async fn test_imp300_an_existing_account_whose_export_is_refused_stays_as_it_is() {
-    let core = started().await;
-    let dir = ops_folder(&[]);
-    core.run(dir.path()).await.unwrap();
-    let undated = Op {
-        date: "",
-        ..paid("1,00")
-    };
-    write(
-        dir.path(),
-        "Courant.xml",
-        &ops_export("Courant", &[paid("1,00"), undated]),
-    );
-    let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(result.refused.len(), 1);
-    assert!(core.transactions_of("Courant").await.is_empty());
-    assert_eq!(
-        (
-            result.already_there,
-            result.transactions_imported,
-            result.accounts_with_transactions_already_there
-        ),
-        (0, 0, 0)
-    );
-}
-
-/// A transaction table that refuses every insertion: the import's last write fails (IMP-200).
+/// A transaction table that refuses every insertion: the migration's last write fails (IMP-200).
 const TRANSACTIONS_UNWRITABLE: &str = "\
     CREATE TRIGGER transaction_insert_fails BEFORE INSERT ON \"transaction\" \
       BEGIN SELECT RAISE(ABORT, 'unwritable'); END;";
 
 #[tokio::test]
-async fn test_imp200_transactions_that_cannot_be_written_undo_the_whole_import() {
+async fn test_imp200_transactions_that_cannot_be_written_undo_the_whole_migration() {
     let pool = database().await;
     let bus = ChangeBus::default();
     let core = Core::started(SqliteAccountsRepository::new(pool.clone()), &pool, &bus).await;
@@ -2630,7 +2228,10 @@ async fn test_imp200_transactions_that_cannot_be_written_undo_the_whole_import()
         parts: vec![("Pain", "D", "1,00", "")],
         ..paid("1,00")
     }]);
-    assert_eq!(core.run(dir.path()).await, Err(ImportError::StorageFailure));
+    assert_eq!(
+        core.run(dir.path()).await,
+        Err(MigrationError::StorageFailure)
+    );
     assert!(core.account_names().await.is_empty());
     assert!(core.payee_names().await.is_empty());
     assert!(core.category_names().await.is_empty());
@@ -2715,9 +2316,7 @@ async fn test_imp310_e1_trx280_move_out_and_move_in_form_one_transfer() {
     ]);
     let mut changes = bus.subscribe();
     let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(result.transfers_linked, 1);
-    assert_eq!(result.transactions_with_no_other_side, 0);
-    assert_eq!(result.not_linked, []);
+    assert_eq!((result.transfers_created, result.moves_left_plain), (1, 0));
     assert_eq!(
         core.transfers_of("Courant").await,
         [Some((trx::TransferSide::Outgoing, "Livret".to_owned()))]
@@ -2739,27 +2338,7 @@ async fn test_imp310_e1_trx280_move_out_and_move_in_form_one_transfer() {
 }
 
 #[tokio::test]
-async fn test_imp310_e3_running_again_and_leaving_both_accounts_links_nothing_twice() {
-    let core = started().await;
-    let dir = moves_folder(&[
-        ("Courant", &[moved("D", "500,00", "")]),
-        ("Livret", &[moved("C", "500,00", "")]),
-    ]);
-    core.run(dir.path()).await.unwrap();
-    let again = core.run(dir.path()).await.unwrap();
-    assert_eq!(
-        (
-            again.transfers_linked,
-            again.transactions_with_no_other_side
-        ),
-        (0, 0)
-    );
-    assert_eq!(core.transfers_of("Courant").await.len(), 1);
-    assert!(core.transfers_of("Courant").await[0].is_some());
-}
-
-#[tokio::test]
-async fn test_imp310_e4_move_with_a_category_is_not_linked_and_has_no_other_side() {
+async fn test_imp310_imp130_a_move_with_a_category_is_not_linked_and_both_stay_plain() {
     let core = started().await;
     let filed = Op {
         parts: vec![("Courses", "D", "500,00", "")],
@@ -2770,315 +2349,423 @@ async fn test_imp310_e4_move_with_a_category_is_not_linked_and_has_no_other_side
         ("Livret", &[moved("C", "500,00", "")]),
     ]);
     let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(result.transfers_linked, 0);
-    assert_eq!(result.transactions_with_no_other_side, 2);
+    assert_eq!((result.transfers_created, result.moves_left_plain), (0, 2));
     assert_eq!(core.transfers_of("Courant").await, [None]);
 }
 
 #[tokio::test]
-async fn test_imp330_e1_imp210_e5_move_to_an_account_not_in_the_folder_stays_plain() {
+async fn test_imp330_imp210_e5_move_to_an_account_not_in_the_folder_stays_plain() {
     let core = started().await;
     let dir = moves_folder(&[("Courant", &[moved("D", "500,00", "Vers Livret")])]);
     let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(result.transactions_with_no_other_side, 1);
-    assert_eq!(result.transfers_linked, 0);
+    assert_eq!((result.transfers_created, result.moves_left_plain), (0, 1));
     assert_eq!(core.transfers_of("Courant").await, [None]);
     assert_eq!(core.account_names().await, ["Courant"]);
 }
 
-#[tokio::test]
-async fn test_imp320_e2_imp330_note_decides_and_the_one_left_is_listed() {
-    let core = started().await;
-    let dir = moves_folder(&[
-        ("Courant", &[moved("D", "50,00", "Vers Livret")]),
-        ("Joint", &[moved("C", "50,00", "")]),
-        ("Livret", &[moved("C", "50,00", "")]),
-    ]);
-    let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(result.transfers_linked, 1);
-    assert_eq!(
-        core.transfers_of("Livret").await,
-        [Some((trx::TransferSide::Incoming, "Courant".to_owned()))]
-    );
-    assert_eq!(core.transfers_of("Joint").await, [None]);
-    assert_eq!(
-        result.not_linked,
-        [NotLinkedTransaction {
-            account_name: "Joint".to_owned(),
-            transaction_date: Date::new(2026, 3, 5).unwrap(),
-            amount: Amount(5_000_000),
-            candidates: 1,
-        }]
-    );
-}
+// ---- The one-shot migration (IMP-012 to IMP-022). Invented data only.
 
-#[tokio::test]
-async fn test_imp320_e3_group_with_no_note_is_listed_with_its_candidates() {
-    let core = started().await;
-    let dir = moves_folder(&[
-        ("Courant", &[moved("D", "50,00", "")]),
-        ("Joint", &[moved("C", "50,00", "")]),
-        ("Livret", &[moved("C", "50,00", "")]),
-    ]);
-    let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(result.transfers_linked, 0);
-    let listed: Vec<(&str, u32)> = result
-        .not_linked
-        .iter()
-        .map(|t| (t.account_name.as_str(), t.candidates))
-        .collect();
-    assert_eq!(listed, [("Courant", 2), ("Joint", 1), ("Livret", 1)]);
-}
-
-#[tokio::test]
-async fn test_imp225_e1_e2_the_import_asks_about_each_account_that_has_transactions_by_name() {
-    let core = started().await;
-    let dir = moves_folder(&[
-        ("Livret", &[paid("1,00")]),
-        ("Courant", &[paid("1,00"), paid("2,00")]),
-        ("Joint", &[paid("1,00")]),
-        ("Vide", &[]),
+/// A Budgeo in use: what `ops_folder` brought, then a category and a payee the owner made.
+async fn in_use(core: &Core) {
+    let dir = ops_folder(&[
+        Op {
+            payee: "Ancien tiers",
+            method: "Troc",
+            parts: vec![("Ancienne catégorie", "D", "4,00", "")],
+            ..paid("4,00")
+        },
+        paid("6,00"),
     ]);
     core.run(dir.path()).await.unwrap();
-    // Each export now holds one more; Joint's holds a transaction with no date (IMP-300).
-    let undated = Op {
-        date: "",
-        ..paid("1,00")
-    };
-    write(
-        dir.path(),
-        "Livret.xml",
-        &ops_export("Livret", &[paid("1,00"), paid("3,00")]),
-    );
-    write(
-        dir.path(),
-        "Courant.xml",
-        &ops_export("Courant", &[paid("1,00"), paid("2,00"), paid("3,00")]),
-    );
-    write(
-        dir.path(),
-        "Joint.xml",
-        &ops_export("Joint", &[paid("1,00"), undated]),
-    );
-    write(dir.path(), "Vide.xml", &ops_export("Vide", &[paid("1,00")]));
-    write(
-        dir.path(),
-        "Nouveau.xml",
-        &ops_export("Nouveau", &[paid("1,00")]),
-    );
-    let before = core.transactions_of("Courant").await;
-    // IMP-225-E2: by name; IMP-225-E1: none about Joint, whose export is refused; none about
-    // an account with no transaction or a new one.
-    assert_eq!(
-        core.offers(dir.path()).await,
-        [("Courant".to_owned(), 2, 3), ("Livret".to_owned(), 1, 2)]
-    );
-    // Asking saves nothing.
-    assert_eq!(core.transactions_of("Courant").await, before);
-    assert!(core.transactions_of("Nouveau").await.is_empty());
-    assert!(!core.account_names().await.contains(&"Nouveau".to_owned()));
-    // An account the import does not ask about is left as it is, even named to be replaced.
-    let joint = core.transactions_of("Joint").await;
-    core.run_replacing(dir.path(), &["Joint"]).await.unwrap();
-    assert_eq!(core.transactions_of("Joint").await, joint);
+    core.accounts.create_bank("Ma banque").await.unwrap();
 }
 
-#[tokio::test]
-async fn test_imp226_e1_imp130_replacing_brings_the_export_s_transactions_in_place_of_the_account_s()
- {
-    let bus = ChangeBus::default();
-    let core = started_on(&bus).await;
-    let dir = moves_folder(&[
-        ("Courant", &[paid("1,00"), paid("2,00")]),
-        ("Livret", &[paid("4,00")]),
-    ]);
-    core.run(dir.path()).await.unwrap();
-    write(
-        dir.path(),
-        "Courant.xml",
-        &ops_export("Courant", &[paid("1,00"), paid("2,00"), paid("3,00")]),
-    );
-    write(
-        dir.path(),
-        "Livret.xml",
-        &ops_export("Livret", &[paid("5,00")]),
-    );
-    let mut changes = bus.subscribe();
-    let result = core.run_replacing(dir.path(), &["Courant"]).await.unwrap();
-    let amounts = |read: Vec<Read>| read.into_iter().map(|r| r.amount).collect::<Vec<_>>();
-    assert_eq!(
-        amounts(core.transactions_of("Courant").await),
-        [-100_000, -200_000, -300_000]
-    );
-    // Livret, left as it is (IMP-220).
-    assert_eq!(amounts(core.transactions_of("Livret").await), [-400_000]);
-    assert_eq!(
-        (
-            result.transactions_imported,
-            result.accounts_with_imported_transactions,
-            result.accounts_with_transactions_replaced,
-            result.accounts_with_transactions_already_there
-        ),
-        (3, 1, 1, 1)
-    );
-    // IMP-120, IMP-226: *transactions replaced* once, for Courant, before *transactions
-    // imported*.
-    let mut facts = Vec::new();
-    while let Ok(change) = changes.try_recv() {
-        if let Change::Transactions {
-            account_id: Some(_),
-            facts: these,
-        } = change
-        {
-            facts.extend(these);
-        }
-    }
-    assert_eq!(
-        facts,
-        [
-            TransactionsFact::TransactionsReplaced,
-            TransactionsFact::TransactionsImported
-        ]
-    );
-}
-
-#[tokio::test]
-async fn test_imp226_e2_trx290_e1_a_replaced_account_s_transfer_is_removed_its_other_side_kept() {
-    let bus = ChangeBus::default();
-    let core = started_on(&bus).await;
-    let dir = moves_folder(&[
-        ("Courant", &[moved("D", "500,00", "")]),
-        ("Livret", &[moved("C", "500,00", "")]),
-    ]);
-    core.run(dir.path()).await.unwrap();
-    write(
-        dir.path(),
-        "Courant.xml",
-        &ops_export("Courant", &[paid("1,00")]),
-    );
-    let mut changes = bus.subscribe();
-    let result = core.run_replacing(dir.path(), &["Courant"]).await.unwrap();
-    assert_eq!(core.transfers_of("Courant").await, [None]);
-    // Livret keeps its +500.00 €, as a plain transaction.
-    assert_eq!(core.transfers_of("Livret").await, [None]);
-    assert_eq!(core.transactions_of("Livret").await[0].amount, 50_000_000);
-    assert_eq!(result.transfers_linked, 0);
-    // IMP-226, TRX-290: *transfer removed* once, on Livret, whose transaction it leaves.
-    let livret = core.transactions_account("Livret").await;
-    let mut removed = Vec::new();
-    while let Ok(change) = changes.try_recv() {
-        if let Change::Transactions { account_id, facts } = change
-            && facts.contains(&TransactionsFact::TransferRemoved)
-        {
-            removed.push((account_id, facts));
-        }
-    }
-    assert_eq!(
-        removed,
-        [(Some(livret), vec![TransactionsFact::TransferRemoved])]
-    );
-}
-
-#[tokio::test]
-async fn test_imp226_e3_imp227_e1_replacing_both_sides_links_the_transfer_again() {
-    let core = started().await;
-    let dir = moves_folder(&[
-        ("Courant", &[moved("D", "500,00", "")]),
-        ("Livret", &[moved("C", "500,00", "")]),
-    ]);
-    core.run(dir.path()).await.unwrap();
-    let result = core
-        .run_replacing(dir.path(), &["Courant", "Livret"])
-        .await
-        .unwrap();
-    assert_eq!(
-        (
-            result.accounts_with_transactions_replaced,
-            result.accounts_with_transactions_already_there,
-            result.transfers_linked
-        ),
-        (2, 0, 1)
-    );
-    assert_eq!(
-        core.transfers_of("Courant").await,
-        [Some((trx::TransferSide::Outgoing, "Livret".to_owned()))]
-    );
-    assert_eq!(core.transactions_of("Livret").await.len(), 1);
-}
-
-#[tokio::test]
-async fn test_imp120_imp226_replacing_both_sides_records_transfer_removed_once() {
-    let bus = ChangeBus::default();
-    let core = started_on(&bus).await;
-    let dir = moves_folder(&[
-        ("Courant", &[moved("D", "500,00", "")]),
-        ("Livret", &[moved("C", "500,00", "")]),
-    ]);
-    core.run(dir.path()).await.unwrap();
-    let mut changes = bus.subscribe();
-    core.run_replacing(dir.path(), &["Courant", "Livret"])
-        .await
-        .unwrap();
-    let mut facts = Vec::new();
-    while let Ok(change) = changes.try_recv() {
-        if let Change::Transactions { facts: these, .. } = change {
-            facts.extend(these);
-        }
-    }
-    // Courant's, the outgoing side's, names the removed transfer.
-    let count = |fact| facts.iter().filter(|f| **f == fact).count();
-    assert_eq!(count(TransactionsFact::TransferRemoved), 1);
-    assert_eq!(count(TransactionsFact::TransactionsReplaced), 2);
-    assert_eq!(count(TransactionsFact::TransactionsImported), 2);
-    assert_eq!(count(TransactionsFact::TransfersLinked), 1);
-    assert_eq!(facts.len(), 6);
-}
-
-#[tokio::test]
-async fn test_imp226_e4_a_failing_import_undoes_the_replacing() {
-    let pool = database().await;
-    let bus = ChangeBus::default();
-    let core = Core::started(SqliteAccountsRepository::new(pool.clone()), &pool, &bus).await;
-    let dir = ops_folder(&[paid("1,00"), paid("2,00")]);
-    core.run(dir.path()).await.unwrap();
-    write(
-        dir.path(),
-        "Courant.xml",
-        &ops_export("Courant", &[paid("3,00")]),
-    );
-    // The writing of the export's transaction fails, after the replacing removed Courant's.
-    sqlx::query(
-        r#"CREATE TRIGGER fails BEFORE INSERT ON "transaction" WHEN NEW.amount = -300000
-           BEGIN SELECT RAISE(ABORT, 'refused by the test'); END"#,
+/// Everything Budgeo holds, as the tests compare it.
+async fn everything(core: &Core) -> impl PartialEq + std::fmt::Debug + use<> {
+    (
+        core.accounts.accounts(&Default::default()).await.unwrap(),
+        core.accounts.lists().await.unwrap(),
+        core.category_names().await,
+        core.payees_read().await,
+        core.payment_method_names().await,
+        core.transactions_of("Courant").await,
     )
-    .execute(&pool)
-    .await
-    .unwrap();
+}
+
+#[tokio::test]
+async fn test_imp014_a_budgeo_in_use_is_not_migrated_without_the_confirmation() {
+    let bus = ChangeBus::default();
+    let core = started_on(&bus).await;
+    in_use(&core).await;
+    let before = everything(&core).await;
     let mut changes = bus.subscribe();
-    let failed = core.run_replacing(dir.path(), &["Courant"]).await;
-    assert_eq!(failed, Err(ImportError::StorageFailure));
-    let amounts: Vec<i64> = core
-        .transactions_of("Courant")
-        .await
-        .into_iter()
-        .map(|r| r.amount)
-        .collect();
-    assert_eq!(amounts, [-100_000, -200_000]);
+    let dir = moves_folder(&[("Livret", &[paid("1,00")])]);
+    assert_eq!(core.run(dir.path()).await, Err(MigrationError::NotEmpty));
+    assert_eq!(everything(&core).await, before);
     assert!(changes.try_recv().is_err());
 }
 
 #[tokio::test]
-async fn test_imp225_an_account_whose_export_cannot_be_read_is_not_asked_about() {
+async fn test_imv_s2_imp016_a_confirmed_migration_replaces_everything_budgeo_held() {
+    let bus = ChangeBus::default();
+    let core = started_on(&bus).await;
+    in_use(&core).await;
+    let mut changes = bus.subscribe();
+    let dir = moves_folder(&[
+        ("Livret", &[moved("C", "500,00", "")]),
+        ("Joint", &[moved("D", "500,00", "")]),
+    ]);
+    let preview = core.preview(dir.path()).await;
+    assert_eq!(
+        preview.holdings,
+        Some(Holdings {
+            account_count: 1,
+            transaction_count: 2
+        })
+    );
+    let result = core.run_with(dir.path(), true, |_| {}).await.unwrap();
+    assert_eq!(result, preview.result);
+    assert_eq!(core.account_names().await, ["Livret", "Joint"]);
+    assert!(core.payee_names().await.is_empty());
+    assert!(core.category_names().await.is_empty());
+    let lists = core.accounts.lists().await.unwrap();
+    assert!(lists.banks.is_empty());
+    // ACC-030, TRX-010: the first start's holder, account groups and payment methods are back.
+    assert_eq!(lists.holders.len(), 1);
+    assert_eq!(lists.account_groups.len(), 5);
+    let methods = core.payment_method_names().await;
+    assert_eq!(methods.len(), 6);
+    assert!(!methods.contains(&"Troc".to_owned()));
+    // IMP-120: each domain says that Budgeo was emptied, before what it then holds.
+    let (mut accounts, mut transactions) = (Vec::new(), Vec::new());
+    let (mut categories, mut payees) = (Vec::new(), Vec::new());
+    while let Ok(change) = changes.try_recv() {
+        match change {
+            Change::Accounts { facts, .. } => accounts.extend(facts),
+            Change::Categories { facts } => categories.extend(facts),
+            Change::Payees { facts } => payees.extend(facts),
+            Change::Transactions { facts, .. } => transactions.extend(facts),
+        }
+    }
+    assert_eq!(accounts[0], Fact::BudgeoEmptied);
+    assert!(accounts.contains(&Fact::HolderCreated));
+    assert_eq!(categories, [CategoriesFact::BudgeoEmptied]);
+    assert_eq!(payees, [PayeesFact::BudgeoEmptied]);
+    assert_eq!(transactions[0], TransactionsFact::BudgeoEmptied);
+}
+
+#[tokio::test]
+async fn test_imv_s4_imp200_a_failure_leaves_budgeo_as_it_was_before_the_emptying() {
+    let pool = database().await;
+    let bus = ChangeBus::default();
+    let core = Core::started(SqliteAccountsRepository::new(pool.clone()), &pool, &bus).await;
+    in_use(&core).await;
+    let before = everything(&core).await;
+    sqlx::raw_sql(TRANSACTIONS_UNWRITABLE)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut changes = bus.subscribe();
+    let dir = moves_folder(&[("Livret", &[paid("1,00")])]);
+    assert_eq!(
+        core.run_with(dir.path(), true, |_| {}).await,
+        Err(MigrationError::StorageFailure)
+    );
+    assert_eq!(everything(&core).await, before);
+    assert!(changes.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn test_imv_s1_imp018_the_preview_says_what_the_migration_brings_and_saves_nothing() {
+    let bus = ChangeBus::default();
+    let core = started_on(&bus).await;
+    let before = everything(&core).await;
+    let mut changes = bus.subscribe();
+    let noted = Op {
+        payee: "Virement retraite",
+        ..moved("D", "20,00", "Vers retraite")
+    };
+    let dir = moves_folder(&[
+        ("Courant", &[moved("D", "50,00", ""), noted]),
+        ("Livret", &[moved("C", "50,00", "")]),
+        ("Joint", &[moved("C", "50,00", "")]),
+    ]);
+    write(dir.path(), "Abîmé.xml", "<EXTRAIT>\n<OPERATIONS>");
+    let mut seen = Vec::new();
+    let (preview, _) = preview_migration(core.domains(), dir.path(), Language::Fr, today(), |p| {
+        seen.push((p.done, p.count));
+    })
+    .await
+    .unwrap();
+    assert_eq!(seen, [(1, 4), (2, 4), (3, 4), (4, 4)]);
+    let account = |name: &str, transaction_count| PreviewAccount {
+        account_name: name.to_owned(),
+        transaction_count,
+    };
+    assert_eq!(
+        preview.accounts,
+        [
+            account("Courant", 2),
+            account("Livret", 1),
+            account("Joint", 1)
+        ]
+    );
+    assert_eq!(preview.result.refused.len(), 1);
+    assert_eq!(preview.holdings, None);
+    // IMP-330: the move whose other side is in no export, as the owner recognises it.
+    let [one_sided] = preview.one_sided.as_slice() else {
+        panic!("one one-sided move: {:?}", preview.one_sided);
+    };
+    assert_eq!(
+        (
+            one_sided.account_name.as_str(),
+            one_sided.amount,
+            one_sided.payee_name.as_deref(),
+            one_sided.note.as_deref()
+        ),
+        (
+            "Courant",
+            Amount(-2_000_000),
+            Some("Virement retraite"),
+            Some("Vers retraite")
+        )
+    );
+    // IMP-390: the move out of 50 euros could match either move in.
+    let out = preview
+        .several
+        .iter()
+        .find(|choice| choice.transaction.account_name == "Courant")
+        .unwrap();
+    let candidates: Vec<&str> = out
+        .candidates
+        .iter()
+        .map(|one| one.account_name.as_str())
+        .collect();
+    assert_eq!(candidates, ["Livret", "Joint"]);
+    assert_eq!(everything(&core).await, before);
+    assert!(changes.try_recv().is_err());
+    assert_eq!(core.run(dir.path()).await.unwrap(), preview.result);
+}
+
+#[tokio::test]
+async fn test_imv_s5_imp020_every_problem_of_the_folder_is_named_at_once() {
     let core = started().await;
     let dir = ops_folder(&[paid("1,00")]);
-    core.run(dir.path()).await.unwrap();
-    // IMP-030 refuses the export.
+    std::fs::remove_file(dir.path().join("Liste des rubriques.txt")).unwrap();
+    write(
+        dir.path(),
+        "tiers.csv",
+        "Code;Lib;Rub;Rmq\r\n1;\"Boulangerie;;\r\n",
+    );
+    assert_eq!(
+        core.run(dir.path()).await,
+        Err(MigrationError::FolderUnusable {
+            problems: vec![
+                FolderProblem::NoCategoryReport,
+                FolderProblem::PayeeExportUnreadable
+            ],
+            account_export_count: 1,
+            refused: vec![],
+        })
+    );
+}
+
+#[tokio::test]
+async fn test_imv_s22_imp020_a_folder_none_of_whose_exports_can_be_brought_is_refused() {
+    let core = started().await;
+    in_use(&core).await;
+    let before = everything(&core).await;
+    let dir = moves_folder(&[(LONG_NAME, &[paid("1,00")])]);
+    write(dir.path(), "Abîmé.xml", "<EXTRAIT>\n<OPERATIONS>");
+    let Err(MigrationError::FolderUnusable {
+        problems,
+        account_export_count,
+        refused,
+    }) = core.run_with(dir.path(), true, |_| {}).await
+    else {
+        panic!("the folder is not refused");
+    };
+    assert_eq!(problems, [FolderProblem::NoUsableAccountExport]);
+    assert_eq!(account_export_count, 2);
+    let reasons: Vec<_> = refused.into_iter().map(|r| r.reason).collect();
+    assert!(matches!(
+        reasons.as_slice(),
+        [
+            MigrationRefusalReason::Unreadable { .. },
+            MigrationRefusalReason::NameTooLong
+        ]
+    ));
+    assert_eq!(everything(&core).await, before);
+}
+
+#[tokio::test]
+async fn test_imv_s22_imp020_accounts_the_report_lists_make_no_damaged_folder_usable() {
+    let core = started().await;
+    in_use(&core).await;
+    let before = everything(&core).await;
+    // Both exports are damaged, and the report lists their accounts, and one with no export.
+    let dir = moves_folder(&[("Courant", &[]), ("Livret", &[])]);
+    for name in ["Courant.xml", "Livret.xml"] {
+        write(dir.path(), name, "<EXTRAIT>\n<OPERATIONS>");
+    }
+    let listed: &[&str] = &["Courant", "Livret", "Titres"];
+    write(dir.path(), "classeurs.txt", &report(&[("Banques", listed)]));
+    let Err(MigrationError::FolderUnusable {
+        problems, refused, ..
+    }) = core.run_with(dir.path(), true, |_| {}).await
+    else {
+        panic!("the folder is not refused");
+    };
+    assert_eq!(problems, [FolderProblem::NoUsableAccountExport]);
+    let refused: Vec<_> = refused.into_iter().map(|r| r.what).collect();
+    assert_eq!(refused, ["Courant", "Livret"]);
+    assert_eq!(everything(&core).await, before);
+}
+
+#[tokio::test]
+async fn test_imp020_imp090_an_account_of_a_refused_group_is_not_created_by_a_second_listing() {
+    let core = started().await;
+    in_use(&core).await;
+    let before = everything(&core).await;
+    let dir = moves_folder(&[("Courant", &[paid("1,00")])]);
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[(LONG_NAME, &["Courant"]), ("Banques", &["Courant"])]),
+    );
+    let Err(MigrationError::FolderUnusable { problems, .. }) =
+        core.run_with(dir.path(), true, |_| {}).await
+    else {
+        panic!("the folder is not refused");
+    };
+    assert_eq!(problems, [FolderProblem::NoUsableAccountExport]);
+    assert_eq!(everything(&core).await, before);
+}
+
+#[tokio::test]
+async fn test_imv_s22_imp030_a_folder_whose_exports_hold_no_xml_is_refused() {
+    let core = started().await;
+    in_use(&core).await;
+    let before = everything(&core).await;
+    let dir = moves_folder(&[("Courant", &[])]);
+    write(dir.path(), "Courant.xml", &"\0".repeat(4096));
+    let Err(MigrationError::FolderUnusable { problems, .. }) =
+        core.run_with(dir.path(), true, |_| {}).await
+    else {
+        panic!("the folder is not refused");
+    };
+    assert_eq!(problems, [FolderProblem::NoAccountExport]);
+    assert_eq!(everything(&core).await, before);
+}
+
+#[tokio::test]
+async fn test_imp300_an_empty_transaction_element_refuses_its_export() {
+    let core = started().await;
+    let dir = moves_folder(&[("Courant", &[paid("1,00")]), ("Livret", &[])]);
+    write(
+        dir.path(),
+        "Livret.xml",
+        "<EXTRAIT>\n<OPERATIONS/>\n</EXTRAIT>",
+    );
+    let result = core.run(dir.path()).await.unwrap();
+    let reasons: Vec<_> = result.refused.into_iter().map(|r| r.reason).collect();
+    assert_eq!(
+        reasons,
+        [MigrationRefusalReason::InvalidTransaction { line: 2 }]
+    );
+}
+
+#[tokio::test]
+async fn test_imp030_a_damaged_export_creates_no_account_of_the_name_it_gives() {
+    let core = started().await;
+    let dir = moves_folder(&[("Courant", &[paid("1,00")])]);
+    write(
+        dir.path(),
+        "exp2.xml",
+        "<EXTRAIT>\n<OPERATIONS><COMPTE><LIBELLE>Livret</LIBELLE></COMPTE>\n</B>",
+    );
+    let listed: &[&str] = &["Courant", "Livret"];
+    write(dir.path(), "classeurs.txt", &report(&[("Banques", listed)]));
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!((result.accounts_created, result.refused.len()), (1, 1));
+    assert_eq!(core.account_names().await, ["Courant"]);
+}
+
+#[tokio::test]
+async fn test_imp310_a_move_whose_category_is_refused_is_not_linked() {
+    let core = started().await;
+    let filed = Op {
+        parts: vec![(LONG_NAME, "D", "500,00", "")],
+        ..moved("D", "500,00", "")
+    };
+    let dir = moves_folder(&[
+        ("Courant", &[filed]),
+        ("Livret", &[moved("C", "500,00", "")]),
+    ]);
+    let preview = core.preview(dir.path()).await;
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!((result.transfers_created, result.moves_left_plain), (0, 2));
+    // IMP-330: only the move with no category is asked about.
+    let one_sided: Vec<_> = preview.one_sided.iter().map(|m| &m.account_name).collect();
+    assert_eq!(one_sided, ["Livret"]);
+}
+
+#[tokio::test]
+async fn test_imp050_account_groups_come_last_in_the_report_s_order_one_for_each_name() {
+    let core = started().await;
+    let dir = moves_folder(&[("Courant", &[]), ("Livret", &[]), ("Joint", &[])]);
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[
+            ("Réserve", &["Livret"]),
+            ("Banques", &["Courant"]),
+            ("Reserve", &["Joint"]),
+        ]),
+    );
+    let before = core.accounts.lists().await.unwrap().account_groups.len();
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(result.account_groups, 2);
+    let overview = core.accounts.accounts(&Default::default()).await.unwrap();
+    let groups: Vec<_> = overview.account_groups[before..]
+        .iter()
+        .map(|g| (g.name.as_str(), g.accounts.len()))
+        .collect();
+    assert_eq!(groups, [("Réserve", 2), ("Banques", 1)]);
+}
+
+#[tokio::test]
+async fn test_imv_s17_imp022_a_folder_changed_since_its_preview_is_refused() {
+    let core = started().await;
+    let dir = ops_folder(&[paid("1,00")]);
+    let (_, contents) =
+        preview_migration(core.domains(), dir.path(), Language::Fr, today(), |_| {})
+            .await
+            .unwrap();
+    let migrate = async |previewed| {
+        migrate_former_software(
+            core.domains(),
+            dir.path(),
+            previewed,
+            Language::Fr,
+            today(),
+            false,
+            |_| {},
+        )
+        .await
+    };
+    // No preview read the folder.
+    assert_eq!(migrate(None).await, Err(MigrationError::FolderChanged));
     write(
         dir.path(),
         "Courant.xml",
-        "<EXTRAIT>\n<OPERATIONS>\n<COMPTE></EXTRAIT>",
+        &ops_export("Courant", &[paid("2,00")]),
     );
-    assert_eq!(core.offers(dir.path()).await, []);
+    assert_eq!(
+        migrate(Some(&contents)).await,
+        Err(MigrationError::FolderChanged)
+    );
+    assert!(core.account_names().await.is_empty());
 }
 
 /// What Budgeo logs under its own targets while it runs, kept in memory.
@@ -3120,7 +2807,7 @@ async fn test_imp200_a_commit_that_fails_is_logged_by_its_kind_never_by_the_driv
     sqlx::migrate!("./migrations").run(&pool).await.unwrap();
     let bus = ChangeBus::default();
     let core = Core::started(SqliteAccountsRepository::new(pool.clone()), &pool, &bus).await;
-    // Another reader holds the database: the import's commit cannot take it.
+    // Another reader holds the database: the migration's commit cannot take it.
     let mut reader = SqliteConnection::connect_with(&options).await.unwrap();
     sqlx::query("BEGIN").execute(&mut reader).await.unwrap();
     sqlx::query("SELECT count(*) FROM account")
@@ -3148,14 +2835,14 @@ async fn test_imp200_a_commit_that_fails_is_logged_by_its_kind_never_by_the_driv
         let _logging = tracing::subscriber::set_default(subscriber);
         core.run(dir.path()).await
     };
-    assert_eq!(result, Err(ImportError::StorageFailure));
+    assert_eq!(result, Err(MigrationError::StorageFailure));
     let text = log.text();
     let log: Vec<_> = text
         .lines()
-        .filter(|line| line.contains(" import:"))
+        .filter(|line| line.contains(" migration:"))
         .collect();
     let log = log.join("\n");
-    assert!(log.contains("the import cannot be committed"), "{text}");
+    assert!(log.contains("the migration cannot be committed"), "{text}");
     assert!(log.contains("code 5"), "{log}");
     assert!(!log.contains("database is locked"), "{log}");
 }

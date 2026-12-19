@@ -1,6 +1,6 @@
 # Transactions contract
 
-> Last updated by: `core/transactions.md` (TRX-010 to TRX-290), `core/import.md` (IMP-190, IMP-210, IMP-226, IMP-230, IMP-250, IMP-260, IMP-290 to IMP-310), `core/accounts.md` (ACC-310, ACC-330, ACC-340), `surfaces/frontend/transactions.md` (TRV-010, TRV-060, TRV-080, TRV-160, TRV-190, TRV-240 to TRV-270), `surfaces/frontend/accounts.md` (ACV-160, ACV-170, ACV-530, ACV-540, ACV-550), #86, #94, #88, #138, #139, #140, #141, #151
+> Last updated by: `core/transactions.md` (TRX-010 to TRX-290), `core/migration.md` (IMP-016, IMP-190, IMP-210, IMP-230, IMP-250, IMP-260, IMP-290 to IMP-320), `core/accounts.md` (ACC-310, ACC-330, ACC-340), `surfaces/frontend/transactions.md` (TRV-010, TRV-060, TRV-080, TRV-160, TRV-190, TRV-240 to TRV-270), `surfaces/frontend/accounts.md` (ACV-160, ACV-170, ACV-530, ACV-540, ACV-550), #86, #94, #88, #138, #139, #140, #141, #151, #166
 
 ## Commands
 
@@ -42,12 +42,12 @@
   and the deletion happen under one writing lock, so no transaction gets the payment method
   between them. `rename_payment_method` and `delete_payment_method` fail with
   `payment_method_not_found` before anything else is checked (TRX-210).
-- No command creates or changes a transaction yet (TRX-140; the entry #21). The import
-  creates them (`import_former_software`, `accounts-contract.md`, IMP-210), with TRX-140's
+- No command creates or changes a transaction yet (TRX-140; the entry #21). The migration
+  creates them (`migrate_former_software`, `accounts-contract.md`, IMP-210), with TRX-140's
   limits, and the payment methods they name that do not exist (IMP-250). No command creates a
-  transfer yet (TRX-260; the entry #23): the import links them (IMP-310), with TRX-260's and
-  TRX-270's limits. No command removes a transaction yet (TRX-290): the import's replacing
-  does (IMP-226), with the event `transfer_removed`.
+  transfer yet (TRX-260): the migration links them (IMP-310, IMP-320), with TRX-260's and
+  TRX-270's limits. No command removes a transaction yet (TRX-290): a confirmed migration
+  removes them all, with their transfers (IMP-016).
 - The transactions' sums give the accounts' balances and totals (`get_accounts`,
   `accounts-contract.md`); their counts give the payees' transaction counts (`get_payees`,
   `delete_payee`, `payees-contract.md`) and refuse a category's deletion (`delete_category`,
@@ -86,7 +86,7 @@
   TRX-245), `no_transaction_line` (TRX-220), `transaction_lines_amount` (TRX-230), which no
   command returns yet (TRX-140); `transfer_same_account`, `transfer_amounts`,
   `already_in_a_transfer`, `transfer_transaction_missing` (TRX-260), `transfer_lines`
-  (TRX-270), which no command returns yet (the import links only what they admit, IMP-310).
+  (TRX-270), which no command returns yet (the migration links only what they admit, IMP-310).
 - **`TransactionsError`**, by its `code`:
   - `refused`, with `refusals: Vec<TransactionRefusal>`, exactly one (TRX-090);
   - `account_not_found`: the account asked for does not exist (TRX-080, ACC-310);
@@ -98,23 +98,21 @@
 - **`Change`**, its variant for this domain: `{ domain: "transactions", account_id:
   Option<AccountId>, facts: Vec<TransactionFact> }` (the README, § Across domains):
   `account_id` is the account whose transactions the write changed, none when it touched no
-  one account's transactions (a payment method). The import publishes one `Change` with
-  `transactions_imported` for each account that received a transaction, one with no
-  `account_id` for the payment methods it created (IMP-210, IMP-250), and one with no
-  `account_id` holding `transfers_linked` once in a run that links a transfer (IMP-310). Before
-  them, it publishes one with `transactions_replaced` for each account whose transactions it
-  replaces (IMP-226), and one with `transfer_removed` for each transfer it removes, whose
-  `account_id` is the account of the transaction the transfer leaves (TRX-290), or, when the
-  replacing removes both of its transactions, the account of its outgoing one. When `account_id` is set, the window reads
+  one account's transactions (a payment method). The migration publishes one
+  `Change` with `transactions_migrated` for each account that received a transaction, one with
+  no `account_id` for the payment methods it created (IMP-210, IMP-250), and one with no
+  `account_id` holding `transfers_linked` once when it links a transfer (IMP-310). Before them,
+  it publishes one with no `account_id` holding `budgeo_emptied` when it empties Budgeo
+  (IMP-016), with the facts of the payment methods created again (TRX-010). When `account_id` is set, the window reads
   that account's transactions again, the accounts' balances, the payees' counts and the payment
   methods' counts. When it is none, it reads the payment methods (`get_payment_methods`) again,
   and no account's transactions, which hold a payment method by its identity; with
-  `transfers_linked`, it also reads every account's transactions again.
+  `transfers_linked` or `budgeo_emptied`, it also reads every account's transactions again.
 - **`TransactionFact`** (`Fact` in the core): one of the event names below.
 
 ## The former software's account export
 
-What the import (`core/import.md`, IMP; `use_cases/import/`) reads of each transaction of an
+What the migration (`core/migration.md`, IMP; `use_cases/migration/`) reads of each transaction of an
 account export, the file whose account, its name and its refusals the accounts contract gives
 (§ The former software's exports).
 
@@ -145,10 +143,9 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
 | `payment_method_created` | TRX-010, TRX-150, IMP-250 |
 | `payment_method_renamed` | TRX-160                   |
 | `payment_method_deleted` | TRX-170                   |
-| `transactions_imported`  | IMP-210                   |
-| `transfers_linked`       | IMP-310                   |
-| `transactions_replaced`  | IMP-226                   |
-| `transfer_removed`       | TRX-290, IMP-226          |
+| `transactions_migrated`  | IMP-210                   |
+| `transfers_linked`       | IMP-310, IMP-320          |
+| `budgeo_emptied`         | IMP-016                   |
 
 ## Changelog
 
@@ -186,3 +183,7 @@ A fact is not stored: it names a change, in the tests and on the change bus (ADR
 - 2026-12-12 — § The former software's account export, its transactions, moved from the accounts contract, with how
   a leading `-` and `SENS` give an amount's sign; `payment_method_created` cites IMP-250, from
   `core/import.md` (IMP-230, IMP-250) (#151).
+- 2026-12-19 — the import is the migration (`accounts-contract.md`): `transactions_migrated`
+  replaces `transactions_imported`; `transactions_replaced` and `transfer_removed` go with the
+  replacing; the event `budgeo_emptied`, from `core/migration.md` (IMP-016, IMP-210, IMP-320)
+  (#166).

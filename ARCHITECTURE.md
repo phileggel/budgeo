@@ -46,8 +46,9 @@ use_cases/<name>/  what spans several contexts, calling their public surfaces, w
                    commands in its own api.rs (today: account_balances, the accounts'
                    balances and totals from their transactions; account_transactions, an
                    account's transactions with their running balances; first_start, the
-                   first account groups, holder and payment methods; import, which reads
-                   the former software's exports; payee_categories, a payee's default
+                   first account groups, holder and payment methods; migration,
+                   which brings the former software's exports into an empty Budgeo;
+                   payee_categories, a payee's default
                    category and a category deleted; payee_transactions, a payee's
                    transactions when it is merged or deleted)
 agent_connection/  not yet: the agent surface (MCP), served by the running application
@@ -69,7 +70,7 @@ commands.ts        the backend's commands, written by hand until tauri-specta li
 features/<view>/   one folder per view of the spec, holding as needed: gateway.ts, hooks,
                    components, presenter
 shell/             the view `shell`: the window's frame and its navigation; it mounts the
-                   import's entry
+                   migration's entry
 ui/                the design system: tokens, components and the generic helpers
 infra/             the app-wide pieces: the cache of readings, its keys, the core's change
                    listener and its gateway (ADR-002); i18n/, the translations
