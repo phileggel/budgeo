@@ -3,6 +3,7 @@
 //! transactions contexts' public surfaces, on one unit of work. The exports' formats:
 //! `reading/`.
 
+mod accounts;
 pub mod api;
 mod error;
 pub mod preview;
@@ -15,16 +16,10 @@ use std::path::Path;
 use jiff::civil::Date;
 use serde::Serialize;
 use specta::Type;
-use unicode_normalization::UnicodeNormalization;
-use unicode_normalization::char::is_combining_mark;
 
-use crate::context::accounts::domain::{
-    AccountBook, AccountGroupId, AccountId, AccountType, Amount as AccountsAmount, Language,
-    NewAccount, name_key_of,
-};
-use crate::context::accounts::error::{AccountsError, Refusal as AccountsRefusal};
+use crate::context::accounts::domain::{AccountId, Amount as AccountsAmount, Language};
 use crate::context::accounts::repository::AccountsRepository;
-use crate::context::accounts::service::{AccountsChange, AccountsService, Publications};
+use crate::context::accounts::service::{AccountsChange, AccountsService};
 use crate::context::categories::domain::{
     CategoryId, CategoryTree, Fact as CategoriesFact, Kind, Place, name_key_of as category_name_key,
 };
@@ -49,6 +44,7 @@ use crate::context::transactions::repository::TransactionsRepository;
 use crate::context::transactions::service::{TransactionsMigration, TransactionsService};
 use crate::logging;
 use crate::unit_of_work::Storage;
+use accounts::plan_accounts;
 pub use error::{FolderProblem, MigrationError};
 use preview::{Holdings, PreviewAccount, PreviewChoice, PreviewMove};
 use reading::account_export::{AccountExport, ExportTransaction, FiledTransaction};
@@ -56,7 +52,7 @@ use reading::amounts::under_a_cent;
 pub use reading::folder;
 use reading::folder::{Folder, FolderContents, ReadExports, read_files, read_folder};
 use reading::payee_export::ExportPayee;
-use reading::reports::{ReportCategory, ReportGroup};
+use reading::reports::ReportCategory;
 
 /// Why an account export, an account, an account group, a category or a payee was refused
 /// (IMP-030, IMP-060, IMP-090, IMP-160, IMP-180, IMP-300).
@@ -708,287 +704,6 @@ fn failed(what: &'static str, error: &dyn logging::Failure) -> MigrationError {
     MigrationError::StorageFailure
 }
 
-/// What the plan of the accounts gives the rest of the migration.
-struct PlannedAccounts {
-    /// Each write's facts, in order, with the account they touch.
-    publications: Publications,
-    /// IMP-190's transactions.
-    filed: Vec<FiledTransaction>,
-    /// Each account export whose account was created, with that account, in the order the
-    /// migration went through them (IMP-210).
-    placed: Vec<(AccountId, AccountExport)>,
-    /// Each account created, in that order, with its number of transactions (IMP-018).
-    brought: Vec<PreviewAccount>,
-}
-
-/// IMP-020, IMP-090: the refusals of the account exports read when the migration can create the
-/// account of none of them; none when it can create one. The names are tried on a book of their
-/// own, whose account groups are those of the report, when it was read.
-fn none_usable(
-    exports: &[AccountExport],
-    report: &[ReportGroup],
-    language: Language,
-    today: Date,
-) -> Option<Vec<MigrationRefusal>> {
-    let mut result = MigrationResult::default();
-    let names: HashSet<String> = exports.iter().map(|e| name_key_of(&e.name)).collect();
-    let of_an_export = |name: &str| names.contains(&name_key_of(name));
-    let tried = ReadExports {
-        exports: exports.to_vec(),
-        ..ReadExports::default()
-    };
-    let planned = plan_accounts(
-        &mut AccountBook::default(),
-        tried,
-        report.to_vec(),
-        language,
-        today,
-        |_| {},
-        &mut result,
-    );
-    match planned {
-        // An account the report lists with no export makes no export usable.
-        Ok(planned) if !planned.placed.iter().any(|(_, e)| of_an_export(&e.name)) => {
-            result.refused.retain(|refused| of_an_export(&refused.what));
-            Some(result.refused)
-        }
-        // A creation that failed is the migration's to report (IMP-200).
-        _ => None,
-    }
-}
-
-/// IMP-040 to IMP-090, IMP-140 on the account book, which holds no account.
-fn plan_accounts(
-    book: &mut AccountBook,
-    read: ReadExports,
-    report: Vec<ReportGroup>,
-    language: Language,
-    today: Date,
-    mut progress: impl FnMut(MigrationProgress),
-    result: &mut MigrationResult,
-) -> Result<PlannedAccounts, AccountsError> {
-    let ReadExports {
-        mut exports,
-        refused,
-        refused_names,
-    } = read;
-    let mut done = u32::try_from(refused.len()).unwrap_or(u32::MAX);
-    let count = done.saturating_add(u32::try_from(exports.len()).unwrap_or(u32::MAX));
-    if done > 0 {
-        progress(MigrationProgress { done, count });
-    }
-    let mut step = || {
-        done += 1;
-        progress(MigrationProgress { done, count });
-    };
-    result.refused.extend(refused);
-    let mut plan = AccountsPlan {
-        book,
-        today,
-        result,
-        publications: Vec::new(),
-        placed: Vec::new(),
-        brought: Vec::new(),
-        holding: HashSet::new(),
-        failure: None,
-    };
-    // The migration reads account groups only: no balance, so no transaction sums.
-    let mut groups: Vec<(AccountGroupId, String)> = plan
-        .book
-        .overview(&HashMap::new())
-        .account_groups
-        .into_iter()
-        .map(|g| (g.account_group_id, g.name))
-        .collect();
-
-    // IMP-190: the transactions of the exports IMP-030, IMP-060 and IMP-300 do not refuse.
-    let filed: Vec<FiledTransaction> = exports.iter().flat_map(AccountExport::filed).collect();
-
-    // IMP-050, IMP-070: the report's account groups, then its accounts in its order;
-    // a name the report lists twice is taken once.
-    let mut listed_seen: HashSet<String> = HashSet::new();
-    for ReportGroup {
-        name,
-        accounts: mut listed,
-    } in report
-    {
-        listed.retain(|account| listed_seen.insert(name_key_of(account)));
-        let group = match plan.group_named(&mut groups, &name) {
-            Ok(group) => group,
-            Err(reason) => {
-                plan.refuse(name, reason);
-                for account in listed {
-                    if let Some(at) = position_of(&exports, &account) {
-                        exports.remove(at);
-                        step();
-                    }
-                    plan.refuse(account, MigrationRefusalReason::AccountGroupRefused);
-                }
-                continue;
-            }
-        };
-        for account in listed {
-            // An account the report lists with no export in the folder has no transaction.
-            let export = match position_of(&exports, &account) {
-                Some(at) => {
-                    step();
-                    exports.remove(at)
-                }
-                None if refused_names.contains(&name_key_of(&account)) => continue,
-                None => AccountExport {
-                    name: account,
-                    ..AccountExport::default()
-                },
-            };
-            if let Some(id) = plan.create(&export, &group, savings_by_name(&name)) {
-                plan.placed.push((id, export));
-            }
-        }
-    }
-
-    // IMP-080: the accounts the report does not list, closed in To sort, by name.
-    exports.sort_by(|a, b| alphabetical(&a.name, &b.name));
-    let mut to_sort: Option<AccountGroupId> = None;
-    for export in exports {
-        step();
-        let group = match &to_sort {
-            Some(group) => group.clone(),
-            None => match plan.group_named(&mut groups, to_sort_name(language)) {
-                Ok(group) => {
-                    to_sort = Some(group.clone());
-                    group
-                }
-                Err(_) => {
-                    plan.refuse(export.name, MigrationRefusalReason::AccountGroupRefused);
-                    continue;
-                }
-            },
-        };
-        if let Some(id) = plan.create(&export, &group, None) {
-            match plan.book.close_account(&id) {
-                Ok(((), facts)) => {
-                    plan.publications.push((Some(id.clone()), facts));
-                    plan.result.accounts_to_sort += 1;
-                    plan.placed.push((id, export));
-                }
-                // An account just created is open: ACC-280 admits its closing. Were it refused,
-                // the migration would stop (IMP-200).
-                Err(error) => {
-                    plan.failure.get_or_insert(error);
-                }
-            }
-        }
-    }
-    if let Some(failure) = plan.failure {
-        return Err(failure);
-    }
-    plan.result.account_groups = u32::try_from(plan.holding.len()).unwrap_or(u32::MAX);
-    Ok(PlannedAccounts {
-        publications: plan.publications,
-        filed,
-        placed: plan.placed,
-        brought: plan.brought,
-    })
-}
-
-/// The account book as the migration changes it, with its result and its facts.
-struct AccountsPlan<'a> {
-    book: &'a mut AccountBook,
-    today: Date,
-    result: &'a mut MigrationResult,
-    publications: Publications,
-    placed: Vec<(AccountId, AccountExport)>,
-    brought: Vec<PreviewAccount>,
-    /// The account groups that hold an account created (IMP-130).
-    holding: HashSet<AccountGroupId>,
-    /// A creation that failed: the migration stops (IMP-200).
-    failure: Option<AccountsError>,
-}
-
-impl AccountsPlan<'_> {
-    fn refuse(&mut self, what: String, reason: MigrationRefusalReason) {
-        self.result
-            .refused
-            .push(MigrationRefusal::named(what, reason));
-    }
-
-    /// The reason of a refused creation; a creation that failed is kept to stop the migration.
-    fn reason(&mut self, error: AccountsError) -> MigrationRefusalReason {
-        account_reason(error).unwrap_or_else(|failure| {
-            self.failure.get_or_insert(failure);
-            MigrationRefusalReason::NameEmpty
-        })
-    }
-
-    /// IMP-050: the existing account group of that name, the first in position, or a new one.
-    fn group_named(
-        &mut self,
-        groups: &mut Vec<(AccountGroupId, String)>,
-        name: &str,
-    ) -> Result<AccountGroupId, MigrationRefusalReason> {
-        let key = group_key(name);
-        if let Some((id, _)) = groups.iter().find(|(_, n)| group_key(n) == key) {
-            return Ok(id.clone());
-        }
-        let (id, facts) = match self.book.create_account_group(name) {
-            Ok(created) => created,
-            Err(error) => return Err(self.reason(error)),
-        };
-        self.publications.push((None, facts));
-        groups.push((id.clone(), name.to_owned()));
-        Ok(id)
-    }
-
-    /// IMP-070: the account of an export, created in its group, with its account type when
-    /// IMP-075 gives one (ACC-150's default otherwise); none when it is refused.
-    fn create(
-        &mut self,
-        export: &AccountExport,
-        group: &AccountGroupId,
-        account_type: Option<AccountType>,
-    ) -> Option<AccountId> {
-        let account = NewAccount {
-            name: export.name.clone(),
-            account_group_id: group.clone(),
-            holder_ids: vec![],
-            account_type,
-            opening_date: Some(export.earliest.unwrap_or(self.today)),
-            ..NewAccount::default()
-        };
-        match self.book.create_account(account, self.today) {
-            Ok((id, facts)) => {
-                self.publications.push((Some(id.clone()), facts));
-                self.result.accounts_created += 1;
-                self.holding.insert(group.clone());
-                self.brought.push(PreviewAccount {
-                    account_name: export.name.clone(),
-                    transaction_count: u32::try_from(export.transactions.len()).unwrap_or(u32::MAX),
-                });
-                Some(id)
-            }
-            Err(error) => {
-                let reason = self.reason(error);
-                self.refuse(export.name.clone(), reason);
-                None
-            }
-        }
-    }
-}
-
-/// IMP-090: a name ACC-020 refuses gives its reason. Any other refusal is a creation that
-/// failed, which stops the migration (IMP-200).
-fn account_reason(error: AccountsError) -> Result<MigrationRefusalReason, AccountsError> {
-    match &error {
-        AccountsError::Refused { refusals } if refusals.contains(&AccountsRefusal::NameTooLong) => {
-            Ok(MigrationRefusalReason::NameTooLong)
-        }
-        AccountsError::Refused { refusals } if refusals.contains(&AccountsRefusal::NameEmpty) => {
-            Ok(MigrationRefusalReason::NameEmpty)
-        }
-        _ => Err(error),
-    }
-}
-
 /// IMP-150, IMP-160 on the category tree: the report's categories matched by name, or created
 /// at their place, in its order; their facts.
 fn plan_categories(
@@ -1079,49 +794,6 @@ fn plan_categories(
         }
     }
     Ok(facts)
-}
-
-/// UXC-140's alphabetical order: letters first, an accented letter beside its letter, case
-/// and accents deciding only between names otherwise the same.
-fn alphabetical(a: &str, b: &str) -> std::cmp::Ordering {
-    group_key(a)
-        .cmp(&group_key(b))
-        .then_with(|| a.to_lowercase().cmp(&b.to_lowercase()))
-        .then_with(|| a.cmp(b))
-}
-
-/// The account groups' name for the accounts to sort, set as ACC-030 sets names (IMP-080).
-fn to_sort_name(language: Language) -> &'static str {
-    match language {
-        Language::Fr => "À classer",
-        Language::En => "To sort",
-    }
-}
-
-/// IMP-075: the account type savings when an account group's name in the report holds one
-/// of its words, compared as IMP-050 compares names, even inside a longer word; none otherwise.
-fn savings_by_name(group: &str) -> Option<AccountType> {
-    const SAVINGS_WORDS: [&str; 2] = ["épargne", "savings"];
-    let key = group_key(group);
-    SAVINGS_WORDS
-        .iter()
-        .any(|word| key.contains(&group_key(word)))
-        .then_some(AccountType::Savings)
-}
-
-/// IMP-050: an account group's key: ACC-020's, a letter with an accent counting as the letter
-/// without it.
-fn group_key(name: &str) -> String {
-    name_key_of(name)
-        .nfd()
-        .filter(|c| !is_combining_mark(*c))
-        .collect()
-}
-
-/// The export of a listed account, compared as ACC-020 says (IMP-040).
-fn position_of(exports: &[AccountExport], account: &str) -> Option<usize> {
-    let key = name_key_of(account);
-    exports.iter().position(|e| name_key_of(&e.name) == key)
 }
 
 /// IMP-190: the category each category code designates: the name its payees' transactions
