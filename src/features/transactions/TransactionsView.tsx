@@ -1,7 +1,9 @@
+import { ChevronLeft } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AccountId } from "../../bindings";
 import { Amount } from "../../ui/Amount";
+import { Band } from "../../ui/Band";
 import { Button } from "../../ui/Button";
 import { useDialogOpen } from "../../ui/Dialog";
 import { PlainButton } from "../../ui/PlainButton";
@@ -167,42 +169,47 @@ export function TransactionsView({
 
   return (
     <section ref={section} className="flex min-h-0 flex-1 flex-col">
-      <header className="flex items-end justify-between border-b border-line px-5 pt-3 pb-3">
-        <div className="min-w-0">
-          <p className="text-small text-muted">
+      <Band
+        above={
+          <>
             <PlainButton
               id="transactions-back"
               type="button"
               onClick={onBack}
-              className="text-accent hover:underline"
+              className="inline-flex items-center gap-0.5 hover:text-on-band hover:underline"
             >
-              <span aria-hidden>‹ </span>
+              <ChevronLeft aria-hidden size={14} />
               {t("transactions.back")}
             </PlainButton>
             {heading && <span> · {heading.group}</span>}
-          </p>
-          {/* Never empty: the view's name until the account's is read (#98). */}
-          <h1 className="truncate text-xl font-semibold">
-            {heading?.name ?? t("transactions.title")}
-          </h1>
-        </div>
-        {list && (
-          <div className="flex gap-7 text-right">
-            <div>
-              <div className="text-small text-muted">{t("transactions.bankBalance")}</div>
-              <div id="transactions-bank-balance" className="text-[17px] font-semibold">
-                <Amount amount={list.bankBalance} kind="balance" />
-              </div>
-            </div>
-            <div>
-              <div className="text-small text-muted">{t("transactions.realBalance")}</div>
-              <div id="transactions-real-balance" className="text-[17px] font-semibold">
-                <Amount amount={list.realBalance} kind="balance" />
-              </div>
-            </div>
-          </div>
-        )}
-      </header>
+          </>
+        }
+        // Never empty: the view's name until the account's is read (#98).
+        title={heading?.name ?? t("transactions.title")}
+        balances={
+          list
+            ? [
+                {
+                  label: t("transactions.bankBalance"),
+                  amount: (
+                    <span id="transactions-bank-balance">
+                      <Amount amount={list.bankBalance} kind="balance" />
+                    </span>
+                  ),
+                },
+                {
+                  label: t("transactions.realBalance"),
+                  amount: (
+                    <span id="transactions-real-balance">
+                      <Amount amount={list.realBalance} kind="balance" />
+                    </span>
+                  ),
+                  main: true,
+                },
+              ]
+            : []
+        }
+      />
       {body}
     </section>
   );

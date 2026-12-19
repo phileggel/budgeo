@@ -1,17 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { CategoryNode, PayeeId, PayeeSummary } from "../../bindings";
-import { Button } from "../../ui/Button";
-import { Input } from "../../ui/Input";
-import { KeyTip } from "../../ui/KeyTip";
 import { nextSelection } from "../../ui/lists";
 import { Menu, type MenuEntry } from "../../ui/Menu";
-import { SHELL_KEYS_ACT, type Shortcut, useShortcuts } from "../../ui/shortcuts";
+import { type Shortcut, useShortcuts } from "../../ui/shortcuts";
 import { holds, joinedPath } from "../../ui/text";
 import { useSelectedInSight } from "../../ui/useSelectedInSight";
 import { MergeDialog } from "./MergeDialog";
 import { PayeeDialog } from "./PayeeDialog";
 import { PayeeRow } from "./PayeeRow";
+import { PayeesTop } from "./PayeesTop";
 import { shownPayees } from "./presenter";
 import { usePayeeKeys } from "./usePayeeKeys";
 import { usePayeeWrites } from "./usePayees";
@@ -169,37 +167,14 @@ export function PayeesList({ payees, nodes }: { payees: PayeeSummary[]; nodes: C
 
   return (
     <section className="flex min-h-0 flex-1 flex-col">
-      <header className="flex items-end justify-between border-b border-line px-5 pt-4 pb-3">
-        <h1 className="text-xl font-semibold">{t("payees.title")}</h1>
-        {/* PYV-250: how many there are, or how many the search shows. */}
-        {some && (
-          <span id="payees-count" className="text-xs text-muted">
-            {t("payees.count", { count: shown.length })}
-          </span>
-        )}
-      </header>
-      <div className="flex items-center gap-2 border-b border-line px-5 py-2">
-        <KeyTip label={t("payees.newPayee")} keys={[key.ctrl, "N"]}>
-          <Button id="payees-new" variant="primary" onClick={startNew}>
-            {t("payees.newPayee")}
-          </Button>
-        </KeyTip>
-        <KeyTip label={t("payees.search")} keys={[key.ctrl, "F"]} className="ml-auto">
-          <Input
-            ref={searchField}
-            id="payees-search"
-            type="search"
-            aria-label={t("payees.search")}
-            placeholder={t("payees.search")}
-            autoComplete="off"
-            spellCheck={false}
-            {...SHELL_KEYS_ACT}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            className="h-row w-[260px] rounded-ui border border-line-strong bg-surface px-2 text-text outline-hidden placeholder:text-muted focus:border-accent focus:outline-2 focus:outline-solid focus:outline-accent-soft"
-          />
-        </KeyTip>
-      </div>
+      <PayeesTop
+        count={some ? shown.length : null}
+        ctrl={key.ctrl}
+        searchField={searchField}
+        text={text}
+        setText={setText}
+        startNew={startNew}
+      />
 
       {!some ? (
         <div className="grid flex-1 place-items-center text-center">
@@ -207,19 +182,17 @@ export function PayeesList({ payees, nodes }: { payees: PayeeSummary[]; nodes: C
         </div>
       ) : (
         <div ref={scroller} id="payees-list-scroller" className="min-h-0 flex-1 overflow-auto">
-          <table className="w-full border-collapse select-none">
+          <table className="w-full border-separate border-spacing-0 select-none">
             <thead>
-              <tr className="text-left text-small font-semibold tracking-wider text-muted uppercase">
-                <th className="border-b border-line-strong px-5 py-1.5">
-                  {t("payees.columnPayee")}
-                </th>
-                <th className="w-[300px] border-b border-line-strong px-5">
+              <tr className="h-row text-left text-small font-medium text-muted">
+                <th className="border-b border-line px-4 font-medium">{t("payees.columnPayee")}</th>
+                <th className="w-[300px] border-b border-line px-4 font-medium">
                   {t("payees.columnCategory")}
                 </th>
-                <th className="w-[220px] border-b border-line-strong px-5">
+                <th className="w-[220px] border-b border-line px-4 font-medium">
                   {t("payees.columnNote")}
                 </th>
-                <th className="w-10 border-b border-line-strong" />
+                <th className="w-10 border-b border-line" />
               </tr>
             </thead>
             <tbody>
@@ -245,13 +218,13 @@ export function PayeesList({ payees, nodes }: { payees: PayeeSummary[]; nodes: C
             </tbody>
           </table>
           {shown.length === 0 && (
-            <p className="px-5 py-8 text-center text-muted">{t("payees.noMatch", { text })}</p>
+            <p className="px-4 py-8 text-center text-muted">{t("payees.noMatch", { text })}</p>
           )}
         </div>
       )}
 
       {message && (
-        <p role="alert" className="mx-5 my-2 text-negative">
+        <p role="alert" className="mx-3 my-2 text-negative">
           {message}
         </p>
       )}

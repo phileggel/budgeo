@@ -66,8 +66,9 @@ export function CloseDialog({
       }
     >
       <p>{t("accounts.closeText")}</p>
-      <p className="rounded-ui border border-line-strong bg-bg px-2.5 py-2">
-        {t("accounts.closeBalance")} <Amount amount={account.real_balance} kind="balance" />
+      <p className="flex items-center justify-between rounded-ui bg-field px-3 py-2.5">
+        <span>{t("accounts.closeBalance")}</span>{" "}
+        <Amount amount={account.real_balance} kind="balance" />
       </p>
     </Dialog>
   );

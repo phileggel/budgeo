@@ -343,6 +343,8 @@
     "entered": "Saisie",
     "filterFrom": "Date de début",
     "filterTo": "Date de fin",
+    "filterFromEmpty": "Du",
+    "filterToEmpty": "Au",
     "filterPayee": "Tiers",
     "filterCategory": "Catégorie",
     "filterMin": "Min",

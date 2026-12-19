@@ -5,16 +5,18 @@ export type BandBalance = { label: string; amount: ReactNode; main?: boolean };
 
 /**
  * The cobalt band at the top of a view: its title, what it sits under (a way back, for an
- * account), and its balances on the right.
+ * account), and on the right its balances, or a text of its own (`aside`).
  */
 export function Band({
   title,
   above,
   balances = [],
+  aside,
 }: {
   title: ReactNode;
   above?: ReactNode;
   balances?: BandBalance[];
+  aside?: ReactNode;
 }) {
   return (
     <header className="band flex min-h-[74px] shrink-0 items-center justify-between gap-6 rounded-band bg-band px-[18px] py-3 text-on-band">
@@ -22,6 +24,7 @@ export function Band({
         {above && <div className="text-small text-on-band-muted">{above}</div>}
         <h1 className="truncate text-title font-semibold">{title}</h1>
       </div>
+      {aside}
       {balances.length > 0 && (
         <dl className="flex shrink-0 items-end gap-7">
           {balances.map((balance) => (

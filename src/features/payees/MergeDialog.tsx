@@ -126,7 +126,7 @@ export function MergeDialog({
         error={missing ? t("payees.chooseKept") : undefined}
         autoFocus
       />
-      <p className="text-xs text-muted">
+      <p className="text-small text-muted">
         {keptPayee
           ? t("payees.mergeNote", { name: payee.name, kept: keptPayee.name })
           : t("payees.mergeNoteNone", { name: payee.name })}

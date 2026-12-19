@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { Band } from "../../ui/Band";
 import { Button } from "../../ui/Button";
 import { CategoriesTree } from "./CategoriesTree";
 import { useCategories } from "./useCategories";
@@ -9,9 +10,7 @@ export function CategoriesView() {
   const { state, reload } = useCategories();
   return (
     <section className="flex min-h-0 flex-1 flex-col">
-      <header className="border-b border-line px-5 pt-4 pb-3">
-        <h1 className="text-xl font-semibold">{t("categories.title")}</h1>
-      </header>
+      <Band title={t("categories.title")} />
       {state.status === "loading" && (
         <div className="grid flex-1 place-items-center">
           <p className="text-muted">{t("common.loading")}</p>

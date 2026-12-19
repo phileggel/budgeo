@@ -1,7 +1,9 @@
+import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AccountId, AccountLists, AccountOverview, AccountsOverview } from "../../bindings";
 import { Amount } from "../../ui/Amount";
+import { Band } from "../../ui/Band";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
 import { KeyTip } from "../../ui/KeyTip";
@@ -131,6 +133,7 @@ export function AccountsList({
   const newButton = (
     <KeyTip label={t("accounts.newAccount")} keys={[keyName.ctrl, "N"]}>
       <Button id="accounts-new" variant="primary" onClick={startNew}>
+        <Plus aria-hidden size={16} />
         {t("accounts.newAccount")}
       </Button>
     </KeyTip>
@@ -145,30 +148,29 @@ export function AccountsList({
 
   return (
     <section ref={view} className="flex min-h-0 flex-1 flex-col">
-      <header className="flex items-end justify-between border-b border-line px-5 pt-4 pb-3">
-        <h1 className="text-xl font-semibold">{t("accounts.title")}</h1>
-        {allAccounts.length > 0 && (
-          <div className="flex gap-7 text-right">
-            <div>
-              <div className="text-small text-muted">{t("accounts.bankTotal")}</div>
-              <div className="text-[17px] font-semibold">
-                <Amount amount={overview.overall_total.bank_balance} kind="balance" />
-              </div>
-            </div>
-            <div>
-              <div className="text-small text-muted">{t("accounts.realTotal")}</div>
-              <div className="text-[17px] font-semibold">
-                <Amount amount={overview.overall_total.real_balance} kind="balance" />
-              </div>
-            </div>
-          </div>
-        )}
-      </header>
+      <Band
+        title={t("accounts.title")}
+        balances={
+          allAccounts.length > 0
+            ? [
+                {
+                  label: t("accounts.bankTotal"),
+                  amount: <Amount amount={overview.overall_total.bank_balance} kind="balance" />,
+                },
+                {
+                  label: t("accounts.realTotal"),
+                  amount: <Amount amount={overview.overall_total.real_balance} kind="balance" />,
+                  main: true,
+                },
+              ]
+            : []
+        }
+      />
 
       {allAccounts.length === 0 ? (
         <div className="grid flex-1 place-items-center text-center">
           <div>
-            <p className="mb-1.5 text-base font-semibold">{t("accounts.emptyTitle")}</p>
+            <p className="mb-1.5 text-[15px] font-semibold">{t("accounts.emptyTitle")}</p>
             <p className="mb-3.5 text-muted">{t("accounts.emptyText")}</p>
             <div className="flex justify-center gap-2">
               {newButton}
@@ -178,7 +180,7 @@ export function AccountsList({
         </div>
       ) : (
         <>
-          <div className="flex items-center gap-2 border-b border-line px-5 py-2">
+          <div className="flex items-center gap-2 px-4 pt-3 pb-2">
             {newButton}
             {listsButton}
             <KeyTip label={t("accounts.showClosed")} keys={[keyName.ctrl, "H"]} className="ml-auto">
@@ -215,7 +217,7 @@ export function AccountsList({
       )}
 
       {message && (
-        <p role="alert" className="mx-5 my-2 text-negative">
+        <p role="alert" className="mx-4 my-2 text-negative">
           {message}
         </p>
       )}
@@ -225,7 +227,7 @@ export function AccountsList({
           id="accounts-dragged"
           aria-hidden
           style={{ left: drag.x + 12, top: drag.y + 8 }}
-          className="pointer-events-none fixed z-30 flex h-row items-center gap-2 rounded-ui border border-accent bg-surface px-3 shadow-xl"
+          className="raised pointer-events-none fixed z-30 flex h-row items-center gap-2 rounded-ui border-2 border-accent bg-raised px-3 shadow-xl"
         >
           <span className="text-muted">⠿</span> {dragged.name}
         </div>

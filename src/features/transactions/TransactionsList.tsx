@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDialogOpen } from "../../ui/Dialog";
@@ -11,7 +12,7 @@ import { SplitLineRow } from "./SplitLineRow";
 import { TransactionLine } from "./TransactionLine";
 
 /** Every row's height, in pixels: the design system's row (`h-row`, `--spacing-row`). */
-const ROW = 28;
+const ROW = 32;
 /** Rows drawn beyond each edge of the list's height, so that a scroll shows no gap. */
 const OVERSCAN = 10;
 /** Rows drawn while the list's height is not known (a test environment has no layout). */
@@ -155,7 +156,7 @@ export function TransactionsList({
         <thead className="sticky top-0 z-10 block bg-surface">
           <tr
             aria-rowindex={1}
-            className={`${narrow ? NARROW_COLUMNS : COLUMNS} h-row border-b border-line-strong text-left text-small font-semibold tracking-wider text-muted uppercase`}
+            className={`${narrow ? NARROW_COLUMNS : COLUMNS} h-row border-b border-line text-left text-small font-medium text-muted`}
           >
             {HEADINGS.filter(({ column }) => !narrow || column !== "payment_method").map(
               ({ label, column, right }) => {
@@ -173,14 +174,15 @@ export function TransactionsList({
                         id={`transactions-sort-${column}`}
                         type="button"
                         onClick={() => onSort(column)}
-                        className={`uppercase tracking-wider hover:text-text ${sorted ? "text-text" : ""}`}
+                        className={`inline-flex items-center gap-1 hover:text-text ${sorted ? "font-semibold text-text" : ""}`}
                       >
                         {t(label)}
-                        {sorted && (
-                          <span aria-hidden className="ml-1 text-accent">
-                            {sort.descending ? "▼" : "▲"}
-                          </span>
-                        )}
+                        {sorted &&
+                          (sort.descending ? (
+                            <ArrowDown aria-hidden size={13} className="text-accent" />
+                          ) : (
+                            <ArrowUp aria-hidden size={13} className="text-accent" />
+                          ))}
                       </PlainButton>
                     )}
                   </th>

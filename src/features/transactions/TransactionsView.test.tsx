@@ -323,11 +323,11 @@ describe("view transactions (TRV)", () => {
     expect(plain(row("t1")?.textContent ?? null)).toContain("2 540,00 €");
     expect(plain(row("t1")?.textContent ?? null)).toContain("3 540,00 €");
     const second = within(row("t2") as HTMLElement);
-    expect(second.getByText("Alimentation › Courses")).toBeInTheDocument();
+    expect(row("t2")).toHaveTextContent("Alimentation › Courses");
     expect(second.getByText("Pointée")).toBeInTheDocument();
     expect(plain(row("t2")?.textContent ?? null)).toContain("62,45 €");
-    // An entered transaction shows no status.
-    expect(row("t3")).not.toHaveTextContent(/Pointée|Rapprochée/);
+    // #173: an entered transaction shows its status too, with its sign.
+    expect(within(row("t3") as HTMLElement).getByText("Saisie")).toBeInTheDocument();
     expect(plain(document.getElementById("transactions-bank-balance")?.textContent ?? null)).toBe(
       "3 540,00 €",
     );
@@ -481,7 +481,7 @@ describe("view transactions (TRV)", () => {
         }),
       ],
     });
-    expect(within(row("v") as HTMLElement).getByText("Virement vers Livret")).toHaveClass("italic");
+    expect(within(row("v") as HTMLElement).getByText("Virement vers Livret")).toBeInTheDocument();
     gateway.getAccounts.mockResolvedValue(withSavings("Épargne"));
     await act(async () =>
       changed({
@@ -499,7 +499,7 @@ describe("view transactions (TRV)", () => {
       return () => {};
     });
     await shown();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Rapprochée" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rapprochée" }));
     press("5", { altKey: true, code: "Digit5" });
     expect(ids()).toEqual(["t3", "t2"]);
     gateway.getPayees.mockResolvedValue([
@@ -518,7 +518,10 @@ describe("view transactions (TRV)", () => {
     );
     await waitFor(() => expect(row("t4")).toBeInTheDocument());
     expect(ids()).toEqual(["t3", "t2", "t4"]);
-    expect(screen.getByRole("checkbox", { name: "Rapprochée" })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Rapprochée" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     expect(screen.getByRole("columnheader", { name: /Débit/ })).toHaveAttribute(
       "aria-sort",
       "ascending",
@@ -544,8 +547,13 @@ describe("view transactions (TRV)", () => {
     expect(document.activeElement).toBe(payee);
     press("1", { ctrlKey: true, code: "Digit1" });
     expect(onShow).toHaveBeenCalledWith("accounts");
-    fireEvent.click(screen.getByRole("checkbox", { name: "Saisie" }));
-    screen.getByRole("checkbox", { name: "Saisie" }).focus();
+    fireEvent.click(screen.getByRole("button", { name: "Saisie" }));
+    const entered = screen.getByRole("button", { name: "Saisie" });
+    expect(entered).toHaveAttribute("aria-pressed", "false");
+    entered.focus();
+    // UXC-230: Space is a toggle button's own key, left to it (not prevented); Enter is taken.
+    expect(fireEvent.keyDown(entered, { key: " ", code: "Space" })).toBe(true);
+    expect(fireEvent.keyDown(entered, { key: "Enter", code: "Enter" })).toBe(false);
     press("2", { ctrlKey: true, code: "Digit2" });
     expect(onShow).toHaveBeenCalledWith("categories");
     screen.getByLabelText("Date de début").focus();
@@ -581,7 +589,7 @@ describe("view transactions (TRV)", () => {
     expect(ids()).toEqual(["t2"]);
     fireEvent.change(field("Montant minimum"), { target: { value: "" } });
     const statuses = screen.getByRole("group", { name: "Statuts des transactions" });
-    fireEvent.click(within(statuses).getByRole("checkbox", { name: "Saisie" }));
+    fireEvent.click(within(statuses).getByRole("button", { name: "Saisie" }));
     expect(ids()).toEqual(["t2"]);
   });
 
@@ -629,7 +637,7 @@ describe("view transactions (TRV)", () => {
     expect(ids()).toEqual(["t3", "t2", "t1"]);
     const debit = screen.getByRole("columnheader", { name: /Débit/ });
     expect(debit).toHaveAttribute("aria-sort", "ascending");
-    expect(debit).toHaveTextContent("▲");
+    expect(debit.querySelector(".lucide-arrow-up")).not.toBeNull();
     press("5", { altKey: true, code: "Digit5" });
     expect(ids()).toEqual(["t2", "t3", "t1"]);
     expect(debit).toHaveAttribute("aria-sort", "descending");
@@ -790,9 +798,7 @@ describe("view transactions (TRV)", () => {
     const split = within(row("s") as HTMLElement);
     expect(split.getByText("Ventilée · 3 lignes")).toBeInTheDocument();
     // One transaction line: its category is the transaction's, and no line is shown apart.
-    expect(
-      within(row("t2") as HTMLElement).getByText("Alimentation › Courses"),
-    ).toBeInTheDocument();
+    expect(row("t2")).toHaveTextContent("Alimentation › Courses");
     expect(drawn()).toEqual(["t1", "t2", "s", "s:line", "s:line", "s:line", "t3"]);
     const lines = [0, 1, 2].map((i) => document.getElementById(`transactions-line-s-${i}`));
     // Each line shows its category and its amount, nothing else: no note, date or status.
@@ -855,9 +861,9 @@ describe("view transactions (TRV)", () => {
     expect(row("a0")).toHaveAttribute("aria-selected", "true");
     for (let step = 0; step < 60; step++) press("ArrowDown");
     expect(row("s")).toHaveAttribute("aria-selected", "true");
-    // 30 rows of 28 pixels in a list not measured: the heading, s at the 61st row and its 3 lines
+    // 30 rows of 32 pixels in a list not measured: the heading, s at the 61st row and its 3 lines
     // end at row 65, so the list scrolls to its 35th row, not to s's alone (the 32nd).
-    expect(scroller.scrollTop).toBe(35 * 28);
+    expect(scroller.scrollTop).toBe(35 * 32);
   });
 
   it("TRV-220: with 10,000 transactions a filter and a sort show their result fast", async () => {

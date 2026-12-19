@@ -1,5 +1,5 @@
+import { X } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
-
 import { useTranslation } from "react-i18next";
 import { Input } from "../../ui/Input";
 import { KeyTip } from "../../ui/KeyTip";
@@ -25,11 +25,11 @@ export function TypedName({
 }) {
   const { t } = useTranslation();
   return (
-    <span className="flex items-center rounded-ui border border-accent bg-surface outline-2 outline-accent-soft">
+    <span className="ml-1 flex items-center rounded-ui border border-accent bg-field ring-3 ring-ring">
       <Input
         id="categories-name"
         aria-label={t("categories.fieldName")}
-        className="h-6 w-72 bg-transparent px-1.5 outline-none"
+        className="h-6 w-72 bg-transparent px-1.5 text-text outline-none"
         value={typing.text}
         onChange={(e) => setTyping({ ...typing, text: e.target.value })}
         onKeyDown={(e) => {
@@ -57,7 +57,7 @@ export function TypedName({
           onClick={drop}
           className="grid h-6 w-6 place-items-center text-muted hover:text-text"
         >
-          ✕
+          <X aria-hidden size={14} />
         </PlainButton>
       </KeyTip>
     </span>

@@ -67,19 +67,19 @@ export function Result({ result }: { result: ImportResult }) {
           <p className="mb-1 font-semibold">
             {t("import.notLinkedCount", { count: notLinked.length })}
           </p>
-          <ul className="rounded-ui border border-line-strong bg-bg">
+          <ul className="rounded-ui bg-surface-2 py-1">
             {notLinked.map((transaction, index) => (
               <li
                 // Two transfers can share an account, a date and an amount.
                 // biome-ignore lint/suspicious/noArrayIndexKey: the list never reorders
                 key={index}
                 id={`import-not-linked-${index}`}
-                className="flex justify-between gap-4 border-b border-line px-2.5 py-1.5 last:border-b-0"
+                className="flex justify-between gap-4 px-3 py-1.5"
               >
                 <span className="whitespace-nowrap">
                   {transaction.account_name} ·{" "}
-                  <span className="font-mono">{formatDate(transaction.transaction_date)}</span> ·{" "}
-                  <Amount amount={transaction.amount} kind="flow" />
+                  <span className="font-semibold">{formatDate(transaction.transaction_date)}</span>{" "}
+                  · <Amount amount={transaction.amount} kind="flow" />
                 </span>
                 <span className="text-right text-muted">
                   {t("import.candidates", { count: transaction.candidates })}
@@ -94,17 +94,17 @@ export function Result({ result }: { result: ImportResult }) {
           <p className="mb-1 font-semibold text-negative">
             {t("import.refusedCount", { count: result.refused.length })}
           </p>
-          <ul className="rounded-ui border border-line-strong bg-bg">
+          <ul className="rounded-ui bg-surface-2 py-1">
             {result.refused.map((refusal, index) => (
               <li
                 // The same name can be refused twice (an export, then its account).
                 // biome-ignore lint/suspicious/noArrayIndexKey: the list never reorders
                 key={index}
                 id={`import-refusal-${index}`}
-                className="flex justify-between gap-4 border-b border-line px-2.5 py-1.5 last:border-b-0"
+                className="flex justify-between gap-4 px-3 py-1.5"
               >
                 {/* IMV-160: an item with an empty name is shown by its line. */}
-                <span className="font-mono">
+                <span className="font-medium">
                   {refusal.at ? t(...refusalPlace(refusal.at)) : refusal.what}
                 </span>
                 <span className="text-muted">{t(...refusalMessage(refusal.reason))}</span>

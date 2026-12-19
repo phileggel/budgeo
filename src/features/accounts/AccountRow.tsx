@@ -50,12 +50,11 @@ export function AccountRow({
         event.preventDefault();
         onMenu({ x: event.clientX, y: event.clientY });
       }}
-      className={`group h-row ${selected ? "bg-accent-soft" : "hover:bg-surface-2"} ${dim ? "text-muted" : ""} ${dragged ? "opacity-40" : ""}`}
+      // A row is round at its ends: its cells, not the row, carry its colour.
+      className={`group h-row *:first:rounded-l-ui *:last:rounded-r-ui ${selected ? "*:bg-accent-soft" : "hover:*:bg-surface-2"} ${dim ? "text-muted" : ""} ${dragged ? "opacity-40" : ""}`}
     >
-      <td
-        className={`border-b border-line pr-5 pl-2 ${selected ? "shadow-[inset_3px_0_0_var(--accent)]" : ""}`}
-      >
-        <span className="flex min-w-0 items-center gap-2">
+      <td className={`pr-4 ${dim ? "" : "font-medium"}`}>
+        <span className="flex min-w-0 items-center">
           <DragHandle label={t("common.dragHandle")} selected={selected} onStart={onDragStart} />
           <span className="flex min-w-0 items-center">
             {/* ACV-570: a name too long for its column is cut, and shows whole on hover. */}
@@ -71,26 +70,24 @@ export function AccountRow({
           </span>
         </span>
       </td>
-      <td className="border-b border-line px-5 text-muted">
-        {t(`accounts.types.${account.account_type}`)}
-      </td>
+      <td className="px-4 text-muted">{t(`accounts.types.${account.account_type}`)}</td>
       {!narrow && (
         <>
-          <td className="truncate border-b border-line px-5 text-muted" title={bank}>
+          <td className="truncate px-4 text-muted" title={bank}>
             {bank}
           </td>
-          <td className="truncate border-b border-line px-5 text-muted" title={holders}>
+          <td className="truncate px-4 text-muted" title={holders}>
             {holders}
           </td>
         </>
       )}
-      <td className="border-b border-line px-5 text-right">
+      <td className="px-4 text-right">
         <Amount amount={account.bank_balance} kind="balance" />
       </td>
-      <td className="border-b border-line px-5 text-right">
+      <td className="px-4 text-right">
         <Amount amount={account.real_balance} kind="balance" />
       </td>
-      <td className="border-b border-line pr-2 text-right">
+      <td className="pr-1.5 text-right">
         <MoreMark
           id={`accounts-row-${account.account_id}-more`}
           label={t("common.moreActions")}

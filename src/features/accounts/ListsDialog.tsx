@@ -1,3 +1,4 @@
+import { Plus } from "lucide-react";
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import type { AccountLists } from "../../bindings";
@@ -125,7 +126,7 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
   const dragged = drag ? items.find((item) => item.id === drag.id) : undefined;
   const line = (
     <li aria-hidden id="accounts-lists-drop-line" className="relative h-0">
-      <div className="absolute -top-px right-0 left-2 h-0.5 bg-accent" />
+      <div className="absolute -top-px right-2 left-2 h-0.5 rounded-full bg-accent" />
     </li>
   );
 
@@ -144,7 +145,7 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
         </KeyTip>
       }
     >
-      <div role="tablist" className="-mx-4 -mt-4 flex gap-0.5 border-b border-line px-4">
+      <div role="tablist" className="flex gap-1">
         {TABS.map((each, index) => (
           <PlainButton
             key={each.kind}
@@ -153,7 +154,7 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
             role="tab"
             aria-selected={index === tab}
             onClick={() => show(index)}
-            className={`-mb-px border-b-2 px-2.5 py-2 ${index === tab ? "border-accent font-semibold text-text" : "border-transparent text-muted"}`}
+            className={`h-[30px] rounded-full px-3 ${index === tab ? "bg-accent-soft font-semibold text-text" : "text-muted hover:text-text"}`}
           >
             {t(each.label)}
           </PlainButton>
@@ -178,7 +179,7 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
           id="accounts-lists-items"
           ref={list}
           aria-label={t(TABS[tab].label)}
-          className="rounded-ui border border-line select-none"
+          className="-mx-2 select-none"
         >
           {drag?.inside && drag.above === null && line}
           {items.map((item, index) => {
@@ -208,13 +209,13 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
             <li
               id="accounts-lists-item-new"
               aria-current="true"
-              className="flex h-[30px] items-center gap-2.5 border-b border-line px-2.5"
+              className="flex h-row items-center px-2"
             >
               {typed}
             </li>
           )}
           {!typing && (
-            <li className="flex h-[30px] items-center px-2.5">
+            <li className="flex h-row items-center px-2.5">
               <KeyTip label={t(TABS[tab].add)} keys={[key.ctrl, "N"]}>
                 <PlainButton
                   id="accounts-lists-add"
@@ -224,9 +225,9 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
                 >
                   <span
                     aria-hidden
-                    className="grid h-5 w-5 place-items-center rounded-ui border border-dashed border-line-strong"
+                    className="grid h-5 w-5 place-items-center rounded-full bg-accent-soft text-accent"
                   >
-                    +
+                    <Plus size={12} strokeWidth={2.5} />
                   </span>
                   {t(TABS[tab].add)}
                 </PlainButton>
@@ -236,10 +237,7 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
         </ul>
       )}
       {message && (
-        <p
-          role="alert"
-          className="rounded-ui border border-negative bg-negative/10 px-2.5 py-2 text-negative"
-        >
+        <p role="alert" className="rounded-ui bg-negative/10 px-3 py-2.5 text-negative">
           {message}
         </p>
       )}
@@ -247,7 +245,7 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
         <div
           aria-hidden
           style={{ left: drag.x + 12, top: drag.y + 8 }}
-          className="pointer-events-none fixed z-30 flex h-[30px] items-center gap-2 rounded-ui border border-accent bg-surface px-3 shadow-xl"
+          className="pointer-events-none fixed z-30 flex h-row items-center gap-2 rounded-ui border-2 border-accent bg-raised px-3 shadow-xl"
         >
           <span className="text-muted">⠿</span> {dragged.name}
         </div>
