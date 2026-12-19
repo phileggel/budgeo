@@ -586,7 +586,7 @@ describe("view transactions (TRV)", () => {
       expect(toggle).toHaveAttribute("aria-pressed", "true");
       expect(toggle.querySelector(`.lucide-${icon}`)).not.toBeNull();
     }
-    expect(row("t1").querySelector("[class*=lucide-circle]")).not.toBeNull();
+    expect(row("t1")?.querySelector("[class*=lucide-circle]")).not.toBeNull();
     expect(screen.getByText("Du")).toBeInTheDocument();
     expect(screen.getByText("Au")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Date de début"), { target: { value: "2026-11-05" } });
