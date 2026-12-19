@@ -18,7 +18,7 @@ use super::reports::{
 };
 use crate::context::accounts::domain::{Language, name_key_of};
 use crate::logging;
-use crate::use_cases::migration::accounts::unusable_exports;
+use crate::use_cases::migration::accounts::tried_exports;
 use crate::use_cases::migration::transactions::invalid_transaction;
 use crate::use_cases::migration::{
     FolderProblem, MigrationError, MigrationProgress, MigrationRefusal, MigrationRefusalReason,
@@ -283,21 +283,16 @@ pub(in crate::use_cases::migration) fn read_folder(
             FolderProblem::AccountGroupReportUnreadable,
         ],
     );
-    let unusable = unusable_exports(
+    let tried = tried_exports(
         &exports,
         report.as_deref().unwrap_or_default(),
         language,
         today,
     );
-    let mut refused_count = refused.len();
     if no_export {
         problems.push(FolderProblem::NoAccountExport);
-        refused.clear();
-        refused_count = 0;
-    } else if let Some(unusable) = unusable {
-        problems.push(unusable.problem);
-        refused.extend(unusable.refused);
-        refused_count += unusable.unplaced;
+    } else {
+        problems.extend(tried.problem);
     }
     let categories = one_of(
         &category_reports,
@@ -322,12 +317,22 @@ pub(in crate::use_cases::migration) fn read_folder(
             payees,
             account_export_count: count,
         }),
-        _ => Err(MigrationError::FolderUnusable {
+        _ if no_export => Err(MigrationError::FolderUnusable {
             problems,
-            account_export_count: if no_export { 0 } else { count },
-            refused_export_count: count_of(refused_count),
-            refused,
+            account_export_count: 0,
+            refused_export_count: 0,
+            refused: Vec::new(),
         }),
+        _ => {
+            let refused_export_count = count_of(refused.len() + tried.unplaced);
+            refused.extend(tried.refused);
+            Err(MigrationError::FolderUnusable {
+                problems,
+                account_export_count: count,
+                refused_export_count,
+                refused,
+            })
+        }
     }
 }
 
