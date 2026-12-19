@@ -81,4 +81,5 @@ chosen independently of the glossary.
 | migration result     | What a migration created and refused. Its derivation is a core rule.                                                                                                 |
 | candidate            | Another transaction that could be the other side of a transfer. When one is, is a core rule.                                                                         |
 | one-sided            | Said of a transaction that the former software marks as a move between two accounts and the migration puts in no transfer. Its derivation is a core rule.            |
+| wording              | What identifies a one-sided transaction for its owner, who answers once for all those that share it. Its derivation is a core rule.                                  |
 | version              | A numbered release of Budgeo. The owner runs one version; a newer one may be published.                                                                              |

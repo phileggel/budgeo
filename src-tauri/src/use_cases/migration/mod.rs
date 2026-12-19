@@ -4,6 +4,7 @@
 //! `reading/`.
 
 mod accounts;
+pub mod answers;
 pub mod api;
 mod categories;
 mod error;
@@ -13,6 +14,7 @@ mod reading;
 mod result;
 mod transactions;
 mod transfers;
+pub mod wordings;
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -22,7 +24,7 @@ use jiff::civil::Date;
 use crate::context::accounts::domain::{AccountId, Language};
 use crate::context::accounts::repository::AccountsRepository;
 use crate::context::accounts::service::{AccountsChange, AccountsService};
-use crate::context::categories::domain::{CategoryId, name_key_of as category_name_key};
+use crate::context::categories::domain::{CategoryId, CategoryTree};
 use crate::context::categories::repository::CategoriesRepository;
 use crate::context::categories::service::{CategoriesChange, CategoriesService};
 use crate::context::payees::domain::{PayeeId, name_key_of as payee_name_key};
@@ -34,20 +36,21 @@ use crate::context::transactions::repository::TransactionsRepository;
 use crate::context::transactions::service::{TransactionsMigration, TransactionsService};
 use crate::logging;
 use crate::unit_of_work::Storage;
-use accounts::plan_accounts;
-use categories::{plan_categories, plan_line_categories};
+use accounts::{GivenAccounts, PlannedAccounts, plan_accounts};
+use answers::{Investment, MigrationAnswers, settle};
+use categories::{OtherCategories, plan_categories, plan_line_categories, plan_other_categories};
 pub use error::{FolderProblem, MigrationError};
 use payees::{default_categories, plan_payees, plan_transaction_payees};
-use preview::{Holdings, PreviewAccount};
+use preview::{Holdings, PreviewAccount, PreviewCategory};
 use reading::account_export::{AccountExport, FiledTransaction};
 pub use reading::folder;
-use reading::folder::{Folder, FolderContents, ReadExports, read_files, read_folder};
+use reading::folder::{Folder, ReadExports, ReadFolder, read_files};
 use reading::payee_export::ExportPayee;
 use reading::reports::ReportCategory;
 pub use result::{
     MigrationLine, MigrationProgress, MigrationRefusal, MigrationRefusalReason, MigrationResult,
 };
-use transactions::{Unlinked, bring_transactions, link_transfers};
+use transactions::{CategoryIds, bring_transactions};
 
 /// What the migration writes on: the storage and the services of the domains it brings.
 pub struct Domains<'a, A, C, P, T> {
@@ -68,9 +71,29 @@ struct Staged<'a, A, C, P, T> {
     result: MigrationResult,
     /// Each account created, with its number of transactions.
     brought: Vec<PreviewAccount>,
-    unlinked: Unlinked,
+    /// The account groups and the categories Budgeo would hold.
+    account_groups: Vec<String>,
+    category_list: Vec<PreviewCategory>,
     /// What Budgeo holds, which the migration erases; none when it is empty.
     holdings: Option<Holdings>,
+}
+
+/// What the owner asks to migrate, and how.
+#[derive(Clone, Copy)]
+pub struct MigrationRequest<'a> {
+    pub folder: &'a Path,
+    /// What the preview read in the folder; none when none read it (IMP-022).
+    pub previewed: Option<&'a ReadFolder>,
+    /// The owner's, about the moves of the folder (IMP-330 to IMP-390).
+    pub answers: &'a MigrationAnswers,
+    /// The owner confirms that a Budgeo that is not empty is emptied first (IMP-014).
+    pub erase: bool,
+}
+
+/// What the migration brings, once the owner's answers are applied.
+struct Bringing {
+    folder: Folder,
+    investments: Vec<Investment>,
 }
 
 /// The migration planned on the account book, the tree, the payees and the transactions, in an
@@ -78,7 +101,7 @@ struct Staged<'a, A, C, P, T> {
 /// otherwise (IMP-012 to IMP-016).
 async fn stage<'a, A, C, P, T>(
     domains: &Domains<'a, A, C, P, T>,
-    folder: Folder,
+    bringing: Bringing,
     language: Language,
     today: Date,
     erase: bool,
@@ -91,9 +114,8 @@ where
     T: TransactionsRepository,
 {
     let mut result = MigrationResult::default();
-    let mut filed = Vec::new();
-    let mut placed = Vec::new();
-    let mut brought = Vec::new();
+    let mut planned = PlannedAccounts::default();
+    let mut account_groups = Vec::new();
     let mut holdings = None;
     // Read before the other domains' locks, which come before the transactions' (backend
     // rules); read again under the transactions' lock (`stage_migration`).
@@ -109,7 +131,9 @@ where
         report,
         categories: report_categories,
         payees: export_payees,
-    } = folder;
+        account_export_count: _,
+    } = bringing.folder;
+    let investments = bringing.investments;
     let accounts = domains
         .accounts
         .stage_plan(|book| {
@@ -121,24 +145,19 @@ where
                 }
                 publications.push((None, book.empty(language)));
             }
-            let exports = ReadExports {
-                exports,
-                refused,
-                refused_names,
-            };
-            let planned = plan_accounts(
-                book,
-                exports,
+            let given = GivenAccounts {
+                read: ReadExports {
+                    exports,
+                    refused,
+                    refused_names,
+                },
                 report,
-                language,
-                today,
-                progress,
-                &mut result,
-            )?;
-            filed = planned.filed;
-            placed = planned.placed;
-            brought = planned.brought;
-            publications.extend(planned.publications);
+                investments,
+            };
+            planned = plan_accounts(book, given, language, today, progress, &mut result)?;
+            publications.append(&mut planned.publications);
+            let groups = book.lists().account_groups.into_iter();
+            account_groups = groups.map(|group| group.name).collect();
             Ok(publications)
         })
         .await
@@ -147,21 +166,38 @@ where
     if emptying && !erase {
         return Err(MigrationError::NotEmpty);
     }
-    let (categories, category_ids) =
-        stage_categories(domains, emptying, report_categories, &placed, &mut result).await?;
+    if planned.unknown_group {
+        return Err(MigrationError::UnknownAnswer);
+    }
+    let PlannedAccounts {
+        filed,
+        placed,
+        brought,
+        ..
+    } = planned;
+    let emptied = emptying.then_some(language);
+    let (categories, category_ids, category_list) = stage_categories(
+        domains,
+        emptying,
+        report_categories,
+        &placed,
+        language,
+        &mut result,
+    )
+    .await?;
     let (payees, payee_ids) = stage_payees(
         domains,
         emptying,
         export_payees,
         &filed,
         &placed,
-        &category_ids,
+        &category_ids.named,
         &mut result,
     )
     .await?;
-    let (transactions, unlinked) = stage_transactions(
+    let transactions = stage_transactions(
         domains,
-        emptying.then_some(language),
+        emptied,
         &placed,
         &category_ids,
         &payee_ids,
@@ -175,43 +211,69 @@ where
         transactions,
         result,
         brought,
-        unlinked,
+        account_groups,
+        category_list,
         holdings,
     })
 }
 
-/// The category tree planned: the report's categories, then those the transaction lines name,
-/// with the identity of each by the key of its name.
+/// The category tree planned: the report's categories, those the transaction lines name, then
+/// those of the lines that name none (IMP-285); the identity of each, and the tree as the owner
+/// reads it.
 async fn stage_categories<'a, A, C, P, T>(
     domains: &Domains<'a, A, C, P, T>,
     emptying: bool,
     report: Vec<ReportCategory>,
     placed: &[(AccountId, AccountExport)],
+    language: Language,
     result: &mut MigrationResult,
-) -> Result<(CategoriesChange<'a, C, ()>, HashMap<String, CategoryId>), MigrationError>
+) -> Result<
+    (
+        CategoriesChange<'a, C, ()>,
+        CategoryIds,
+        Vec<PreviewCategory>,
+    ),
+    MigrationError,
+>
 where
     A: AccountsRepository,
     C: CategoriesRepository,
     P: PayeesRepository,
     T: TransactionsRepository,
 {
-    let mut category_ids = HashMap::new();
+    let mut planned = None;
+    let mut list = Vec::new();
     let change = domains
         .categories
         .stage_plan(|tree| {
             let mut facts = if emptying { tree.empty() } else { Vec::new() };
             facts.extend(plan_categories(tree, report, result)?);
             facts.extend(plan_line_categories(tree, placed, result)?);
-            category_ids = tree
-                .categories()
-                .iter()
-                .map(|c| (category_name_key(&c.name), c.id.clone()))
-                .collect();
+            match plan_other_categories(tree, placed, language, result)? {
+                OtherCategories::Planned(others, ids) => {
+                    facts.extend(others);
+                    planned = Some(ids);
+                }
+                OtherCategories::UnknownAnswer => {}
+            }
+            list = category_list(tree);
             Ok(facts)
         })
         .await
         .map_err(|error| failed("the categories cannot be planned", &error))?;
-    Ok((change, category_ids))
+    let category_ids = planned.ok_or(MigrationError::UnknownAnswer)?;
+    Ok((change, category_ids, list))
+}
+
+fn category_list(tree: &CategoryTree) -> Vec<PreviewCategory> {
+    let nodes = tree.nodes().into_iter();
+    nodes
+        .map(|node| PreviewCategory {
+            name: node.name,
+            kind: node.kind,
+            path: node.path,
+        })
+        .collect()
 }
 
 /// The payees planned: the payee export's, then those the transactions name, with the identity
@@ -252,15 +314,15 @@ where
 }
 
 /// The transactions and the transfers planned, after Budgeo is emptied when `emptied` gives the
-/// language of the payment methods created anew; the moves left in no transfer.
+/// language of the payment methods created anew.
 async fn stage_transactions<'a, A, C, P, T>(
     domains: &Domains<'a, A, C, P, T>,
     emptied: Option<Language>,
     placed: &[(AccountId, AccountExport)],
-    category_ids: &HashMap<String, CategoryId>,
+    category_ids: &CategoryIds,
     payee_ids: &HashMap<String, PayeeId>,
     result: &mut MigrationResult,
-) -> Result<(TransactionsMigration<'a, T>, Unlinked), MigrationError>
+) -> Result<TransactionsMigration<'a, T>, MigrationError>
 where
     A: AccountsRepository,
     C: CategoriesRepository,
@@ -278,24 +340,20 @@ where
             TransactionsError::HasTransactions { .. } => MigrationError::NotEmpty,
             error => failed("the transactions cannot be read", &error),
         })?;
-    let moves = bring_transactions(&mut transactions, placed, category_ids, payee_ids, result)
+    bring_transactions(&mut transactions, placed, category_ids, payee_ids, result)
         .map_err(|error| failed("the transactions cannot be planned", &error))?;
-    let unlinked = link_transfers(&mut transactions, &moves, result)
-        .map_err(|error| failed("the transfers cannot be planned", &error))?;
-    Ok((transactions, unlinked))
+    Ok(transactions)
 }
 
 /// Migrates the account groups, the accounts, the category tree, the payees and the
-/// transactions of the folder's exports (IMP-010 to IMP-320): planned, then saved together on
+/// transactions of the folder's exports (IMP-010 to IMP-390): planned, then saved together on
 /// one unit of work, the emptying of Budgeo included when `erase` confirms it (IMP-014), or not
-/// at all (IMP-200). `previewed` is what the preview read in the folder (IMP-022).
+/// at all (IMP-200).
 pub async fn migrate_former_software<A, C, P, T>(
     domains: Domains<'_, A, C, P, T>,
-    folder: &Path,
-    previewed: Option<&FolderContents>,
+    request: MigrationRequest<'_>,
     language: Language,
     today: Date,
-    erase: bool,
     progress: impl FnMut(MigrationProgress),
 ) -> Result<MigrationResult, MigrationError>
 where
@@ -304,12 +362,22 @@ where
     P: PayeesRepository,
     T: TransactionsRepository,
 {
+    let MigrationRequest {
+        folder,
+        previewed,
+        answers,
+        erase,
+    } = request;
     let files = read_files(folder)?;
-    if previewed != Some(&files.contents) {
-        return Err(MigrationError::FolderChanged);
-    }
-    let folder = read_folder(files, language, today, |_| {})?;
-    let staged = stage(&domains, folder, language, today, erase, progress).await?;
+    let previewed = previewed
+        .filter(|read| read.contents == files.contents)
+        .ok_or(MigrationError::FolderChanged)?;
+    let settled = settle(previewed.folder.clone(), answers, language, today)?;
+    let bringing = Bringing {
+        folder: settled.folder,
+        investments: settled.investments,
+    };
+    let staged = stage(&domains, bringing, language, today, erase, progress).await?;
     let mut work = domains
         .storage
         .begin()

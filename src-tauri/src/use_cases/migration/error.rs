@@ -4,9 +4,10 @@ use serde::Serialize;
 use specta::Type;
 
 use super::MigrationRefusal;
+use super::answers::NewAccountRefusal;
 
 /// Why the migration or its preview was refused before it changed anything (IMP-014, IMP-020,
-/// IMP-022), or could not finish (IMP-200).
+/// IMP-022, IMP-365), or could not finish (IMP-200).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type, thiserror::Error)]
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum MigrationError {
@@ -24,7 +25,14 @@ pub enum MigrationError {
     /// Budgeo is not empty, and the owner did not confirm that it is emptied (IMP-014).
     #[error("Budgeo is not empty")]
     NotEmpty,
-    /// No folder was chosen.
+    /// The name of a new account the owner gave is refused (IMP-365): every one of them.
+    #[error("new account refused")]
+    NewAccountRefused { refusals: Vec<NewAccountRefusal> },
+    /// An answer names a move, an account, an account group or a category that the preview does
+    /// not offer (IMP-360, IMP-365, IMP-370, IMP-390).
+    #[error("unknown answer")]
+    UnknownAnswer,
+    /// No folder was chosen, or, for the owner's answers, no preview read the one chosen.
     #[error("no folder chosen")]
     NoFolderChosen,
     /// A creation or a removal failed, or the stored data could not be read: nothing changed

@@ -6,6 +6,21 @@ fn contents(bytes: &[u8]) -> FolderContents {
     contents
 }
 
+fn read(bytes: &[u8]) -> ReadFolder {
+    ReadFolder {
+        contents: contents(bytes),
+        folder: Folder {
+            exports: vec![],
+            refused: vec![],
+            refused_names: HashSet::new(),
+            report: vec![],
+            categories: vec![],
+            payees: vec![],
+            account_export_count: 0,
+        },
+    }
+}
+
 #[test]
 fn test_imp022_a_file_s_contents_tell_whether_it_changed() {
     assert_eq!(contents(b"one"), contents(b"one"));
@@ -18,16 +33,17 @@ fn test_imp022_a_file_s_contents_tell_whether_it_changed() {
 #[test]
 fn test_imp022_a_folder_chosen_again_has_no_preview() {
     let folder = MigrationFolder::default();
-    assert_eq!(folder.to_migrate(), None);
+    let held = || {
+        let (chosen, read) = folder.to_migrate()?;
+        Some((chosen, read.map(|read| read.contents.clone())))
+    };
+    assert_eq!(held(), None);
     let (a, b) = (PathBuf::from("a"), PathBuf::from("b"));
     folder.choose(a.clone());
-    folder.previewed(&a, contents(b"one"));
-    assert_eq!(
-        folder.to_migrate(),
-        Some((a.clone(), Some(contents(b"one"))))
-    );
+    folder.previewed(&a, read(b"one"));
+    assert_eq!(held(), Some((a.clone(), Some(contents(b"one")))));
     folder.choose(b.clone());
     // The preview of the folder left arrives late.
-    folder.previewed(&a, contents(b"one"));
-    assert_eq!(folder.to_migrate(), Some((b, None)));
+    folder.previewed(&a, read(b"one"));
+    assert_eq!(held(), Some((b, None)));
 }

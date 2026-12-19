@@ -128,6 +128,7 @@ fn test_imp210_export_gives_every_value_of_a_transaction() {
                 note: Some("Reçu 04".to_owned()),
             }],
             between_accounts: false,
+            becomes: Becomes::default(),
         }]
     );
     let moved =

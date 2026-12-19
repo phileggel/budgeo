@@ -60,6 +60,23 @@ pub(crate) struct ExportTransaction {
     pub parts: Vec<ExportPart>,
     /// Marked as a move between two accounts (IMP-310).
     pub between_accounts: bool,
+    /// Set once the moves are settled (`answers.rs`), never by the export.
+    pub becomes: Becomes,
+}
+
+/// What the migration makes of a transaction (IMP-310 to IMP-390).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Becomes {
+    /// A plain transaction; the category the owner gave its line, when they gave one (IMP-370).
+    Plain { category: Option<String> },
+    /// One side of the transfer of this number; its other side has the same.
+    Transfer(usize),
+}
+
+impl Default for Becomes {
+    fn default() -> Self {
+        Self::Plain { category: None }
+    }
 }
 
 /// One part of a transaction of an account export (IMP-290).

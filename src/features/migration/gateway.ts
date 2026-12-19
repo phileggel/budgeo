@@ -1,5 +1,6 @@
 import type {
   Language,
+  MigrationAnswers,
   MigrationError,
   MigrationPreview,
   MigrationProgress,
@@ -43,15 +44,23 @@ export const migrationGateway = {
   ): Promise<Result<MigrationPreview>> {
     return call(() => commands.previewMigration(language, onProgress));
   },
+  /** What the migration of the folder read would bring with the owner's answers (IMP-018). */
+  previewMigrationAnswers(
+    language: Language,
+    answers: MigrationAnswers,
+  ): Promise<Result<MigrationPreview>> {
+    return call(() => commands.previewMigrationAnswers(language, answers));
+  },
   /**
-   * Migrates the chosen folder as its preview read it, into an emptied Budgeo when `erase`
+   * Migrates the chosen folder as its preview read it, with the owner's answers, into an emptied Budgeo when `erase`
    * confirms it (IMP-014), reporting how far it has gone (IMV-080).
    */
   migrateFormerSoftware(
     language: Language,
+    answers: MigrationAnswers,
     erase: boolean,
     onProgress: (progress: MigrationProgress) => void,
   ): Promise<Result<MigrationResult>> {
-    return call(() => commands.migrateFormerSoftware(language, erase, onProgress));
+    return call(() => commands.migrateFormerSoftware(language, answers, erase, onProgress));
   },
 };

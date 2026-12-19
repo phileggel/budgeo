@@ -291,8 +291,30 @@ export type Holdings = {
 export type Language = "fr" | "en";
 
 /**
+ *  The other side the owner chose for a move, each by its position; none of its candidates when
+ *  `other_side` is none (IMP-390).
+ */
+export type MatchAnswer = {
+	position: number,
+	other_side?: number | null,
+};
+
+/**  The owner's answers so far; none of them is needed. */
+export type MigrationAnswers = {
+	/**  About the moves that could have several other sides (IMP-390). */
+	matches: MatchAnswer[],
+	/**
+	 *  About the wordings (IMP-360, IMP-370); one about a wording that no one-sided move has is
+	 *  left out.
+	 */
+	wordings: WordingAnswer[],
+	/**  The new accounts the owner gave (IMP-360), each created when a wording is attached to it. */
+	new_accounts: NewInvestment[],
+};
+
+/**
  *  Why the migration or its preview was refused before it changed anything (IMP-014, IMP-020,
- *  IMP-022), or could not finish (IMP-200).
+ *  IMP-022, IMP-365), or could not finish (IMP-200).
  */
 export type MigrationError = 
 /**
@@ -304,7 +326,14 @@ export type MigrationError =
 { code: "folder_changed" } | 
 /**  Budgeo is not empty, and the owner did not confirm that it is emptied (IMP-014). */
 { code: "not_empty" } | 
-/**  No folder was chosen. */
+/**  The name of a new account the owner gave is refused (IMP-365): every one of them. */
+{ code: "new_account_refused"; refusals: NewAccountRefusal[] } | 
+/**
+ *  An answer names a move, an account, an account group or a category that the preview does
+ *  not offer (IMP-360, IMP-365, IMP-370, IMP-390).
+ */
+{ code: "unknown_answer" } | 
+/**  No folder was chosen, or, for the owner's answers, no preview read the one chosen. */
 { code: "no_folder_chosen" } | 
 /**
  *  A creation or a removal failed, or the stored data could not be read: nothing changed
@@ -315,16 +344,33 @@ export type MigrationError =
 /**  Where a refused category or payee is: its line in its file, from 1 (IMP-135). */
 export type MigrationLine = { file: "category_report"; line: number } | { file: "payee_export"; line: number };
 
-/**  What the migration of the folder would do (IMP-018). */
+/**
+ *  What the migration of the folder would do with the owner's answers so far (IMP-018), and what
+ *  it asks them.
+ */
 export type MigrationPreview = {
-	/**  Each account it would create, in the order it would, closed ones last. */
+	/**  The account exports the folder holds, and those of them that are refused. */
+	account_export_count: number,
+	refused_export_count: number,
+	/**  Each account it would create, in the order it would. */
 	accounts: PreviewAccount[],
 	/**  The result it would have. */
 	result: MigrationResult,
-	/**  The moves between two accounts whose other side is in no account it brings (IMP-330). */
-	one_sided: PreviewMove[],
-	/**  The moves between two accounts that several transactions could match (IMP-390). */
-	several: PreviewChoice[],
+	/**  The transfers between two accounts of the folder, among those of `result`. */
+	transfers_linked: number,
+	/**  The moves that could have several other sides, answered or not (IMP-390). */
+	choices: PreviewChoice[],
+	/**  The wordings of the moves with no other side, answered or not (IMP-340). */
+	wordings: PreviewWording[],
+	/**  The accounts of the account group report a wording can be attached to (IMP-360). */
+	listed_accounts: string[],
+	/**  The account groups Budgeo would hold, in order (IMP-365). */
+	account_groups: string[],
+	/**  The categories Budgeo would hold, in the tree's order (IMP-370). */
+	categories: PreviewCategory[],
+	/**  The names of IMP-285's categories, whether Budgeo would hold them or not. */
+	other_expenses: string,
+	other_income: string,
 	/**  What Budgeo holds and the migration would erase; none when Budgeo is empty (IMP-012). */
 	holdings?: Holdings | null,
 };
@@ -378,6 +424,8 @@ export type MigrationRefusalReason = { code: "unreadable"; line: number } |
 export type MigrationResult = {
 	/**  The accounts created, open or closed. */
 	accounts_created: number,
+	/**  The names of those that are investment accounts (IMP-360). */
+	investments: string[],
 	/**  Those of them in To sort, closed (IMP-080). */
 	accounts_to_sort: number,
 	/**  The account groups that hold an account created. */
@@ -385,9 +433,12 @@ export type MigrationResult = {
 	categories_created: number,
 	payees_created: number,
 	transactions_created: number,
-	/**  IMP-310, IMP-320. */
+	/**  IMP-310, IMP-320, IMP-360, IMP-390. */
 	transfers_created: number,
-	/**  The transactions marked as a move between two accounts that are in no transfer. */
+	/**
+	 *  The transactions marked as a move between two accounts that became an expense or
+	 *  an income (IMP-370).
+	 */
 	moves_left_plain: number,
 	refused: MigrationRefusal[],
 };
@@ -405,6 +456,18 @@ export type NewAccount = {
 	opening_balance?: Amount | null,
 	overdraft_limit?: Amount | null,
 	left_out_of_totals?: boolean | null,
+};
+
+/**  A new account whose name ACC-020 refuses (IMP-365): its place in `new_accounts`. */
+export type NewAccountRefusal = {
+	new_account: number,
+	refusal: Refusal,
+};
+
+/**  A new investment account the owner gives: its name and its account group's (IMP-360). */
+export type NewInvestment = {
+	name: string,
+	account_group: string,
 };
 
 /**  A version newer than the one Budgeo runs, as the window shows it (SHV-070). */
@@ -497,19 +560,47 @@ export type PreviewAccount = {
 	transaction_count: number,
 };
 
-/**  A move between two accounts, and the transactions that could be its other side (IMP-310). */
+/**  A category Budgeo would hold after the migration. */
+export type PreviewCategory = {
+	name: string,
+	kind: CategoryKind,
+	/**  The names from the top of its kind down to its own. */
+	path: string[],
+};
+
+/**  A move between two accounts, and the transactions that could be its other side (IMP-390). */
 export type PreviewChoice = {
 	transaction: PreviewMove,
 	candidates: PreviewMove[],
+	/**  The position of the candidate suggested (IMP-395). */
+	suggestion?: number | null,
 };
 
 /**  A transaction the exports mark as a move between two accounts. */
 export type PreviewMove = {
+	/**  Its place among them, by which an answer names it. */
+	position: number,
 	account_name: string,
 	transaction_date: string,
 	amount: Amount,
 	payee_name?: string | null,
 	note?: string | null,
+};
+
+/**  A wording the owner is asked about (IMP-340). */
+export type PreviewWording = {
+	/**
+	 *  As its first transaction gives it; empty for the transactions with neither payee nor
+	 *  note.
+	 */
+	wording: string,
+	transaction_count: number,
+	/**  The sum of its outgoing amounts: zero or less. */
+	outgoing: Amount,
+	/**  The sum of its incoming amounts: zero or more. */
+	incoming: Amount,
+	/**  The account suggested (IMP-350). */
+	suggestion?: string | null,
 };
 
 /**  One refused value (ACC-020, ACC-165, ACC-170 to ACC-200, ACC-310, ACC-400). */
@@ -606,3 +697,17 @@ export type ValuationOverview = {
 	/**  The real balance less the paid-in amount (ACC-325, ACC-330). */
 	difference: Amount,
 };
+
+/**  What the owner says of a wording. */
+export type WordingAnswer = {
+	wording: string,
+	becomes: WordingBecomes,
+};
+
+export type WordingBecomes = 
+/**  Transfers with an account the account group report lists (IMP-360). */
+{ kind: "listed_account"; account_name: string } | 
+/**  Transfers with a new account: its place in `new_accounts` (IMP-360). */
+{ kind: "new_account"; new_account: number } | 
+/**  Expenses and income, under these categories; IMP-285's for none (IMP-370). */
+{ kind: "plain"; outgoing_category?: string | null; incoming_category?: string | null };

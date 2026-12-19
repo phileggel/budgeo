@@ -190,7 +190,7 @@ describe("App (#37: the window reads through the shell's gateway)", () => {
     renderWithCache(<App />);
     ctrlB();
     expect(navigationOpen()).toBe(false);
-    expect(screen.queryByRole("button", { name: "Importer…" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Migration…" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Raccourcis clavier" })).not.toBeInTheDocument();
     ctrlB();
     expect(navigationOpen()).toBe(true);
@@ -221,10 +221,6 @@ describe("App (#37: the window reads through the shell's gateway)", () => {
     expect(screen.getByText("payees view")).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "&", code: "Digit1", ctrlKey: true });
     expect(screen.getByText("accounts view")).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: "i", ctrlKey: true });
-    expect(
-      await screen.findByRole("dialog", { name: "Importer depuis MS Comptes Bancaires" }),
-    ).toBeInTheDocument();
   });
 
   it("SHV-230: Ctrl+B held down toggles once", () => {

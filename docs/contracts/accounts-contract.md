@@ -1,36 +1,37 @@
 # Accounts contract
 
-> Last updated by: `core/accounts.md` (ACC-010, ACC-015, ACC-030, ACC-165, ACC-167, ACC-325 to ACC-360, ACC-390 to ACC-420), `core/transactions.md` (TRX-010, TRX-245), `core/migration.md` (IMP-010 to IMP-280, IMP-290 to IMP-310, IMP-320, IMP-330, IMP-390), `surfaces/frontend/migration.md` (IMV-020, IMV-070), `surfaces/frontend/accounts.md` (ACV-580 to ACV-730), `surfaces/frontend/transactions.md` (TRV-340), `surfaces/frontend/common.md` (UXC-190, UXC-320), ADR-002, #86, #94, #84, #85, #116, #117, #131, #143, #138, #139, #140, #141, #151, #150, #166, #155
+> Last updated by: `core/accounts.md` (ACC-010, ACC-015, ACC-030, ACC-165, ACC-167, ACC-325 to ACC-360, ACC-390 to ACC-420), `core/transactions.md` (TRX-010, TRX-245), `core/migration.md` (IMP-010 to IMP-395), `surfaces/frontend/migration.md` (IMV-020, IMV-070, IMV-510), `surfaces/frontend/accounts.md` (ACV-580 to ACV-730), `surfaces/frontend/transactions.md` (TRV-340), `surfaces/frontend/common.md` (UXC-190, UXC-320), ADR-002, #86, #94, #84, #85, #116, #117, #131, #143, #138, #139, #140, #141, #151, #150, #166, #155, #210
 
 ## Commands
 
-| Command                   | Args                                                                           | Return             | Errors                                                                                                                                                             |
-| ------------------------- | ------------------------------------------------------------------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `prepare_first_start`     | `language: Language`                                                           | `()`               | `StorageFailure`                                                                                                                                                   |
-| `get_accounts`            | —                                                                              | `AccountsOverview` | `StorageFailure`                                                                                                                                                   |
-| `get_account_lists`       | —                                                                              | `AccountLists`     | `StorageFailure`                                                                                                                                                   |
-| `create_account_group`    | `name: String`                                                                 | `AccountGroupId`   | `Refused` (ACC-020), `StorageFailure`                                                                                                                              |
-| `rename_account_group`    | `account_group_id: AccountGroupId`, `name: String`                             | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                                        |
-| `reorder_account_group`   | `account_group_id: AccountGroupId`, `position: u32`                            | `()`               | `PositionOutOfRange` (ACC-070), `NotFound` (ACC-310), `StorageFailure`                                                                                             |
-| `delete_account_group`    | `account_group_id: AccountGroupId`                                             | `()`               | `InUse` (ACC-080), `NotFound` (ACC-310), `StorageFailure`                                                                                                          |
-| `create_bank`             | `name: String`                                                                 | `BankId`           | `Refused` (ACC-020), `StorageFailure`                                                                                                                              |
-| `rename_bank`             | `bank_id: BankId`, `name: String`                                              | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                                        |
-| `delete_bank`             | `bank_id: BankId`                                                              | `()`               | `InUse` (ACC-110), `NotFound` (ACC-310), `StorageFailure`                                                                                                          |
-| `create_holder`           | `name: String`                                                                 | `HolderId`         | `Refused` (ACC-020), `StorageFailure`                                                                                                                              |
-| `rename_holder`           | `holder_id: HolderId`, `name: String`                                          | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                                        |
-| `delete_holder`           | `holder_id: HolderId`                                                          | `()`               | `InUse` (ACC-140), `NotFound` (ACC-310), `StorageFailure`                                                                                                          |
-| `create_account`          | `account: NewAccount`                                                          | `AccountId`        | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), the boundary's argument error (a host string, ACC-015), `StorageFailure`                                |
-| `change_account`          | `account_id: AccountId`, `account: AccountValues`                              | `()`               | `Refused` (ACC-020, ACC-165, ACC-170 to ACC-200, ACC-310, ACC-390), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-015), `StorageFailure` |
-| `check_account`           | `account_id: Option<AccountId>`, `account: AccountValues`                      | `()`               | `Refused` (ACC-020, ACC-165, ACC-170 to ACC-200, ACC-310, ACC-390), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-015), `StorageFailure` |
-| `reorder_account`         | `account_id: AccountId`, `position: u32`                                       | `()`               | `PositionOutOfRange` (ACC-230), `NotFound` (ACC-310), `StorageFailure`                                                                                             |
-| `close_account`           | `account_id: AccountId`                                                        | `()`               | `AlreadyClosed` (ACC-280), `NotFound` (ACC-310), `StorageFailure`                                                                                                  |
-| `reopen_account`          | `account_id: AccountId`                                                        | `()`               | `AlreadyOpen` (ACC-290), `NotFound` (ACC-310), `StorageFailure`                                                                                                    |
-| `set_valuation`           | `account_id: AccountId`, `amount: Amount`, `valuation_date: Date`              | `()`               | `Refused` (ACC-400), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-015), `StorageFailure`                                                |
-| `check_valuation`         | `account_id: AccountId`, `amount: Amount`                                      | `()`               | `Refused` (ACC-400), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-015), `StorageFailure`                                                |
-| `remove_valuation`        | `account_id: AccountId`                                                        | `()`               | `NotFound` (ACC-310), `StorageFailure`                                                                                                                             |
-| `choose_migration_folder` | —                                                                              | `Option<String>`   | _Cannot fail: none when the owner chooses no folder (IMV-020)._                                                                                                    |
-| `preview_migration`       | `language: Language`, `on_progress: Channel<MigrationProgress>`                | `MigrationPreview` | `NoFolderChosen` (IMV-070), `FolderUnusable` (IMP-020), `StorageFailure`                                                                                           |
-| `migrate_former_software` | `language: Language`, `erase: bool`, `on_progress: Channel<MigrationProgress>` | `MigrationResult`  | `NoFolderChosen` (IMV-070), `FolderUnusable` (IMP-020), `FolderChanged` (IMP-022), `NotEmpty` (IMP-014), `StorageFailure` (IMP-200)                                |
+| Command                     | Args                                                                                                        | Return             | Errors                                                                                                                                                                                                                                                                  |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prepare_first_start`       | `language: Language`                                                                                        | `()`               | `StorageFailure`                                                                                                                                                                                                                                                        |
+| `get_accounts`              | —                                                                                                           | `AccountsOverview` | `StorageFailure`                                                                                                                                                                                                                                                        |
+| `get_account_lists`         | —                                                                                                           | `AccountLists`     | `StorageFailure`                                                                                                                                                                                                                                                        |
+| `create_account_group`      | `name: String`                                                                                              | `AccountGroupId`   | `Refused` (ACC-020), `StorageFailure`                                                                                                                                                                                                                                   |
+| `rename_account_group`      | `account_group_id: AccountGroupId`, `name: String`                                                          | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                             |
+| `reorder_account_group`     | `account_group_id: AccountGroupId`, `position: u32`                                                         | `()`               | `PositionOutOfRange` (ACC-070), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                  |
+| `delete_account_group`      | `account_group_id: AccountGroupId`                                                                          | `()`               | `InUse` (ACC-080), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                               |
+| `create_bank`               | `name: String`                                                                                              | `BankId`           | `Refused` (ACC-020), `StorageFailure`                                                                                                                                                                                                                                   |
+| `rename_bank`               | `bank_id: BankId`, `name: String`                                                                           | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                             |
+| `delete_bank`               | `bank_id: BankId`                                                                                           | `()`               | `InUse` (ACC-110), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                               |
+| `create_holder`             | `name: String`                                                                                              | `HolderId`         | `Refused` (ACC-020), `StorageFailure`                                                                                                                                                                                                                                   |
+| `rename_holder`             | `holder_id: HolderId`, `name: String`                                                                       | `()`               | `Refused` (ACC-020), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                             |
+| `delete_holder`             | `holder_id: HolderId`                                                                                       | `()`               | `InUse` (ACC-140), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                               |
+| `create_account`            | `account: NewAccount`                                                                                       | `AccountId`        | `Refused` (ACC-020, ACC-170 to ACC-200, ACC-310, ACC-390), the boundary's argument error (a host string, ACC-015), `StorageFailure`                                                                                                                                     |
+| `change_account`            | `account_id: AccountId`, `account: AccountValues`                                                           | `()`               | `Refused` (ACC-020, ACC-165, ACC-170 to ACC-200, ACC-310, ACC-390), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-015), `StorageFailure`                                                                                                      |
+| `check_account`             | `account_id: Option<AccountId>`, `account: AccountValues`                                                   | `()`               | `Refused` (ACC-020, ACC-165, ACC-170 to ACC-200, ACC-310, ACC-390), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-015), `StorageFailure`                                                                                                      |
+| `reorder_account`           | `account_id: AccountId`, `position: u32`                                                                    | `()`               | `PositionOutOfRange` (ACC-230), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                  |
+| `close_account`             | `account_id: AccountId`                                                                                     | `()`               | `AlreadyClosed` (ACC-280), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                       |
+| `reopen_account`            | `account_id: AccountId`                                                                                     | `()`               | `AlreadyOpen` (ACC-290), `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                         |
+| `set_valuation`             | `account_id: AccountId`, `amount: Amount`, `valuation_date: Date`                                           | `()`               | `Refused` (ACC-400), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-015), `StorageFailure`                                                                                                                                                     |
+| `check_valuation`           | `account_id: AccountId`, `amount: Amount`                                                                   | `()`               | `Refused` (ACC-400), `NotFound` (ACC-310), the boundary's argument error (a host string, ACC-015), `StorageFailure`                                                                                                                                                     |
+| `remove_valuation`          | `account_id: AccountId`                                                                                     | `()`               | `NotFound` (ACC-310), `StorageFailure`                                                                                                                                                                                                                                  |
+| `choose_migration_folder`   | —                                                                                                           | `Option<String>`   | _Cannot fail: none when the owner chooses no folder (IMV-020)._                                                                                                                                                                                                         |
+| `preview_migration`         | `language: Language`, `on_progress: Channel<MigrationProgress>`                                             | `MigrationPreview` | `NoFolderChosen` (IMV-070), `FolderUnusable` (IMP-020), `StorageFailure`                                                                                                                                                                                                |
+| `preview_migration_answers` | `language: Language`, `answers: MigrationAnswers`                                                           | `MigrationPreview` | `NoFolderChosen` (IMV-070), `NewAccountRefused` (IMP-365), `UnknownAnswer` (IMP-360, IMP-365, IMP-370, IMP-390), the boundary's argument error (a host string), `StorageFailure`                                                                                        |
+| `migrate_former_software`   | `language: Language`, `answers: MigrationAnswers`, `erase: bool`, `on_progress: Channel<MigrationProgress>` | `MigrationResult`  | `NoFolderChosen` (IMV-070), `FolderUnusable` (IMP-020), `FolderChanged` (IMP-022), `NotEmpty` (IMP-014), `NewAccountRefused` (IMP-365), `UnknownAnswer` (IMP-360, IMP-365, IMP-370, IMP-390), the boundary's argument error (a host string), `StorageFailure` (IMP-200) |
 
 - `prepare_first_start` applies ACC-030, then TRX-010 (`transactions-contract.md`): it is the
   use case `first_start`'s. The frontend calls it when Budgeo starts, before `get_accounts`
@@ -83,18 +84,19 @@
   Budgeo closes. No command gives it back: the dialog opens with no folder (IMV-070).
 - `preview_migration` reads the chosen folder and plans its migration as if Budgeo were empty
   when it is not (IMP-016); it saves nothing and publishes nothing (IMP-018). It sends one
-  `MigrationProgress` for each account export read (IMP-140). The core then holds a digest of
-  each file it read.
+  `MigrationProgress` for each account export read (IMP-140). The core then holds what it read
+  and a digest of each file, until another folder is chosen.
+- `preview_migration_answers` plans what `preview_migration` read with the owner's answers so
+  far, whole each time (IMP-018, IMP-330 to IMP-395): it reads no file, saves nothing and sends
+  no progress. It fails with `no_folder_chosen` when no preview read the folder chosen.
 - `migrate_former_software` reads the folder again, and fails with `folder_changed` when a file
   it reads is not the one the preview read, or when no preview read the folder (IMP-022): so a report gone since the
   preview is `folder_changed`, and only a folder that can no longer be read is
   `folder_unusable`. It
   then fails with `not_empty` when Budgeo holds an account or a transaction and `erase` is
   false (IMP-012, IMP-014). `erase` is the owner's confirmation; it removes nothing from an
-  empty Budgeo (IMP-016).
-  The migration applies IMP-016 to IMP-280, IMP-290 to IMP-310 and IMP-320 (not yet the
-  default categories of IMP-285 nor the late candidates of IMP-315, #210: a transaction line the
-  export gives no category has none) through the rules of `prepare_first_start` (after an
+  empty Budgeo (IMP-016). `answers` are the owner's, as the last preview took them.
+  The migration applies IMP-016 to IMP-395 through the rules of `prepare_first_start` (after an
   emptying), `create_account_group`, `create_account`, `close_account`, `create_category`,
   `create_payee` and `create_payment_method`, and TRX-140's, TRX-260's and TRX-270's, and
   records their facts, `budgeo_emptied`, `transactions_migrated` and `transfers_linked`, and no
@@ -114,20 +116,46 @@
   the folder holds (IMP-140).
 - **`MigrationPreview`** (IMP-018): `accounts: Vec<PreviewAccount>`, each account the migration
   would create, in the order it would; `result: MigrationResult`, what it would give;
-  `one_sided: Vec<PreviewMove>`, the moves between two accounts that meet
-  IMP-330's conditions and have no candidate (IMP-310); `several: Vec<PreviewChoice>`, every
-  move of a set of candidates that IMP-320 does not pair, outgoing and incoming alike, each
-  with its one or more candidates (IMP-390): none of them is in `one_sided`;
-  `holdings: Option<Holdings>`, none when Budgeo is empty (IMP-012).
+  `account_export_count: u32`, the account exports the folder holds, and
+  `refused_export_count: u32`, those of them that are refused (IMP-020, IMP-030);
+  `transfers_linked: u32`, the transfers between two accounts of the folder;
+  `choices: Vec<PreviewChoice>`, the moves the owner is asked about (IMP-390), and
+  `wordings: Vec<PreviewWording>` (IMP-340), both with those already answered;
+  `listed_accounts: Vec<String>`, the accounts a wording can be attached to (IMP-360);
+  `account_groups: Vec<String>`, in order (IMP-365), and
+  `categories: Vec<PreviewCategory>`, in the tree's order (IMP-370), those Budgeo would hold;
+  `other_expenses: String` and `other_income: String`, the names of IMP-285's categories; `holdings: Option<Holdings>`, none when Budgeo is empty (IMP-012).
 - **`PreviewAccount`**: `account_name: String`, `transaction_count: u32`.
-- **`PreviewMove`**: a transaction as the owner recognises it: `account_name: String`,
+- **`PreviewMove`**: a transaction as the owner recognises it: `position: u32`, its place among
+  the moves of the folder, by which an answer names it; `account_name: String`,
   `transaction_date: Date`, `amount: Amount`, `payee_name: Option<String>`,
   `note: Option<String>`, none when the account export gives none.
-- **`PreviewChoice`**: `transaction: PreviewMove`, `candidates: Vec<PreviewMove>` (IMP-310).
+- **`PreviewChoice`**: `transaction: PreviewMove`, `candidates: Vec<PreviewMove>` (IMP-310,
+  IMP-315), none left out when another answer takes it, and `suggestion: Option<u32>`, the
+  position of the candidate suggested, none when none is (IMP-395).
+- **`PreviewWording`** (IMP-340): `wording: String`, empty for the transactions with neither payee
+  nor note; `transaction_count: u32`; `outgoing: Amount`, zero or less, and `incoming: Amount`,
+  zero or more, the sums of each direction; `suggestion: Option<String>`, the name of the
+  account suggested, none when none is (IMP-350).
+- **`PreviewCategory`**: `name: String`, `kind: CategoryKind`, `path: Vec<String>`, the names from
+  the top of its kind down to its own. `CategoryKind` is the categories contract's.
+- **`MigrationAnswers`**: `matches: Vec<MatchAnswer>`, `wordings: Vec<WordingAnswer>` and
+  `new_accounts: Vec<NewInvestment>`; none of them is needed, and one about a wording that no
+  one-sided move has is left out. Its types take no field they do not know.
+- **`MatchAnswer`** (IMP-390): `position: u32`, the move asked about; `other_side: Option<u32>`,
+  the position of the candidate chosen, none when the owner says none of them is.
+- **`WordingAnswer`**: `wording: String`, `becomes: WordingBecomes`.
+- **`WordingBecomes`**, by its `kind`: `listed_account` with `account_name: String`, and
+  `new_account` with `new_account: u32`, its index in `new_accounts`, from 0 (IMP-360); `plain`
+  with `outgoing_category: Option<String>` and `incoming_category: Option<String>`, categories
+  by name, none for the one of IMP-285 (IMP-370).
+- **`NewInvestment`** (IMP-360): `name: String`, `account_group: String`, by its name; created only
+  when a wording is attached to it.
 - **`Holdings`**: `account_count: u32`, open and closed, and `transaction_count: u32`, what
   Budgeo holds and a confirmed migration removes.
 - **`MigrationResult`** (IMP-130): `accounts_created: u32`, `accounts_to_sort: u32` (of those
-  created, the ones in To sort and closed), `account_groups: u32` (those that hold an account
+  created, the ones in To sort and closed), `investments: Vec<String>` (the names of those that
+  are investment accounts, IMP-360), `account_groups: u32` (those that hold an account
   created), `categories_created: u32`, `payees_created: u32`, `transactions_created: u32`,
   `transfers_created: u32`, `moves_left_plain: u32` (the transactions marked as a move between
   two accounts that became an expense or an income), `refused: Vec<MigrationRefusal>`.
@@ -146,14 +174,21 @@
   `payee_name_repeated`, `note_too_long` (IMP-180).
 - **`MigrationError`**, by its `code`:
   - `no_folder_chosen`: the dialog opens with no folder, and none was chosen since
-    (IMV-070);
+    (IMV-070), or, for `preview_migration_answers`, no preview read the one chosen (for
+    `migrate_former_software`, that is `folder_changed`);
   - `folder_unusable`, with `problems: Vec<FolderProblem>`, every one of them (IMP-020),
     `account_export_count: u32`, the account exports the folder holds, and `refused:
     Vec<MigrationRefusal>`, every one of them that is refused, whatever the problems; empty
     when the folder cannot be read or holds no account export;
   - `folder_changed` (IMP-022); `not_empty` (IMP-014);
+  - `new_account_refused`, with `refusals: Vec<NewAccountRefusal>`, every refused one of those
+    a wording is attached to (IMP-365);
+  - `unknown_answer`: an answer names a move, an account, an account group or a category that the
+    preview does not offer, or two answers use the same transaction;
   - `storage_failure`: the stored data could not be read or written, and nothing changed
     (IMP-200).
+- **`NewAccountRefusal`** (IMP-365): `new_account: u32`, its index in `new_accounts`, from 0, and
+  `refusal: Refusal`, why ACC-020 refuses its name.
 - **`FolderProblem`** (IMP-020): `folder_unreadable`, `no_account_export`,
   `no_usable_account_export`, `no_account_group_report`, `several_account_group_reports`,
   `account_group_report_unreadable`, `no_category_report`, `several_category_reports`,
@@ -390,3 +425,10 @@ publishes the facts of each saved write as a `Change`, whoever made it; the forw
   refusals `holds_plain_transactions`, `not_an_investment` and `negative_valuation`; the events
   `valuation_changed` and `valuation_removed`; an investment has no overdraft limit, from
   `core/accounts.md` (ACC-165, ACC-167, ACC-325 to ACC-340, ACC-400 to ACC-420) (#155).
+- 2026-12-19 — the owner's answers: `preview_migration_answers` added, `migrate_former_software`
+  takes `answers`; `MigrationAnswers`, `PreviewWording`, `PreviewCategory` and their types added;
+  `MigrationPreview` gains the exports' counts, `transfers_linked`, `wordings`, what an answer can
+  name and IMP-285's categories, its `several` becomes `choices` and its `one_sided` is
+  removed; `MigrationResult` gains `investments`; the refusals `new_account_refused` and
+  `unknown_answer`, from `core/migration.md` (IMP-285, IMP-315, IMP-330 to IMP-395) and
+  `surfaces/frontend/migration.md` (IMV-510) (#210).

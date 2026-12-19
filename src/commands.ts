@@ -25,6 +25,7 @@ import type {
   DownloadProgress,
   HolderId,
   Language,
+  MigrationAnswers,
   MigrationPreview,
   MigrationProgress,
   MigrationResult,
@@ -50,13 +51,19 @@ export const commands = {
     onProgress: (progress: MigrationProgress) => void,
   ): Promise<MigrationPreview> =>
     invoke("preview_migration", { language, on_progress: new Channel(onProgress) }),
+  previewMigrationAnswers: (
+    language: Language,
+    answers: MigrationAnswers,
+  ): Promise<MigrationPreview> => invoke("preview_migration_answers", { language, answers }),
   migrateFormerSoftware: (
     language: Language,
+    answers: MigrationAnswers,
     erase: boolean,
     onProgress: (progress: MigrationProgress) => void,
   ): Promise<MigrationResult> =>
     invoke("migrate_former_software", {
       language,
+      answers,
       erase,
       on_progress: new Channel(onProgress),
     }),

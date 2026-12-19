@@ -81,6 +81,8 @@ impl MigrationRefusal {
 pub struct MigrationResult {
     /// The accounts created, open or closed.
     pub accounts_created: u32,
+    /// The names of those that are investment accounts (IMP-360).
+    pub investments: Vec<String>,
     /// Those of them in To sort, closed (IMP-080).
     pub accounts_to_sort: u32,
     /// The account groups that hold an account created.
@@ -88,9 +90,10 @@ pub struct MigrationResult {
     pub categories_created: u32,
     pub payees_created: u32,
     pub transactions_created: u32,
-    /// IMP-310, IMP-320.
+    /// IMP-310, IMP-320, IMP-360, IMP-390.
     pub transfers_created: u32,
-    /// The transactions marked as a move between two accounts that are in no transfer.
+    /// The transactions marked as a move between two accounts that became an expense or
+    /// an income (IMP-370).
     pub moves_left_plain: u32,
     pub refused: Vec<MigrationRefusal>,
 }

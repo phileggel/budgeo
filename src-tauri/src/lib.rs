@@ -142,6 +142,7 @@ pub fn run() -> Result<(), tauri::Error> {
             newer::install_newer_version,
             use_cases::migration::api::choose_migration_folder,
             use_cases::migration::api::preview_migration,
+            use_cases::migration::api::preview_migration_answers,
             use_cases::migration::api::migrate_former_software,
             first_start::prepare_first_start,
             account_balances::get_accounts,
