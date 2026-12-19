@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO bank (bank_id, name) VALUES (?, ?)\n               ON CONFLICT (bank_id) DO UPDATE SET name = excluded.name",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "e29cd70ef49a3de4b4ecfe301507f1ada30d326f99bb8c4129e123f8b9f5049b"
+}

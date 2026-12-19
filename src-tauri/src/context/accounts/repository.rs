@@ -82,6 +82,167 @@ impl From<Unrestorable> for AccountsError {
     }
 }
 
+/// Writes the account groups, the banks and the holders created or changed.
+async fn keep_groups_banks_and_holders(
+    work: &mut UnitOfWork,
+    before: &AccountBook,
+    after: &AccountBook,
+) -> Result<(), AccountsError> {
+    for group in &after.account_groups {
+        if before.account_groups.contains(group) {
+            continue;
+        }
+        let position = i64::from(group.position);
+        sqlx::query!(
+            r#"INSERT INTO account_group (account_group_id, name, position) VALUES (?, ?, ?)
+               ON CONFLICT (account_group_id) DO UPDATE SET name = excluded.name,
+               position = excluded.position"#,
+            group.id.0,
+            group.name,
+            position
+        )
+        .execute(work.connection())
+        .await?;
+    }
+    for bank in &after.banks {
+        if before.banks.contains(bank) {
+            continue;
+        }
+        sqlx::query!(
+            r#"INSERT INTO bank (bank_id, name) VALUES (?, ?)
+               ON CONFLICT (bank_id) DO UPDATE SET name = excluded.name"#,
+            bank.id.0,
+            bank.name
+        )
+        .execute(work.connection())
+        .await?;
+    }
+    for holder in &after.holders {
+        if before.holders.contains(holder) {
+            continue;
+        }
+        sqlx::query!(
+            r#"INSERT INTO holder (holder_id, name) VALUES (?, ?)
+               ON CONFLICT (holder_id) DO UPDATE SET name = excluded.name"#,
+            holder.id.0,
+            holder.name
+        )
+        .execute(work.connection())
+        .await?;
+    }
+    Ok(())
+}
+
+/// Writes the accounts created or changed, whose account group, bank and holders are kept before.
+async fn keep_accounts(
+    work: &mut UnitOfWork,
+    before: &AccountBook,
+    after: &AccountBook,
+) -> Result<(), AccountsError> {
+    for account in &after.accounts {
+        if before.accounts.contains(account) {
+            continue;
+        }
+        let position = i64::from(account.position);
+        let account_type = account.account_type.code();
+        let bank_id = account.bank_id.as_ref().map(|bank| bank.0.as_str());
+        let opening_date = account.opening_date.strftime("%Y-%m-%d").to_string();
+        let overdraft_limit = account.overdraft_limit.map(|limit| limit.0);
+        let left_out_of_totals = i64::from(account.left_out_of_totals);
+        let account_state = account.account_state.code();
+        sqlx::query!(
+            r#"INSERT INTO account (account_id, name, account_group_id, position, account_type,
+                   bank_id, account_number, note, opening_date, opening_balance,
+                   overdraft_limit, left_out_of_totals, account_state)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT (account_id) DO UPDATE SET name = excluded.name,
+                   account_group_id = excluded.account_group_id,
+                   position = excluded.position, account_type = excluded.account_type,
+                   bank_id = excluded.bank_id, account_number = excluded.account_number,
+                   note = excluded.note, opening_date = excluded.opening_date,
+                   opening_balance = excluded.opening_balance,
+                   overdraft_limit = excluded.overdraft_limit,
+                   left_out_of_totals = excluded.left_out_of_totals,
+                   account_state = excluded.account_state"#,
+            account.id.0,
+            account.name,
+            account.account_group_id.0,
+            position,
+            account_type,
+            bank_id,
+            account.account_number,
+            account.note,
+            opening_date,
+            account.opening_balance.0,
+            overdraft_limit,
+            left_out_of_totals,
+            account_state
+        )
+        .execute(work.connection())
+        .await?;
+        // `account_holder`'s primary key is (account_id, holder_id): a holder appears once
+        // per account (ACC-200); `ordinal` keeps the order the owner gave.
+        sqlx::query!(
+            r#"DELETE FROM account_holder WHERE account_id = ?"#,
+            account.id.0
+        )
+        .execute(work.connection())
+        .await?;
+        for (ordinal, holder) in account.holder_ids.iter().enumerate() {
+            let ordinal = i64::try_from(ordinal).map_err(|_| corrupt("account_holder.ordinal"))?;
+            sqlx::query!(
+                r#"INSERT INTO account_holder (account_id, holder_id, ordinal) VALUES (?, ?, ?)"#,
+                account.id.0,
+                holder.0,
+                ordinal
+            )
+            .execute(work.connection())
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+/// Removes what `after` no longer has: the accounts first, then what they are attached to.
+async fn remove_gone(
+    work: &mut UnitOfWork,
+    before: &AccountBook,
+    after: &AccountBook,
+) -> Result<(), AccountsError> {
+    for account in &before.accounts {
+        if after.accounts.iter().all(|a| a.id != account.id) {
+            sqlx::query!(r#"DELETE FROM account WHERE account_id = ?"#, account.id.0)
+                .execute(work.connection())
+                .await?;
+        }
+    }
+    for group in &before.account_groups {
+        if after.account_groups.iter().all(|g| g.id != group.id) {
+            sqlx::query!(
+                r#"DELETE FROM account_group WHERE account_group_id = ?"#,
+                group.id.0
+            )
+            .execute(work.connection())
+            .await?;
+        }
+    }
+    for bank in &before.banks {
+        if after.banks.iter().all(|b| b.id != bank.id) {
+            sqlx::query!(r#"DELETE FROM bank WHERE bank_id = ?"#, bank.id.0)
+                .execute(work.connection())
+                .await?;
+        }
+    }
+    for holder in &before.holders {
+        if after.holders.iter().all(|h| h.id != holder.id) {
+            sqlx::query!(r#"DELETE FROM holder WHERE holder_id = ?"#, holder.id.0)
+                .execute(work.connection())
+                .await?;
+        }
+    }
+    Ok(())
+}
+
 impl AccountsRepository for SqliteAccountsRepository {
     async fn load(&self) -> Result<AccountBook, AccountsError> {
         let mut connection = self.pool.acquire().await?;
@@ -185,141 +346,9 @@ impl AccountsRepository for SqliteAccountsRepository {
         after: &AccountBook,
         first_start: bool,
     ) -> Result<(), AccountsError> {
-        for group in &after.account_groups {
-            if before.account_groups.contains(group) {
-                continue;
-            }
-            let position = i64::from(group.position);
-            sqlx::query!(
-                r#"INSERT INTO account_group (account_group_id, name, position) VALUES (?, ?, ?)
-                   ON CONFLICT (account_group_id) DO UPDATE SET name = excluded.name,
-                   position = excluded.position"#,
-                group.id.0,
-                group.name,
-                position
-            )
-            .execute(work.connection())
-            .await?;
-        }
-        for bank in &after.banks {
-            if before.banks.contains(bank) {
-                continue;
-            }
-            sqlx::query!(
-                r#"INSERT INTO bank (bank_id, name) VALUES (?, ?)
-                   ON CONFLICT (bank_id) DO UPDATE SET name = excluded.name"#,
-                bank.id.0,
-                bank.name
-            )
-            .execute(work.connection())
-            .await?;
-        }
-        for holder in &after.holders {
-            if before.holders.contains(holder) {
-                continue;
-            }
-            sqlx::query!(
-                r#"INSERT INTO holder (holder_id, name) VALUES (?, ?)
-                   ON CONFLICT (holder_id) DO UPDATE SET name = excluded.name"#,
-                holder.id.0,
-                holder.name
-            )
-            .execute(work.connection())
-            .await?;
-        }
-        for account in &after.accounts {
-            if before.accounts.contains(account) {
-                continue;
-            }
-            let position = i64::from(account.position);
-            let account_type = account.account_type.code();
-            let bank_id = account.bank_id.as_ref().map(|bank| bank.0.as_str());
-            let opening_date = account.opening_date.strftime("%Y-%m-%d").to_string();
-            let overdraft_limit = account.overdraft_limit.map(|limit| limit.0);
-            let left_out_of_totals = i64::from(account.left_out_of_totals);
-            let account_state = account.account_state.code();
-            sqlx::query!(
-                r#"INSERT INTO account (account_id, name, account_group_id, position, account_type,
-                       bank_id, account_number, note, opening_date, opening_balance,
-                       overdraft_limit, left_out_of_totals, account_state)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                   ON CONFLICT (account_id) DO UPDATE SET name = excluded.name,
-                       account_group_id = excluded.account_group_id,
-                       position = excluded.position, account_type = excluded.account_type,
-                       bank_id = excluded.bank_id, account_number = excluded.account_number,
-                       note = excluded.note, opening_date = excluded.opening_date,
-                       opening_balance = excluded.opening_balance,
-                       overdraft_limit = excluded.overdraft_limit,
-                       left_out_of_totals = excluded.left_out_of_totals,
-                       account_state = excluded.account_state"#,
-                account.id.0,
-                account.name,
-                account.account_group_id.0,
-                position,
-                account_type,
-                bank_id,
-                account.account_number,
-                account.note,
-                opening_date,
-                account.opening_balance.0,
-                overdraft_limit,
-                left_out_of_totals,
-                account_state
-            )
-            .execute(work.connection())
-            .await?;
-            // `account_holder`'s primary key is (account_id, holder_id): a holder appears once
-            // per account (ACC-200); `ordinal` keeps the order the owner gave.
-            sqlx::query!(
-                r#"DELETE FROM account_holder WHERE account_id = ?"#,
-                account.id.0
-            )
-            .execute(work.connection())
-            .await?;
-            for (ordinal, holder) in account.holder_ids.iter().enumerate() {
-                let ordinal =
-                    i64::try_from(ordinal).map_err(|_| corrupt("account_holder.ordinal"))?;
-                sqlx::query!(
-                    r#"INSERT INTO account_holder (account_id, holder_id, ordinal) VALUES (?, ?, ?)"#,
-                    account.id.0,
-                    holder.0,
-                    ordinal
-                )
-                .execute(work.connection())
-                .await?;
-            }
-        }
-        for account in &before.accounts {
-            if after.accounts.iter().all(|a| a.id != account.id) {
-                sqlx::query!(r#"DELETE FROM account WHERE account_id = ?"#, account.id.0)
-                    .execute(work.connection())
-                    .await?;
-            }
-        }
-        for group in &before.account_groups {
-            if after.account_groups.iter().all(|g| g.id != group.id) {
-                sqlx::query!(
-                    r#"DELETE FROM account_group WHERE account_group_id = ?"#,
-                    group.id.0
-                )
-                .execute(work.connection())
-                .await?;
-            }
-        }
-        for bank in &before.banks {
-            if after.banks.iter().all(|b| b.id != bank.id) {
-                sqlx::query!(r#"DELETE FROM bank WHERE bank_id = ?"#, bank.id.0)
-                    .execute(work.connection())
-                    .await?;
-            }
-        }
-        for holder in &before.holders {
-            if after.holders.iter().all(|h| h.id != holder.id) {
-                sqlx::query!(r#"DELETE FROM holder WHERE holder_id = ?"#, holder.id.0)
-                    .execute(work.connection())
-                    .await?;
-            }
-        }
+        keep_groups_banks_and_holders(work, before, after).await?;
+        keep_accounts(work, before, after).await?;
+        remove_gone(work, before, after).await?;
         if first_start {
             sqlx::query!(
                 r#"INSERT OR REPLACE INTO setting (key, value) VALUES (?, 'yes')"#,

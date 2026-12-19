@@ -92,6 +92,85 @@ pub(crate) enum ExportRefusal {
 /// Stands in for `&` while the XML is read: the former software never escapes it.
 const AMPERSAND: char = '\u{e000}';
 
+/// What is read of an account export so far, with the transaction and the part being read,
+/// each with its value and its direction.
+#[derive(Default)]
+struct Reading {
+    name: Option<String>,
+    transactions: Vec<ExportTransaction>,
+    transaction: ExportTransaction,
+    money: Money,
+    part: ExportPart,
+    part_money: Money,
+}
+
+impl Reading {
+    /// Keeps the part or the transaction whose element ends.
+    fn close(&mut self, tag: Option<&str>) {
+        match tag {
+            Some("LIGNEVENTILATION") => {
+                self.part.amount = self.part_money.amount();
+                self.transaction.parts.push(std::mem::take(&mut self.part));
+            }
+            Some("OPERATIONS") => {
+                self.transaction.amount = self.money.amount();
+                self.transactions
+                    .push(std::mem::take(&mut self.transaction));
+            }
+            _ => {}
+        }
+    }
+
+    /// Keeps the value the element at `path` gives.
+    fn take(&mut self, path: &[String], value: &str) {
+        let ends = |tail: &[&str]| {
+            path.len() >= tail.len()
+                && path[path.len() - tail.len()..]
+                    .iter()
+                    .zip(tail)
+                    .all(|(a, b)| a == b)
+        };
+        let filled = || Some(value.trim().to_owned()).filter(|v| !v.is_empty());
+        let note = || Some(value.to_owned()).filter(|v| !v.trim().is_empty());
+        let day = || Date::strptime("%d/%m/%Y", value.trim()).ok();
+        if ends(&["OPERATIONS", "TIERS"]) {
+            self.transaction.payee = filled();
+        } else if ends(&["OPERATIONS", "COMPTE", "LIBELLE"]) {
+            if self.name.is_none() {
+                self.name = Some(value.trim().to_owned());
+            }
+        } else if ends(&["OPERATIONS", "DATES", "OPERATION"]) {
+            self.transaction.date = day();
+        } else if ends(&["OPERATIONS", "DATES", "VALEUR"]) {
+            self.transaction.value_date = day();
+        } else if ends(&["OPERATIONS", "RAPPROCHEMENT", "POINTAGE"]) {
+            self.transaction.checked = value.trim() == "1";
+        } else if ends(&["OPERATIONS", "RAPPROCHEMENT", "RAPPROCHEMENT"]) {
+            self.transaction.reconciled = value.trim() == "1";
+        } else if ends(&["OPERATIONS", "TYPE"]) {
+            self.transaction.between_accounts = value.trim() == "V";
+        } else if ends(&["OPERATIONS", "SENS"]) {
+            self.money.out = value.trim() == "D";
+        } else if ends(&["OPERATIONS", "MONTANTS", "DEVISEDOSSIER"]) {
+            self.money.value = Some(value.trim().to_owned());
+        } else if ends(&["OPERATIONS", "MODEPAIEMENT"]) {
+            self.transaction.payment_method = filled();
+        } else if ends(&["OPERATIONS", "NUMEROCHEQUE"]) {
+            self.transaction.cheque_number = filled();
+        } else if ends(&["OPERATIONS", "NATURE"]) {
+            self.transaction.note = note();
+        } else if ends(&["LIGNEVENTILATION", "RUBRIQUE"]) {
+            self.part.category = filled();
+        } else if ends(&["LIGNEVENTILATION", "SENS"]) {
+            self.part_money.out = value.trim() == "D";
+        } else if ends(&["LIGNEVENTILATION", "MONTANTS", "DEVISEDOSSIER"]) {
+            self.part_money.value = Some(value.trim().to_owned());
+        } else if ends(&["LIGNEVENTILATION", "NATURE"]) {
+            self.part.note = note();
+        }
+    }
+}
+
 /// An account export: its account's name, its earliest transaction date and its transactions.
 /// An export that holds nothing is the account `stem` (its file's name) with no transaction.
 pub(crate) fn read_account_export(stem: &str, text: &str) -> Result<AccountExport, ExportRefusal> {
@@ -109,13 +188,7 @@ pub(crate) fn read_account_export(stem: &str, text: &str) -> Result<AccountExpor
     reader.config_mut().expand_empty_elements = true;
     let mut rooted = false;
     let mut path: Vec<String> = Vec::new();
-    let mut name: Option<String> = None;
-    let mut transactions: Vec<ExportTransaction> = Vec::new();
-    // The transaction and the part being read, each with its value and its direction.
-    let mut transaction = ExportTransaction::default();
-    let mut money = Money::default();
-    let mut part = ExportPart::default();
-    let mut part_money = Money::default();
+    let mut reading = Reading::default();
     let line_at = |position: u64| line_of(&guarded, position);
     loop {
         match reader.read_event() {
@@ -126,75 +199,21 @@ pub(crate) fn read_account_export(stem: &str, text: &str) -> Result<AccountExpor
                 }
                 rooted = true;
                 if tag == "OPERATIONS" {
-                    transaction = ExportTransaction {
+                    reading.transaction = ExportTransaction {
                         line: line_at(reader.buffer_position()),
                         ..ExportTransaction::default()
                     };
-                    money = Money::default();
+                    reading.money = Money::default();
                 } else if tag == "LIGNEVENTILATION" {
-                    part = ExportPart::default();
-                    part_money = Money::default();
+                    reading.part = ExportPart::default();
+                    reading.part_money = Money::default();
                 }
                 path.push(tag);
             }
-            Ok(Event::End(_)) => match path.pop().as_deref() {
-                Some("LIGNEVENTILATION") => {
-                    part.amount = part_money.amount();
-                    transaction.parts.push(std::mem::take(&mut part));
-                }
-                Some("OPERATIONS") => {
-                    transaction.amount = money.amount();
-                    transactions.push(std::mem::take(&mut transaction));
-                }
-                _ => {}
-            },
+            Ok(Event::End(_)) => reading.close(path.pop().as_deref()),
             Ok(Event::Text(content)) => {
                 let value = content.as_ref().replace(AMPERSAND, "&");
-                let ends = |tail: &[&str]| {
-                    path.len() >= tail.len()
-                        && path[path.len() - tail.len()..]
-                            .iter()
-                            .zip(tail)
-                            .all(|(a, b)| a == b)
-                };
-                let filled = || Some(value.trim().to_owned()).filter(|v| !v.is_empty());
-                let note = || Some(value.clone()).filter(|v| !v.trim().is_empty());
-                let day = || Date::strptime("%d/%m/%Y", value.trim()).ok();
-                if ends(&["OPERATIONS", "TIERS"]) {
-                    transaction.payee = filled();
-                } else if ends(&["OPERATIONS", "COMPTE", "LIBELLE"]) {
-                    if name.is_none() {
-                        name = Some(value.trim().to_owned());
-                    }
-                } else if ends(&["OPERATIONS", "DATES", "OPERATION"]) {
-                    transaction.date = day();
-                } else if ends(&["OPERATIONS", "DATES", "VALEUR"]) {
-                    transaction.value_date = day();
-                } else if ends(&["OPERATIONS", "RAPPROCHEMENT", "POINTAGE"]) {
-                    transaction.checked = value.trim() == "1";
-                } else if ends(&["OPERATIONS", "RAPPROCHEMENT", "RAPPROCHEMENT"]) {
-                    transaction.reconciled = value.trim() == "1";
-                } else if ends(&["OPERATIONS", "TYPE"]) {
-                    transaction.between_accounts = value.trim() == "V";
-                } else if ends(&["OPERATIONS", "SENS"]) {
-                    money.out = value.trim() == "D";
-                } else if ends(&["OPERATIONS", "MONTANTS", "DEVISEDOSSIER"]) {
-                    money.value = Some(value.trim().to_owned());
-                } else if ends(&["OPERATIONS", "MODEPAIEMENT"]) {
-                    transaction.payment_method = filled();
-                } else if ends(&["OPERATIONS", "NUMEROCHEQUE"]) {
-                    transaction.cheque_number = filled();
-                } else if ends(&["OPERATIONS", "NATURE"]) {
-                    transaction.note = note();
-                } else if ends(&["LIGNEVENTILATION", "RUBRIQUE"]) {
-                    part.category = filled();
-                } else if ends(&["LIGNEVENTILATION", "SENS"]) {
-                    part_money.out = value.trim() == "D";
-                } else if ends(&["LIGNEVENTILATION", "MONTANTS", "DEVISEDOSSIER"]) {
-                    part_money.value = Some(value.trim().to_owned());
-                } else if ends(&["LIGNEVENTILATION", "NATURE"]) {
-                    part.note = note();
-                }
+                reading.take(&path, &value);
             }
             Ok(Event::Eof) if !rooted => return Err(ExportRefusal::NotAnAccountExport),
             Ok(Event::Eof) => break,
@@ -212,9 +231,9 @@ pub(crate) fn read_account_export(stem: &str, text: &str) -> Result<AccountExpor
         });
     }
     Ok(AccountExport {
-        name: name.unwrap_or_else(|| stem.to_owned()),
-        earliest: transactions.iter().filter_map(|t| t.date).min(),
-        transactions,
+        name: reading.name.unwrap_or_else(|| stem.to_owned()),
+        earliest: reading.transactions.iter().filter_map(|t| t.date).min(),
+        transactions: reading.transactions,
     })
 }
 

@@ -19,13 +19,13 @@ use std::path::Path;
 
 use jiff::civil::Date;
 
-use crate::context::accounts::domain::Language;
+use crate::context::accounts::domain::{AccountId, Language};
 use crate::context::accounts::repository::AccountsRepository;
 use crate::context::accounts::service::{AccountsChange, AccountsService};
-use crate::context::categories::domain::name_key_of as category_name_key;
+use crate::context::categories::domain::{CategoryId, name_key_of as category_name_key};
 use crate::context::categories::repository::CategoriesRepository;
 use crate::context::categories::service::{CategoriesChange, CategoriesService};
-use crate::context::payees::domain::name_key_of as payee_name_key;
+use crate::context::payees::domain::{PayeeId, name_key_of as payee_name_key};
 use crate::context::payees::repository::PayeesRepository;
 use crate::context::payees::service::{PayeesChange, PayeesService};
 use crate::context::transactions::domain::Language as TransactionsLanguage;
@@ -39,8 +39,11 @@ use categories::{plan_categories, plan_line_categories};
 pub use error::{FolderProblem, MigrationError};
 use payees::{default_categories, plan_payees, plan_transaction_payees};
 use preview::{Holdings, PreviewAccount};
+use reading::account_export::{AccountExport, FiledTransaction};
 pub use reading::folder;
 use reading::folder::{Folder, FolderContents, ReadExports, read_files, read_folder};
+use reading::payee_export::ExportPayee;
+use reading::reports::ReportCategory;
 pub use result::{
     MigrationLine, MigrationProgress, MigrationRefusal, MigrationRefusalReason, MigrationResult,
 };
@@ -144,66 +147,27 @@ where
     if emptying && !erase {
         return Err(MigrationError::NotEmpty);
     }
-    let mut category_ids = HashMap::new();
-    let categories = domains
-        .categories
-        .stage_plan(|tree| {
-            let mut facts = if emptying { tree.empty() } else { Vec::new() };
-            facts.extend(plan_categories(tree, report_categories, &mut result)?);
-            facts.extend(plan_line_categories(tree, &placed, &mut result)?);
-            category_ids = tree
-                .categories()
-                .iter()
-                .map(|c| (category_name_key(&c.name), c.id.clone()))
-                .collect();
-            Ok(facts)
-        })
-        .await
-        .map_err(|error| failed("the categories cannot be planned", &error))?;
-    let defaults = default_categories(&export_payees, &filed, &category_ids);
-    let mut payee_ids = HashMap::new();
-    let payees = domains
-        .payees
-        .stage_plan(|book| {
-            let mut facts = if emptying { book.empty() } else { Vec::new() };
-            facts.extend(plan_payees(
-                book,
-                export_payees,
-                &defaults,
-                &category_ids,
-                &mut result,
-            )?);
-            facts.extend(plan_transaction_payees(book, &placed, &mut result)?);
-            payee_ids = book
-                .payees()
-                .iter()
-                .map(|p| (payee_name_key(&p.name), p.id.clone()))
-                .collect();
-            Ok(facts)
-        })
-        .await
-        .map_err(|error| failed("the payees cannot be planned", &error))?;
-    let mut transactions = domains
-        .transactions
-        .stage_migration(emptying.then_some(match language {
-            Language::Fr => TransactionsLanguage::Fr,
-            Language::En => TransactionsLanguage::En,
-        }))
-        .await
-        .map_err(|error| match error {
-            TransactionsError::HasTransactions { .. } => MigrationError::NotEmpty,
-            error => failed("the transactions cannot be read", &error),
-        })?;
-    let moves = bring_transactions(
-        &mut transactions,
+    let (categories, category_ids) =
+        stage_categories(domains, emptying, report_categories, &placed, &mut result).await?;
+    let (payees, payee_ids) = stage_payees(
+        domains,
+        emptying,
+        export_payees,
+        &filed,
+        &placed,
+        &category_ids,
+        &mut result,
+    )
+    .await?;
+    let (transactions, unlinked) = stage_transactions(
+        domains,
+        emptying.then_some(language),
         &placed,
         &category_ids,
         &payee_ids,
         &mut result,
     )
-    .map_err(|error| failed("the transactions cannot be planned", &error))?;
-    let unlinked = link_transfers(&mut transactions, &moves, &mut result)
-        .map_err(|error| failed("the transfers cannot be planned", &error))?;
+    .await?;
     Ok(Staged {
         accounts,
         categories,
@@ -214,6 +178,111 @@ where
         unlinked,
         holdings,
     })
+}
+
+/// The category tree planned: the report's categories, then those the transaction lines name,
+/// with the identity of each by the key of its name.
+async fn stage_categories<'a, A, C, P, T>(
+    domains: &Domains<'a, A, C, P, T>,
+    emptying: bool,
+    report: Vec<ReportCategory>,
+    placed: &[(AccountId, AccountExport)],
+    result: &mut MigrationResult,
+) -> Result<(CategoriesChange<'a, C, ()>, HashMap<String, CategoryId>), MigrationError>
+where
+    A: AccountsRepository,
+    C: CategoriesRepository,
+    P: PayeesRepository,
+    T: TransactionsRepository,
+{
+    let mut category_ids = HashMap::new();
+    let change = domains
+        .categories
+        .stage_plan(|tree| {
+            let mut facts = if emptying { tree.empty() } else { Vec::new() };
+            facts.extend(plan_categories(tree, report, result)?);
+            facts.extend(plan_line_categories(tree, placed, result)?);
+            category_ids = tree
+                .categories()
+                .iter()
+                .map(|c| (category_name_key(&c.name), c.id.clone()))
+                .collect();
+            Ok(facts)
+        })
+        .await
+        .map_err(|error| failed("the categories cannot be planned", &error))?;
+    Ok((change, category_ids))
+}
+
+/// The payees planned: the payee export's, then those the transactions name, with the identity
+/// of each by the key of its name.
+async fn stage_payees<'a, A, C, P, T>(
+    domains: &Domains<'a, A, C, P, T>,
+    emptying: bool,
+    export: Vec<ExportPayee>,
+    filed: &[FiledTransaction],
+    placed: &[(AccountId, AccountExport)],
+    category_ids: &HashMap<String, CategoryId>,
+    result: &mut MigrationResult,
+) -> Result<(PayeesChange<'a, P, ()>, HashMap<String, PayeeId>), MigrationError>
+where
+    A: AccountsRepository,
+    C: CategoriesRepository,
+    P: PayeesRepository,
+    T: TransactionsRepository,
+{
+    let defaults = default_categories(&export, filed, category_ids);
+    let mut payee_ids = HashMap::new();
+    let change = domains
+        .payees
+        .stage_plan(|book| {
+            let mut facts = if emptying { book.empty() } else { Vec::new() };
+            facts.extend(plan_payees(book, export, &defaults, category_ids, result)?);
+            facts.extend(plan_transaction_payees(book, placed, result)?);
+            payee_ids = book
+                .payees()
+                .iter()
+                .map(|p| (payee_name_key(&p.name), p.id.clone()))
+                .collect();
+            Ok(facts)
+        })
+        .await
+        .map_err(|error| failed("the payees cannot be planned", &error))?;
+    Ok((change, payee_ids))
+}
+
+/// The transactions and the transfers planned, after Budgeo is emptied when `emptied` gives the
+/// language of the payment methods created anew; the moves left in no transfer.
+async fn stage_transactions<'a, A, C, P, T>(
+    domains: &Domains<'a, A, C, P, T>,
+    emptied: Option<Language>,
+    placed: &[(AccountId, AccountExport)],
+    category_ids: &HashMap<String, CategoryId>,
+    payee_ids: &HashMap<String, PayeeId>,
+    result: &mut MigrationResult,
+) -> Result<(TransactionsMigration<'a, T>, Unlinked), MigrationError>
+where
+    A: AccountsRepository,
+    C: CategoriesRepository,
+    P: PayeesRepository,
+    T: TransactionsRepository,
+{
+    let mut transactions = domains
+        .transactions
+        .stage_migration(emptied.map(|language| match language {
+            Language::Fr => TransactionsLanguage::Fr,
+            Language::En => TransactionsLanguage::En,
+        }))
+        .await
+        .map_err(|error| match error {
+            TransactionsError::HasTransactions { .. } => MigrationError::NotEmpty,
+            error => failed("the transactions cannot be read", &error),
+        })?;
+    let moves = bring_transactions(&mut transactions, placed, category_ids, payee_ids, result)
+        .map_err(|error| failed("the transactions cannot be planned", &error))?;
+    let unlinked = link_transfers(&mut transactions, &moves, result)
+        .map_err(|error| failed("the transfers cannot be planned", &error))?;
+    Ok((transactions, unlinked))
 }
 
 /// Migrates the account groups, the accounts, the category tree, the payees and the
