@@ -38,7 +38,8 @@ context/<domain>/  one bounded context per core domain of the spec (today: accou
                    categories, payees, transactions):
   domain/            its entities and their rules
   service.rs         what its commands do, using the domain and the repository
-  repository.rs      how it reads and writes the database
+  repository.rs      how it reads and writes the database (a folder, repository/, once it is
+                     split by what it keeps)
   api.rs             its commands
   error.rs           its errors
   mod.rs             its public surface
