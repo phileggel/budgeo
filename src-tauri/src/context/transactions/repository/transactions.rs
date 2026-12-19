@@ -157,6 +157,67 @@ impl SqliteTransactionsRepository {
             .collect())
     }
 
+    pub(super) async fn last_sequence(&self) -> Result<i64, TransactionsError> {
+        let row =
+            sqlx::query!(r#"SELECT COALESCE(MAX(sequence), 0) AS "last!: i64" FROM "transaction""#)
+                .fetch_one(&self.pool)
+                .await?;
+        Ok(row.last)
+    }
+
+    pub(super) async fn sums_later_than(
+        &self,
+        valued: &[(AccountId, Date, i64)],
+    ) -> Result<HashMap<AccountId, Amount>, TransactionsError> {
+        if valued.is_empty() {
+            return Ok(HashMap::new());
+        }
+        // One read for every account: they go in as one JSON list.
+        let valued = valued
+            .iter()
+            .map(|(account, date, sequence)| {
+                serde_json::json!([account.0, date.strftime("%Y-%m-%d").to_string(), sequence])
+            })
+            .collect::<serde_json::Value>()
+            .to_string();
+        let rows = sqlx::query!(
+            r#"SELECT t.account_id, SUM(t.amount) AS "sum!: i64"
+               FROM json_each(?) valued
+               JOIN "transaction" t ON t.account_id = valued.value ->> 0
+                AND (t.transaction_date > valued.value ->> 1
+                     OR (t.transaction_date = valued.value ->> 1
+                         AND t.sequence > valued.value ->> 2))
+               GROUP BY t.account_id"#,
+            valued,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (AccountId(row.account_id), Amount(row.sum)))
+            .collect())
+    }
+
+    pub(super) async fn holds_plain_transactions(
+        &self,
+        account: &AccountId,
+    ) -> Result<bool, TransactionsError> {
+        let row = sqlx::query!(
+            r#"SELECT EXISTS (
+                   SELECT 1 FROM "transaction" t
+                   WHERE t.account_id = ?
+                     AND NOT EXISTS (SELECT 1 FROM transfer
+                                     WHERE outgoing_transaction_id = t.transaction_id)
+                     AND NOT EXISTS (SELECT 1 FROM transfer
+                                     WHERE incoming_transaction_id = t.transaction_id)
+               ) AS "plain!: bool""#,
+            account.0,
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(row.plain)
+    }
+
     pub(super) async fn listed(
         &self,
         account: &AccountId,

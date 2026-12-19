@@ -17,6 +17,7 @@ import { isClosed } from "./presenter";
 import { type Open, useAccountsListActions } from "./useAccountsListActions";
 import { useAccountsListKeys } from "./useAccountsListKeys";
 import { useAccountsListSelection } from "./useAccountsListSelection";
+import { ValueDialog } from "./ValueDialog";
 
 /** ACV-560: under this width, in pixels, the view is narrow. */
 const NARROW = 1_050;
@@ -95,6 +96,17 @@ export function AccountsList({
         keys: [keyName.enter],
         choose: () => onOpen(account.account_id),
       },
+      // ACV-670: only an investment has a value.
+      ...(account.account_type === "investment"
+        ? [
+            {
+              id: "value",
+              label: t("accounts.menuValue"),
+              keys: [keyName.ctrl, "U"],
+              choose: () => setOpen({ kind: "value", account }),
+            },
+          ]
+        : []),
       "separator",
       {
         id: "change",
@@ -253,6 +265,9 @@ export function AccountsList({
             setOpen(null);
           }}
         />
+      )}
+      {open?.kind === "value" && (
+        <ValueDialog account={open.account} onClose={() => setOpen(null)} />
       )}
       {open?.kind === "close" && (
         <CloseDialog

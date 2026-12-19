@@ -11,7 +11,7 @@ use super::account_groups::AccountGroup;
 use super::banks_and_holders::{Bank, Holder};
 use super::read::{
     AccountGroupOverview, AccountGroupSummary, AccountLists, AccountOverview, AccountsOverview,
-    BankSummary, HolderSummary, Totals, TransactionSums,
+    BankSummary, HolderSummary, Totals, TransactionSums, ValuationOverview,
 };
 use super::rules::{clean_name, name_key};
 use super::values::{AccountGroupId, AccountId, Fact, HolderId};
@@ -156,8 +156,9 @@ impl AccountBook {
                 let mut total = Totals::default();
                 for account in accounts.iter().filter(|a| a.counts_in_totals()) {
                     let sums = sums_of(account);
-                    total.real_balance = total.real_balance + account.real_balance(&sums);
-                    total.bank_balance = total.bank_balance + account.bank_balance(&sums);
+                    let balances = account.balances(&sums);
+                    total.real_balance = total.real_balance + balances.real_balance;
+                    total.bank_balance = total.bank_balance + balances.bank_balance;
                 }
                 overall.real_balance = overall.real_balance + total.real_balance;
                 overall.bank_balance = overall.bank_balance + total.bank_balance;
@@ -219,6 +220,7 @@ impl AccountBook {
 }
 
 fn overview_of(account: &Account, sums: &TransactionSums) -> AccountOverview {
+    let balances = account.balances(sums);
     AccountOverview {
         account_id: account.id.clone(),
         name: account.name.clone(),
@@ -234,8 +236,17 @@ fn overview_of(account: &Account, sums: &TransactionSums) -> AccountOverview {
         overdraft_limit: account.overdraft_limit,
         left_out_of_totals: account.left_out_of_totals,
         account_state: account.account_state,
-        real_balance: account.real_balance(sums),
-        bank_balance: account.bank_balance(sums),
+        valuation: account
+            .valuation
+            .as_ref()
+            .map(|valuation| ValuationOverview {
+                amount: valuation.amount,
+                valuation_date: valuation.valuation_date,
+                has_later_transactions: sums.later_than_valuation.is_some(),
+                difference: balances.real_balance - balances.bank_balance,
+            }),
+        real_balance: balances.real_balance,
+        bank_balance: balances.bank_balance,
     }
 }
 

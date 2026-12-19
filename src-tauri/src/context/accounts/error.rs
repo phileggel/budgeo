@@ -3,7 +3,7 @@
 use serde::Serialize;
 use specta::Type;
 
-/// One refused value (ACC-020, ACC-170 to ACC-200, ACC-310).
+/// One refused value (ACC-020, ACC-165, ACC-170 to ACC-200, ACC-310, ACC-400).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum Refusal {
@@ -18,6 +18,12 @@ pub enum Refusal {
     AccountGroupUnknown,
     BankUnknown,
     HolderUnknown,
+    /// The account type investment for an account that holds a plain transaction (ACC-165).
+    HoldsPlainTransactions,
+    /// A valuation for an account of another account type (ACC-400).
+    NotAnInvestment,
+    /// ACC-400.
+    NegativeValuation,
 }
 
 /// What a reference names (ACC-310).

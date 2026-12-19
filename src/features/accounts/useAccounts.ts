@@ -11,7 +11,13 @@ import type {
 } from "../../bindings";
 import { queryKeys } from "../../infra/queries";
 import { accountsGateway } from "./gateway";
-import { type AccountField, accountRefusals, type ListKind, listFailure } from "./presenter";
+import {
+  type AccountField,
+  accountRefusals,
+  type ListKind,
+  listFailure,
+  valueRefusal,
+} from "./presenter";
 
 export type AccountsState =
   | { status: "loading" }
@@ -144,6 +150,36 @@ export function useAccountSave() {
     } catch (error) {
       return { saved: false, refusals: accountRefusals(error as AccountsError) };
     }
+  };
+}
+
+/** What saving an investment account's value says: its message key when refused, or a failure. */
+export type ValueSaveResult = { saved: true } | { saved: false; refusal: string | null };
+
+/** Gives an investment account a value, or removes the one it has (ACV-590, ACV-600). */
+export function useValueWrites() {
+  const set = useMutation({
+    mutationFn: (args: { id: string; amount: number; date: string }) =>
+      accountsGateway.setValuation(args.id, args.amount, args.date),
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => accountsGateway.removeValuation(id),
+  });
+  const result = (run: Promise<unknown>): Promise<ValueSaveResult> =>
+    run.then(
+      () => ({ saved: true as const }),
+      (error) => ({ saved: false as const, refusal: valueRefusal(error as AccountsError) }),
+    );
+  return {
+    save: (id: string, amount: number, date: string) =>
+      result(set.mutateAsync({ id, amount, date })),
+    remove: (id: string) => result(remove.mutateAsync(id)),
+    /** The refusal of a value whose date cannot be read, saving nothing (UXC-190). */
+    check: (id: string, amount: number): Promise<string | null> =>
+      accountsGateway.checkValuation(id, amount).then(
+        () => null,
+        (error) => valueRefusal(error as AccountsError),
+      ),
   };
 }
 

@@ -26,6 +26,8 @@ chosen independently of the glossary.
 | account number       | The bank's identifier of an account, an IBAN for example.                                                                                                            |
 | opening date         | The date at which an account's opening balance holds.                                                                                                                |
 | overdraft limit      | How far below zero the bank lets an account go.                                                                                                                      |
+| valuation            | What an investment account is worth at a date, as the owner typed it: an amount and that date. An account has one at most.                                           |
+| paid-in amount       | What the owner has put into an investment account, less what they took out. Its derivation is a core rule.                                                           |
 | left out of totals   | Said of an account the owner keeps out of the account group total and the overall total.                                                                             |
 | account details      | An account's account type, bank, holders, account number, note and overdraft limit.                                                                                  |
 | account count        | The number of accounts, open or closed, that an account group holds, or that refer to a bank or have a holder. Its derivation is a core rule.                        |

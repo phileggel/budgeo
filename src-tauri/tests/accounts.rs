@@ -117,7 +117,7 @@ async fn test_acc380_refused_change_leaves_the_stored_account_as_it_was() {
         overdraft_limit: None,
         left_out_of_totals: false,
     };
-    let refused = accounts.change_account(&id, values).await;
+    let refused = accounts.change_account(&id, values, false).await;
     assert_eq!(
         refused,
         Err(AccountsError::Refused {
@@ -217,13 +217,16 @@ async fn test_uxc190_checked_values_are_neither_stored_nor_published() {
         overdraft_limit: None,
         left_out_of_totals: false,
     };
-    assert_eq!(accounts.check_account(None, values.clone()).await, Ok(()));
+    assert_eq!(
+        accounts.check_account(None, values.clone(), false).await,
+        Ok(())
+    );
     let refused = AccountValues {
         name: " ".to_owned(),
         ..values
     };
     assert!(matches!(
-        accounts.check_account(None, refused).await,
+        accounts.check_account(None, refused, false).await,
         Err(AccountsError::Refused { .. })
     ));
     let overview = accounts.accounts(&Default::default()).await.unwrap();

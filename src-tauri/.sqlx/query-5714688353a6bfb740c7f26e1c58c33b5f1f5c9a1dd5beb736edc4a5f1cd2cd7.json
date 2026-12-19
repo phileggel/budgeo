@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (\n                   SELECT 1 FROM \"transaction\" t\n                   WHERE t.account_id = ?\n                     AND NOT EXISTS (SELECT 1 FROM transfer\n                                     WHERE outgoing_transaction_id = t.transaction_id)\n                     AND NOT EXISTS (SELECT 1 FROM transfer\n                                     WHERE incoming_transaction_id = t.transaction_id)\n               ) AS \"plain!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "plain!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5714688353a6bfb740c7f26e1c58c33b5f1f5c9a1dd5beb736edc4a5f1cd2cd7"
+}

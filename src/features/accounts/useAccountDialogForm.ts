@@ -45,6 +45,9 @@ export function useAccountDialogForm({
   const [errors, setErrors] = useState<Errors>({});
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  // ACV-700: whether the owner is asked before the value is erased.
+  const [asking, setAsking] = useState(false);
+  const investment = type === "investment";
   const form = useRef<HTMLDivElement>(null);
   // UXC-190: the focus goes to the first refused field.
   useEffect(() => {
@@ -67,18 +70,27 @@ export function useAccountDialogForm({
     touch("holder_ids");
   }
 
-  async function submit() {
+  /** ACV-610, ACV-680: the fields change with the type; what was typed in each stays. */
+  function changeType(next: AccountType) {
+    setType(next);
+    touch("account_type");
+    touch("overdraft_limit");
+  }
+
+  /** `erasing`: the owner agreed to lose the value (ACV-710). */
+  async function submit(erasing = false) {
     // One save at a time: a second Ctrl+Enter while saving does nothing.
     if (saving) return;
+    setAsking(false);
     setSaving(true);
     try {
-      await save();
+      await save(erasing);
     } finally {
       setSaving(false);
     }
   }
 
-  async function save() {
+  async function save(erasing: boolean) {
     const found: Errors = {};
     const balance = readAmount(openingBalance);
     if ("problem" in balance) {
@@ -86,7 +98,8 @@ export function useAccountDialogForm({
         balance.problem === "fraction" ? "common.amountFraction" : "common.amountUnreadable",
       );
     }
-    const limit = overdraft.trim() === "" ? null : readAmount(overdraft);
+    // ACV-660: an investment's dialog offers no overdraft limit.
+    const limit = investment || overdraft.trim() === "" ? null : readAmount(overdraft);
     if (limit && "problem" in limit) {
       found.overdraft_limit = t(
         limit.problem === "fraction" ? "common.amountFraction" : "common.amountUnreadable",
@@ -112,25 +125,30 @@ export function useAccountDialogForm({
       left_out_of_totals: leftOut,
     };
     if (Object.keys(found).length > 0) {
-      const refused = await checkAccount(account?.account_id, values);
-      const next: Errors = {};
-      for (const [field, key] of Object.entries(refused)) next[field as AccountField] = t(key);
-      setErrors({ ...next, ...found });
-      setFailed(false);
-      return;
+      return showRefusals(await checkAccount(account?.account_id, values), found);
+    }
+    // ACV-700: asked once nothing is refused, so that the answer is what is saved.
+    if (account?.valuation && !investment && !erasing) {
+      const refused = await checkAccount(account.account_id, values);
+      if (Object.keys(refused).length === 0) return setAsking(true);
+      return showRefusals(refused);
     }
     const result = await saveAccount(account?.account_id, values);
     if (result.saved) {
       onDone(result.created);
     } else if (result.refusals) {
-      const next: Errors = {};
-      for (const [field, key] of Object.entries(result.refusals))
-        next[field as AccountField] = t(key);
-      setErrors(next);
-      setFailed(false);
+      showRefusals(result.refusals);
     } else {
       setFailed(true);
     }
+  }
+
+  /** The core's refusals, under the messages `found` here (UXC-190). */
+  function showRefusals(refused: Errors, found: Errors = {}) {
+    const next: Errors = {};
+    for (const [field, key] of Object.entries(refused)) next[field as AccountField] = t(key);
+    setErrors({ ...next, ...found });
+    setFailed(false);
   }
 
   return {
@@ -140,7 +158,8 @@ export function useAccountDialogForm({
     group,
     setGroup,
     type,
-    setType,
+    changeType,
+    investment,
     bank,
     setBank,
     holders,
@@ -163,5 +182,7 @@ export function useAccountDialogForm({
     touch,
     changeHolders,
     submit,
+    asking,
+    stopAsking: () => setAsking(false),
   };
 }

@@ -6,8 +6,8 @@ use jiff::civil::Date;
 use tokio::sync::{Mutex, MutexGuard};
 
 use super::domain::{
-    AccountBook, AccountGroupId, AccountId, AccountLists, AccountValues, AccountsOverview, Amount,
-    BankId, Fact, HolderId, Language, NewAccount, Outcome, TransactionSums,
+    Account, AccountBook, AccountGroupId, AccountId, AccountLists, AccountValues, AccountsOverview,
+    Amount, BankId, Fact, HolderId, Language, NewAccount, Outcome, TransactionSums, Valuation,
 };
 use super::error::AccountsError;
 use super::repository::AccountsRepository;
@@ -123,9 +123,15 @@ impl<R: AccountsRepository> AccountsService<R> {
         Ok(self.repository.load().await?.overview(sums))
     }
 
-    /// An account's opening balance (TRX-050); an unknown account is refused (ACC-310).
-    pub async fn opening_balance(&self, id: &AccountId) -> Result<Amount, AccountsError> {
-        self.repository.load().await?.opening_balance(id)
+    /// An account, with its opening balance (TRX-050) and its valuation; an unknown one is
+    /// refused (ACC-310).
+    pub async fn account(&self, id: &AccountId) -> Result<Account, AccountsError> {
+        Ok(self.repository.load().await?.known_account(id)?.clone())
+    }
+
+    /// Every valuation, with its account (ACC-400).
+    pub async fn valuations(&self) -> Result<Vec<(AccountId, Valuation)>, AccountsError> {
+        Ok(self.repository.load().await?.valuations())
     }
 
     pub async fn lists(&self) -> Result<AccountLists, AccountsError> {
@@ -185,17 +191,56 @@ impl<R: AccountsRepository> AccountsService<R> {
     }
 
     /// UXC-190: an account's values checked as creating it or changing it would; nothing is
-    /// saved or published.
+    /// saved or published. The use case `account_balances` says whether the account holds a
+    /// plain transaction (ACC-165), here and in `change_account`.
     pub async fn check_account(
         &self,
         id: Option<&AccountId>,
         values: AccountValues,
+        holds_plain_transactions: bool,
     ) -> Result<(), AccountsError> {
-        self.repository.load().await?.check_account(id, values)
+        self.repository
+            .load()
+            .await?
+            .check_account(id, values, holds_plain_transactions)
     }
 
-    pub async fn change_account(&self, id: &AccountId, values: AccountValues) -> Outcome<()> {
-        self.change(|book| book.change_account(id, values), |_| Some(id.clone()))
+    pub async fn change_account(
+        &self,
+        id: &AccountId,
+        values: AccountValues,
+        holds_plain_transactions: bool,
+    ) -> Outcome<()> {
+        self.change(
+            |book| book.change_account(id, values, holds_plain_transactions),
+            |_| Some(id.clone()),
+        )
+        .await
+    }
+
+    /// UXC-190: a valuation's amount checked as `set_valuation` would; nothing is saved or
+    /// published.
+    pub async fn check_valuation(
+        &self,
+        id: &AccountId,
+        amount: Amount,
+    ) -> Result<(), AccountsError> {
+        self.repository.load().await?.check_valuation(id, amount)
+    }
+
+    /// ACC-400, `valuation` with where the transactions stand (the use case
+    /// `account_balances`).
+    pub async fn set_valuation(&self, id: &AccountId, valuation: Valuation) -> Outcome<()> {
+        self.change(
+            |book| book.set_valuation(id, valuation),
+            |_| Some(id.clone()),
+        )
+        .await
+    }
+
+    /// ACC-410.
+    pub async fn remove_valuation(&self, id: &AccountId) -> Outcome<()> {
+        self.change(|book| book.remove_valuation(id), |_| Some(id.clone()))
             .await
     }
 

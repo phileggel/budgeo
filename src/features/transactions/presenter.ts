@@ -1,5 +1,6 @@
 import type {
   AccountId,
+  AccountOverview,
   AccountsOverview,
   AccountTransaction,
   CategoryId,
@@ -9,6 +10,7 @@ import type {
   PaymentMethodSummary,
   TransactionStatus,
   TransferSide,
+  ValuationOverview,
 } from "../../bindings";
 import { shownCents } from "../../ui/amounts";
 import { joinedPath } from "../../ui/text";
@@ -146,10 +148,10 @@ export function transactionRows(
 export function accountHeading(
   overview: AccountsOverview | undefined,
   accountId: AccountId,
-): { name: string; group: string } | null {
+): { name: string; group: string; account: AccountOverview } | null {
   for (const group of overview?.account_groups ?? []) {
     const account = group.accounts.find((a) => a.account_id === accountId);
-    if (account) return { name: account.name, group: group.name };
+    if (account) return { name: account.name, group: group.name, account };
   }
   return null;
 }
@@ -232,4 +234,18 @@ export function shownRows(
     if (x === "" || y === "") return (x === "" ? 1 : 0) - (y === "" ? 1 : 0) || byOrder(a, b);
     return direction * collator.compare(x, y) || byOrder(a, b);
   });
+}
+
+/** How an investment account's real balance is named (TRV-360). */
+export function valueLabel(
+  valuation: ValuationOverview | null | undefined,
+  shownDate: (date: string) => string,
+): { key: string; values: { date?: string } } {
+  if (!valuation) return { key: "transactions.valueNone", values: {} };
+  return {
+    key: valuation.has_later_transactions
+      ? "transactions.valueOnThenTransfers"
+      : "transactions.valueOn",
+    values: { date: shownDate(valuation.valuation_date) },
+  };
 }

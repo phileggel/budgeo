@@ -8,6 +8,7 @@ export type Open =
   | { kind: "new" }
   | { kind: "edit"; account: AccountOverview }
   | { kind: "close"; account: AccountOverview }
+  | { kind: "value"; account: AccountOverview }
   | { kind: "lists" }
   | { kind: "menu"; account: AccountOverview; at: { x: number; y: number } }
   | null;

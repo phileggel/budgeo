@@ -43,7 +43,7 @@ function Window({ navigation = false }: { navigation?: boolean }) {
     <>
       <KeyboardHelp />
       {navigation && <Navigation shown="accounts" onShow={onShow} />}
-      <TransactionsView accountId="a1" onBack={onBack} />
+      <TransactionsView accountId="a1" onBack={onBack} onValue={() => {}} />
     </>
   );
 }

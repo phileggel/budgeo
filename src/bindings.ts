@@ -45,6 +45,7 @@ export type AccountOverview = {
 	overdraft_limit?: Amount | null,
 	left_out_of_totals: boolean,
 	account_state: AccountState,
+	valuation?: ValuationOverview | null,
 	real_balance: Amount,
 	bank_balance: Amount,
 };
@@ -251,7 +252,7 @@ export type DownloadProgress = {
 export type EntityKind = "account_group" | "bank" | "holder" | "account";
 
 /**  A fact a rule records. It is not stored: it names the change (the contract's Events). */
-export type Fact = "account_group_created" | "account_group_renamed" | "account_groups_reordered" | "account_group_deleted" | "bank_created" | "bank_renamed" | "bank_deleted" | "holder_created" | "holder_renamed" | "holder_deleted" | "account_created" | "account_renamed" | "account_moved" | "accounts_reordered" | "opening_balance_changed" | "opening_date_changed" | "account_details_changed" | "account_left_out_of_totals" | "account_counted_in_totals" | "account_closed" | "account_reopened" | 
+export type Fact = "account_group_created" | "account_group_renamed" | "account_groups_reordered" | "account_group_deleted" | "bank_created" | "bank_renamed" | "bank_deleted" | "holder_created" | "holder_renamed" | "holder_deleted" | "account_created" | "account_renamed" | "account_moved" | "accounts_reordered" | "opening_balance_changed" | "opening_date_changed" | "account_details_changed" | "account_left_out_of_totals" | "account_counted_in_totals" | "account_closed" | "account_reopened" | "valuation_changed" | "valuation_removed" | 
 /**  IMP-016: recorded by each domain, which then holds nothing the owner made. */
 "budgeo_emptied";
 
@@ -511,8 +512,14 @@ export type PreviewMove = {
 	note?: string | null,
 };
 
-/**  One refused value (ACC-020, ACC-170 to ACC-200, ACC-310). */
-export type Refusal = "name_empty" | "name_too_long" | "name_taken" | "account_number_too_long" | "account_number_taken" | "note_too_long" | "negative_overdraft_limit" | "holder_repeated" | "account_group_unknown" | "bank_unknown" | "holder_unknown";
+/**  One refused value (ACC-020, ACC-165, ACC-170 to ACC-200, ACC-310, ACC-400). */
+export type Refusal = "name_empty" | "name_too_long" | "name_taken" | "account_number_too_long" | "account_number_taken" | "note_too_long" | "negative_overdraft_limit" | "holder_repeated" | "account_group_unknown" | "bank_unknown" | "holder_unknown" | 
+/**  The account type investment for an account that holds a plain transaction (ACC-165). */
+"holds_plain_transactions" | 
+/**  A valuation for an account of another account type (ACC-400). */
+"not_an_investment" | 
+/**  ACC-400. */
+"negative_valuation";
 
 /**  The real balance and the bank balance of a set of accounts. */
 export type Totals = {
@@ -586,3 +593,16 @@ export type TransactionsError =
 
 /**  The side of a transfer a transaction is on (TRX-260). */
 export type TransferSide = "outgoing" | "incoming";
+
+/**  An investment account's valuation as the overview shows it (ACC-400). */
+export type ValuationOverview = {
+	amount: Amount,
+	valuation_date: string,
+	/**
+	 *  Whether a transaction is later than the valuation, which the real balance adds to it
+	 *  (ACC-330).
+	 */
+	has_later_transactions: boolean,
+	/**  The real balance less the paid-in amount (ACC-325, ACC-330). */
+	difference: Amount,
+};

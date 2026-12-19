@@ -8,7 +8,7 @@ use sqlx::SqlitePool;
 
 use super::domain::{
     Account, AccountBook, AccountGroup, AccountGroupId, AccountId, AccountState, AccountType,
-    AccountValues, Amount, Bank, BankId, Holder, HolderId, Unrestorable,
+    AccountValues, Amount, Bank, BankId, Holder, HolderId, Unrestorable, Valuation,
 };
 use super::error::AccountsError;
 use crate::logging;
@@ -199,7 +199,32 @@ async fn keep_accounts(
             .execute(work.connection())
             .await?;
         }
+        keep_valuation(work, account).await?;
     }
+    Ok(())
+}
+
+/// Writes the valuation an account has, or removes the one it no longer has (ACC-400, ACC-410).
+async fn keep_valuation(work: &mut UnitOfWork, account: &Account) -> Result<(), AccountsError> {
+    let Some(valuation) = &account.valuation else {
+        sqlx::query!("DELETE FROM valuation WHERE account_id = ?", account.id.0)
+            .execute(work.connection())
+            .await?;
+        return Ok(());
+    };
+    let valuation_date = valuation.valuation_date.strftime("%Y-%m-%d").to_string();
+    sqlx::query!(
+        "INSERT INTO valuation (account_id, amount, valuation_date, last_sequence)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT (account_id) DO UPDATE SET amount = excluded.amount,
+             valuation_date = excluded.valuation_date, last_sequence = excluded.last_sequence",
+        account.id.0,
+        valuation.amount.0,
+        valuation_date,
+        valuation.last_sequence(),
+    )
+    .execute(work.connection())
+    .await?;
     Ok(())
 }
 
@@ -284,6 +309,20 @@ impl AccountsRepository for SqliteAccountsRepository {
                 .or_default()
                 .push(HolderId(row.holder_id));
         }
+        let mut valuation_of: HashMap<String, Valuation> = HashMap::new();
+        for row in
+            sqlx::query!("SELECT account_id, amount, valuation_date, last_sequence FROM valuation")
+                .fetch_all(&mut *connection)
+                .await?
+        {
+            let valuation = Valuation::restore(
+                Amount(row.amount),
+                Date::strptime("%Y-%m-%d", &row.valuation_date)
+                    .map_err(|_| corrupt("valuation.valuation_date"))?,
+                row.last_sequence,
+            );
+            valuation_of.insert(row.account_id, valuation);
+        }
         // Nothing relies on this order: the overview sorts account groups and accounts by their
         // positions (`domain/book.rs`); the order only keeps each load the same.
         let accounts = sqlx::query!(
@@ -311,12 +350,14 @@ impl AccountsRepository for SqliteAccountsRepository {
                 overdraft_limit: row.overdraft_limit.map(Amount),
                 left_out_of_totals: row.left_out_of_totals != 0,
             };
+            let valuation = valuation_of.remove(&row.account_id);
             Ok(Account::restore(
                 AccountId(row.account_id),
                 position(row.position, "account.position")?,
                 AccountState::from_code(&row.account_state)
                     .ok_or_else(|| corrupt("account.account_state"))?,
                 values,
+                valuation,
             )?)
         })
         .collect::<Result<Vec<_>, AccountsError>>()?;

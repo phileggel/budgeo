@@ -150,7 +150,24 @@
     "paymentMethodInUse_one": "“{{name}}” cannot be deleted: 1 transaction uses it.",
     "paymentMethodInUse_other": "“{{name}}” cannot be deleted: {{count}} transactions use it.",
     "transactionCount_one": "{{count}} transaction",
-    "transactionCount_other": "{{count}} transactions"
+    "transactionCount_other": "{{count}} transactions",
+    "menuValue": "Value…",
+    "shortcutValue": "Type the investment's value",
+    "valueOn": "value on {{date}}",
+    "valueOnThenTransfers": "value on {{date}}, and transfers since",
+    "valueNone": "no value yet",
+    "paidIn": "paid in",
+    "valueTitle": "Value of “{{name}}”",
+    "fieldValue": "Value",
+    "fieldValueDate": "On",
+    "valueText": "Paid in so far: <paidIn/>. The new value replaces the former one; leave the field empty to keep none.",
+    "negativeValue": "The value cannot be negative.",
+    "fieldAlreadyPaidIn": "Already paid in",
+    "investmentHint": "An investment only receives transfers. Its holdings stay in your portfolio software; here, you only type its value.",
+    "holdsPlainTransactions": "This account holds expenses or income: it cannot be an investment.",
+    "valueLostTitle": "Erase the value of “{{name}}”?",
+    "valueLostText": "Its value of <amount/> on {{date}} will be erased: only an investment has one.",
+    "changeType": "Change the type"
   },
   "categories": {
     "title": "Categories",
@@ -330,6 +347,14 @@
     "split_one": "Split · {{count}} line",
     "split_other": "Split · {{count}} lines",
     "transferTo": "Transfer to {{account}}",
-    "transferFrom": "Transfer from {{account}}"
+    "transferFrom": "Transfer from {{account}}",
+    "paidIn": "Paid in",
+    "valueOn": "Value on {{date}}",
+    "valueOnThenTransfers": "Value on {{date}}, and transfers since",
+    "valueNone": "Value, not typed yet",
+    "difference": "Difference with the amount paid in: <difference/>",
+    "noValue": "With no value typed, the investment is worth what is paid into it. Type the value read in your portfolio software.",
+    "updateValue": "Update the value…",
+    "typeValue": "Type the value…"
   }
 }

@@ -1,17 +1,26 @@
 import { ChevronLeft } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { AccountId } from "../../bindings";
+import type { AccountId, AccountOverview } from "../../bindings";
 import { Amount } from "../../ui/Amount";
 import { Band } from "../../ui/Band";
 import { Button } from "../../ui/Button";
 import { useDialogOpen } from "../../ui/Dialog";
+import { dateFormatter } from "../../ui/dates";
 import { PlainButton } from "../../ui/PlainButton";
 import { useShortcuts } from "../../ui/shortcuts";
 import { useElementSize } from "../../ui/useElementSize";
 import { FilterBar } from "./FilterBar";
 import { readFilters, START_FILTERS } from "./filters";
-import { NARROW_WIDTH, nextSort, SORT_COLUMNS, START_SORT, shownRows } from "./presenter";
+import { InvestmentSummary } from "./InvestmentSummary";
+import {
+  NARROW_WIDTH,
+  nextSort,
+  SORT_COLUMNS,
+  START_SORT,
+  shownRows,
+  valueLabel,
+} from "./presenter";
 import { TransactionsList } from "./TransactionsList";
 import { useTransactions } from "./useTransactions";
 
@@ -20,14 +29,16 @@ import { useTransactions } from "./useTransactions";
  * loading to the list, filtered and sorted for the time the view shows them (TRV-090 to
  * TRV-230): the filters and the sort change nothing in the core, and start again each time the
  * view opens (TRV-140, TRV-150). Escape, or "‹ Accounts", goes back to the view `accounts`
- * (TRV-020).
+ * (TRV-020). `onValue` opens the value dialog of an investment account (TRV-330).
  */
 export function TransactionsView({
   accountId,
   onBack,
+  onValue,
 }: {
   accountId: AccountId;
   onBack: () => void;
+  onValue: (account: AccountOverview) => void;
 }) {
   const { t, i18n } = useTranslation();
   const { heading, state, reload } = useTransactions(accountId);
@@ -65,6 +76,11 @@ export function TransactionsView({
 
   // The balances show with the list, as the mock shows them.
   const list = state.status === "ready" && !retrying && state.rows.length > 0 ? state : null;
+  // TRV-360: an investment account's amounts and their action show in every state it is read in.
+  const investment =
+    state.status === "ready" && !retrying && heading?.account.account_type === "investment"
+      ? heading.account
+      : null;
   const clear = () => setFilters(START_FILTERS);
   const leave = () => document.getElementById("transactions-list")?.focus();
 
@@ -93,6 +109,19 @@ export function TransactionsView({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [dialogOpen, listed, narrow]);
+  // TRV-330: Ctrl+U, from a filter too (TRV-230).
+  useEffect(() => {
+    if (dialogOpen || !investment) return;
+    const account = investment;
+    function onKey(event: KeyboardEvent) {
+      if (event.defaultPrevented || !event.ctrlKey || event.altKey) return;
+      if (event.key.toLowerCase() !== "u") return;
+      event.preventDefault();
+      onValue(account);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [dialogOpen, investment, onValue]);
   // KSV-030: the view's keys in the order of its spec, then the common frontend spec's that act here.
   useShortcuts({
     title: t("transactions.title"),
@@ -108,9 +137,34 @@ export function TransactionsView({
             { keys: [t("common.keyAlt"), "1…7"], label: t("transactions.shortcutSort") },
           ]
         : []),
+      ...(investment
+        ? [
+            {
+              keys: [t("common.keyCtrl"), "U"],
+              label: t(
+                investment.valuation ? "transactions.updateValue" : "transactions.typeValue",
+              ),
+            },
+          ]
+        : []),
     ],
     shared: list ? [{ keys: ["↑", "↓"], label: t("transactions.shortcutSelect") }] : [],
   });
+
+  const value = investment && valueLabel(investment.valuation, dateFormatter(i18n.language));
+  const balances = investment
+    ? {
+        bankLabel: t("transactions.paidIn"),
+        bank: investment.bank_balance,
+        realLabel: value ? t(value.key, value.values) : "",
+        real: investment.real_balance,
+      }
+    : list && {
+        bankLabel: t("transactions.bankBalance"),
+        bank: list.bankBalance,
+        realLabel: t("transactions.realBalance"),
+        real: list.realBalance,
+      };
 
   let body: ReactNode;
   if (state.status === "loading" || retrying) {
@@ -187,21 +241,21 @@ export function TransactionsView({
         // Never empty: the view's name until the account's is read (#98).
         title={heading?.name ?? t("transactions.title")}
         balances={
-          list
+          balances
             ? [
                 {
-                  label: t("transactions.bankBalance"),
+                  label: balances.bankLabel,
                   amount: (
                     <span id="transactions-bank-balance">
-                      <Amount amount={list.bankBalance} kind="balance" />
+                      <Amount amount={balances.bank} kind="balance" />
                     </span>
                   ),
                 },
                 {
-                  label: t("transactions.realBalance"),
+                  label: balances.realLabel,
                   amount: (
                     <span id="transactions-real-balance">
-                      <Amount amount={list.realBalance} kind="balance" />
+                      <Amount amount={balances.real} kind="balance" />
                     </span>
                   ),
                   main: true,
@@ -210,6 +264,12 @@ export function TransactionsView({
             : []
         }
       />
+      {investment && (
+        <InvestmentSummary
+          valuation={investment.valuation ?? null}
+          onValue={() => onValue(investment)}
+        />
+      )}
       {body}
     </section>
   );

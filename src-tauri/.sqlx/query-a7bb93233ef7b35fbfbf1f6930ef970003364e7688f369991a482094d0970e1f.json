@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO valuation (account_id, amount, valuation_date, last_sequence)\n         VALUES (?, ?, ?, ?)\n         ON CONFLICT (account_id) DO UPDATE SET amount = excluded.amount,\n             valuation_date = excluded.valuation_date, last_sequence = excluded.last_sequence",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "a7bb93233ef7b35fbfbf1f6930ef970003364e7688f369991a482094d0970e1f"
+}

@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT t.account_id, SUM(t.amount) AS \"sum!: i64\"\n               FROM json_each(?) valued\n               JOIN \"transaction\" t ON t.account_id = valued.value ->> 0\n                AND (t.transaction_date > valued.value ->> 1\n                     OR (t.transaction_date = valued.value ->> 1\n                         AND t.sequence > valued.value ->> 2))\n               GROUP BY t.account_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "account_id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "transaction",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "name": "sum!: i64",
+        "ordinal": 1,
+        "type_info": "Null",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "e2eca12f1a5cbeb929701f0de60f59fd76fb09b743bdcc92e7a78a88a5a7d650"
+}

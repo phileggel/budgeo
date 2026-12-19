@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import type { AccountId } from "../../bindings";
+import type { AccountId, AccountOverview } from "../../bindings";
 import { queryKeys } from "../../infra/queries";
 import { transactionsGateway } from "./gateway";
 import { accountHeading, type TransactionRow, transactionRows } from "./presenter";
@@ -18,7 +18,7 @@ export type TransactionsState =
  * asking (TRV-080).
  */
 export function useTransactions(accountId: AccountId): {
-  heading: { name: string; group: string } | null;
+  heading: { name: string; group: string; account: AccountOverview } | null;
   state: TransactionsState;
   reload: () => Promise<void>;
 } {

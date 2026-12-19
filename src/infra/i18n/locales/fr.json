@@ -150,7 +150,24 @@
     "paymentMethodInUse_one": "Impossible de supprimer « {{name}} » : {{count}} transaction l'utilise.",
     "paymentMethodInUse_other": "Impossible de supprimer « {{name}} » : {{count}} transactions l'utilisent.",
     "transactionCount_one": "{{count}} transaction",
-    "transactionCount_other": "{{count}} transactions"
+    "transactionCount_other": "{{count}} transactions",
+    "menuValue": "Valeur…",
+    "shortcutValue": "Saisir la valeur du placement",
+    "valueOn": "valeur au {{date}}",
+    "valueOnThenTransfers": "valeur au {{date}}, et virements depuis",
+    "valueNone": "valeur non saisie",
+    "paidIn": "versé",
+    "valueTitle": "Valeur de « {{name}} »",
+    "fieldValue": "Valeur",
+    "fieldValueDate": "Au",
+    "valueText": "Versé à ce jour : <paidIn/>. La nouvelle valeur remplace la précédente ; laissez le champ vide pour n'en garder aucune.",
+    "negativeValue": "La valeur ne peut pas être négative.",
+    "fieldAlreadyPaidIn": "Déjà versé",
+    "investmentHint": "Un placement ne reçoit que des virements. Ses titres restent dans votre logiciel de portefeuille ; ici, vous saisissez seulement sa valeur.",
+    "holdsPlainTransactions": "Ce compte contient des dépenses ou des revenus : il ne peut pas être un placement.",
+    "valueLostTitle": "Effacer la valeur de « {{name}} » ?",
+    "valueLostText": "Sa valeur de <amount/> au {{date}} sera effacée : seul un placement en a une.",
+    "changeType": "Changer le type"
   },
   "categories": {
     "title": "Catégories",
@@ -330,6 +347,14 @@
     "split_one": "Ventilée · {{count}} ligne",
     "split_other": "Ventilée · {{count}} lignes",
     "transferTo": "Virement vers {{account}}",
-    "transferFrom": "Virement de {{account}}"
+    "transferFrom": "Virement de {{account}}",
+    "paidIn": "Versé",
+    "valueOn": "Valeur au {{date}}",
+    "valueOnThenTransfers": "Valeur au {{date}}, et virements depuis",
+    "valueNone": "Valeur, pas encore saisie",
+    "difference": "Écart avec le versé : <difference/>",
+    "noValue": "Sans valeur saisie, le placement vaut ce qui y est versé. Saisissez la valeur lue dans votre logiciel de portefeuille.",
+    "updateValue": "Mettre à jour la valeur…",
+    "typeValue": "Saisir la valeur…"
   }
 }

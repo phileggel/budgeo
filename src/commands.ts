@@ -17,6 +17,7 @@ import type {
   AccountsOverview,
   AccountTransactions,
   AccountValues,
+  Amount,
   AppInfo,
   BankId,
   CategoryId,
@@ -91,6 +92,12 @@ export const commands = {
     invoke("close_account", { account_id: accountId }),
   reopenAccount: (accountId: AccountId): Promise<null> =>
     invoke("reopen_account", { account_id: accountId }),
+  setValuation: (accountId: AccountId, amount: Amount, valuationDate: string): Promise<null> =>
+    invoke("set_valuation", { account_id: accountId, amount, valuation_date: valuationDate }),
+  checkValuation: (accountId: AccountId, amount: Amount): Promise<null> =>
+    invoke("check_valuation", { account_id: accountId, amount }),
+  removeValuation: (accountId: AccountId): Promise<null> =>
+    invoke("remove_valuation", { account_id: accountId }),
   getCategories: (): Promise<CategoryNode[]> => invoke("get_categories"),
   createCategory: (name: string, place: Place): Promise<CategoryId> =>
     invoke("create_category", { name, place }),

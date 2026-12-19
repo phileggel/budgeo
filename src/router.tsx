@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
-import type { AccountId } from "./bindings";
+import type { AccountId, AccountOverview } from "./bindings";
 import { AccountsView } from "./features/accounts/AccountsView";
+import { ValueDialog } from "./features/accounts/ValueDialog";
 import { CategoriesView } from "./features/categories/CategoriesView";
 import { PayeesView } from "./features/payees/PayeesView";
 import { TransactionsView } from "./features/transactions/TransactionsView";
@@ -20,6 +21,8 @@ type Shown =
  */
 export function Router() {
   const [shown, setShown] = useState<Shown>({ view: "accounts" });
+  // TRV-330: the value dialog of the view `accounts`, over an account's transactions (FE-3).
+  const [valued, setValued] = useState<AccountOverview | null>(null);
   // SHV-200: on the view already shown, the navigation changes nothing; from an account's
   // transactions, Accounts shows the view `accounts` as it opens (TRV-030).
   const show = useCallback(
@@ -38,8 +41,10 @@ export function Router() {
         <TransactionsView
           accountId={shown.accountId}
           onBack={() => setShown({ view: "accounts", cameFrom: shown.accountId })}
+          onValue={setValued}
         />
       )}
+      {valued && <ValueDialog account={valued} onClose={() => setValued(null)} />}
       {shown.view === "categories" && <CategoriesView />}
       {shown.view === "payees" && <PayeesView />}
     </Shell>

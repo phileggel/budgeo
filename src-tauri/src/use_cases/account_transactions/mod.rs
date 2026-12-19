@@ -1,6 +1,6 @@
 //! An account's transactions (`core/transactions.md`, TRX-080), through the accounts and
 //! transactions contexts' public surfaces: the accounts domain checks that the account exists
-//! (ACC-310) and gives its opening balance and its balances (ACC-330, ACC-340); the
+//! (ACC-310) and gives its opening balance and its balances (ACC-325 to ACC-340); the
 //! transactions domain gives its transactions in transaction order with their running balances
 //! (TRX-040, TRX-050). What the window reads carries the identities and the amounts of the
 //! domains that own them.
@@ -11,7 +11,7 @@ use jiff::civil::Date;
 use serde::Serialize;
 use specta::Type;
 
-use crate::context::accounts::domain::{AccountId, Amount, Totals, TransactionSums};
+use crate::context::accounts::domain::{AccountId, Amount, TransactionSums};
 use crate::context::accounts::error::AccountsError;
 use crate::context::accounts::repository::AccountsRepository;
 use crate::context::accounts::service::AccountsService;
@@ -107,38 +107,47 @@ fn listed(listed: ListedTransaction) -> AccountTransaction {
 /// TRX-080: the transactions of an account, open or closed, in transaction order, each with
 /// its running balance; an account that does not exist is refused (ACC-310). The lines and the
 /// sums the balances take come from one read of the transactions, from one opening balance, so
-/// that the last running balance is the real balance.
+/// that the last running balance is the real balance. An investment account with a valuation
+/// has another real balance, from the transactions later than it (ACC-330), read apart.
 pub async fn account_transactions<A: AccountsRepository, T: TransactionsRepository>(
     accounts: &AccountsService<A>,
     transactions: &TransactionsService<T>,
     id: &AccountId,
 ) -> Result<AccountTransactions, TransactionsError> {
-    let opening_balance = accounts
-        .opening_balance(id)
-        .await
-        .map_err(|error| match error {
-            AccountsError::NotFound { .. } => TransactionsError::AccountNotFound,
-            AccountsError::StorageFailure => TransactionsError::StorageFailure,
-            // A reading refuses nothing else: none of these can come back.
-            AccountsError::Refused { .. }
-            | AccountsError::InUse { .. }
-            | AccountsError::PositionOutOfRange
-            | AccountsError::AlreadyClosed
-            | AccountsError::AlreadyOpen => TransactionsError::StorageFailure,
-        })?;
+    let account = accounts.account(id).await.map_err(|error| match error {
+        AccountsError::NotFound { .. } => TransactionsError::AccountNotFound,
+        AccountsError::StorageFailure => TransactionsError::StorageFailure,
+        // A reading refuses nothing else: none of these can come back.
+        AccountsError::Refused { .. }
+        | AccountsError::InUse { .. }
+        | AccountsError::PositionOutOfRange
+        | AccountsError::AlreadyClosed
+        | AccountsError::AlreadyOpen => TransactionsError::StorageFailure,
+    })?;
+    let transactions_id = TransactionsAccountId(id.0.clone());
     let (lines, sums) = transactions
         .account_transactions(
-            &TransactionsAccountId(id.0.clone()),
-            TransactionsAmount(opening_balance.0),
+            &transactions_id,
+            TransactionsAmount(account.opening_balance().0),
         )
         .await?;
-    let balances = Totals::of_account(
-        opening_balance,
-        &TransactionSums {
-            all_transactions: amount(sums.all),
-            reconciled_transactions: amount(sums.reconciled),
-        },
-    );
+    let later_than_valuation = match account.valuation() {
+        Some(valuation) => transactions
+            .sums_later_than(&[(
+                transactions_id.clone(),
+                valuation.valuation_date,
+                valuation.last_sequence(),
+            )])
+            .await?
+            .remove(&transactions_id)
+            .map(amount),
+        None => None,
+    };
+    let balances = account.balances(&TransactionSums {
+        all_transactions: amount(sums.all),
+        reconciled_transactions: amount(sums.reconciled),
+        later_than_valuation,
+    });
     Ok(AccountTransactions {
         account_id: id.clone(),
         real_balance: balances.real_balance,
