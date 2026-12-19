@@ -1,7 +1,10 @@
 //! Storage tests of the migrations that change stored values, on a database in memory.
 
+mod common;
+
 use sqlx::SqlitePool;
-use sqlx::sqlite::SqlitePoolOptions;
+
+use common::empty_database;
 
 /// The migration that takes the amounts from whole cents to five decimals (ACC-010, #143).
 const FIVE_DECIMALS: &str = "20261206000001_amounts_five_decimals.sql";
@@ -23,11 +26,7 @@ fn migrations() -> Vec<(String, String)> {
 
 /// A database in memory with every migration before the one named applied.
 async fn migrated_before(name: &str) -> SqlitePool {
-    let pool = SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
-        .await
-        .unwrap();
+    let pool = empty_database().await;
     for (_, sql) in migrations()
         .into_iter()
         .filter(|(file, _)| file.as_str() < name)

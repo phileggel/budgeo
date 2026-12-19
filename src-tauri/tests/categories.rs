@@ -1,19 +1,17 @@
 //! Flow tests: the categories service from input to stored result, on SQLite in memory.
 
+mod common;
+
 use budgeo_lib::changes::{Change, ChangeBus};
 use budgeo_lib::context::categories::domain::{Fact, Kind, Place};
 use budgeo_lib::context::categories::error::CategoriesError;
 use budgeo_lib::context::categories::repository::SqliteCategoriesRepository;
 use budgeo_lib::context::categories::service::CategoriesService;
-use sqlx::sqlite::SqlitePoolOptions;
+
+use common::database;
 
 async fn service_on(bus: &ChangeBus) -> CategoriesService<SqliteCategoriesRepository> {
-    let pool = SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
-        .await
-        .unwrap();
-    sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+    let pool = database().await;
     CategoriesService::new(SqliteCategoriesRepository::new(pool), bus.clone())
 }
 

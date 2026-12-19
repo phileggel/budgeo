@@ -3,6 +3,8 @@
 //! ACV-S9), from input to stored result, on SQLite in memory. Transactions and transfers are
 //! seeded through the repository: only the migration creates them (TRX-140).
 
+mod common;
+
 use budgeo_lib::changes::{Change, ChangeBus};
 use budgeo_lib::context::accounts::domain::{
     AccountId, AccountOverview, AccountType, Amount, Fact, Language, NewAccount, Totals,
@@ -19,8 +21,8 @@ use budgeo_lib::context::transactions::repository::{
 use budgeo_lib::context::transactions::service::TransactionsService;
 use budgeo_lib::unit_of_work::Storage;
 use budgeo_lib::use_cases::{account_balances, account_transactions, first_start};
-use jiff::civil::Date;
-use sqlx::sqlite::SqlitePoolOptions;
+
+use common::{Seed, database, day};
 
 const EURO: i64 = 100_000;
 
@@ -28,33 +30,23 @@ struct Core {
     bus: ChangeBus,
     accounts: AccountsService<SqliteAccountsRepository>,
     transactions: TransactionsService<SqliteTransactionsRepository>,
-    seed: SqliteTransactionsRepository,
+    seed: Seed,
     book: SqliteAccountsRepository,
     storage: Storage,
 }
 
-fn day(text: &str) -> Date {
-    text.parse().expect("a date")
-}
-
 async fn core() -> Core {
-    let pool = SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
-        .await
-        .expect("an in-memory database");
-    sqlx::migrate!("./migrations")
-        .run(&pool)
-        .await
-        .expect("the migrations apply");
+    let pool = database().await;
     let bus = ChangeBus::default();
     let book = SqliteAccountsRepository::new(pool.clone());
-    let seed = SqliteTransactionsRepository::new(pool.clone());
     let core = Core {
         accounts: AccountsService::new(book.clone(), bus.clone()),
-        transactions: TransactionsService::new(seed.clone(), bus.clone()),
-        storage: Storage::new(pool),
-        seed,
+        transactions: TransactionsService::new(
+            SqliteTransactionsRepository::new(pool.clone()),
+            bus.clone(),
+        ),
+        storage: Storage::new(pool.clone()),
+        seed: Seed(pool),
         book,
         bus,
     };
@@ -114,8 +106,8 @@ impl Core {
         let outgoing = self.add(from, date, -euros).await;
         let incoming = self.add(to, date, euros).await;
         let mut work = self.storage.begin().await.expect("begun");
-        self.seed
-            .add_transfers_in(&mut work, &[Transfer { outgoing, incoming }])
+        let seed = SqliteTransactionsRepository::new(self.seed.0.clone());
+        seed.add_transfers_in(&mut work, &[Transfer { outgoing, incoming }])
             .await
             .expect("linked");
         work.commit().await.expect("committed");

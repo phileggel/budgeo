@@ -13,6 +13,7 @@ use super::reading::folder::{Folder, ReadExports};
 use super::reading::reports::ReportGroup;
 use super::{
     FolderProblem, MigrationProgress, MigrationRefusal, MigrationRefusalReason, MigrationResult,
+    count_of,
 };
 use crate::context::accounts::domain::{
     AccountBook, AccountGroupId, AccountId, AccountType, Language, NewAccount, name_key_of,
@@ -168,8 +169,8 @@ pub(super) fn plan_accounts(
         report,
         investments,
     } = given;
-    let mut done = u32::try_from(refused.len()).unwrap_or(u32::MAX);
-    let count = done.saturating_add(u32::try_from(exports.len()).unwrap_or(u32::MAX));
+    let mut done = count_of(refused.len());
+    let count = done.saturating_add(count_of(exports.len()));
     if done > 0 {
         progress(MigrationProgress { done, count });
     }
@@ -251,7 +252,7 @@ pub(super) fn plan_accounts(
     if let Some(failure) = plan.failure {
         return Err(failure);
     }
-    plan.result.account_groups = u32::try_from(plan.holding.len()).unwrap_or(u32::MAX);
+    plan.result.account_groups = count_of(plan.holding.len());
     Ok(PlannedAccounts {
         publications: plan.publications,
         filed,
@@ -332,7 +333,7 @@ impl AccountsPlan<'_> {
                 self.holding.insert(group.clone());
                 self.brought.push(PreviewAccount {
                     account_name: export.name.clone(),
-                    transaction_count: u32::try_from(export.transactions.len()).unwrap_or(u32::MAX),
+                    transaction_count: count_of(export.transactions.len()),
                 });
                 Some(id)
             }

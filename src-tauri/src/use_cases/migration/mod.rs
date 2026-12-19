@@ -47,6 +47,7 @@ pub use reading::folder;
 use reading::folder::{Folder, ReadExports, ReadFolder, read_files};
 use reading::payee_export::ExportPayee;
 use reading::reports::ReportCategory;
+use result::count_of;
 pub use result::{
     MigrationLine, MigrationProgress, MigrationRefusal, MigrationRefusalReason, MigrationResult,
 };

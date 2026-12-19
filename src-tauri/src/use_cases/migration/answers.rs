@@ -14,7 +14,7 @@ use super::reading::folder::Folder;
 use super::transactions::export_lines;
 use super::transfers::{Move, link_moves};
 use super::wordings::{PreviewWording, wording_of, wordings_of};
-use super::{MigrationError, failed};
+use super::{MigrationError, count_of, failed};
 use crate::context::accounts::domain::{AccountBook, AccountId, Language, NewAccount, name_key_of};
 use crate::context::accounts::error::{AccountsError, EntityKind, Refusal};
 use crate::use_cases::migration::preview::{PreviewChoice, PreviewMove};
@@ -147,7 +147,7 @@ pub(super) fn settle(
                 .iter()
                 .map(|&one| PreviewMove::of(&moves, one))
                 .collect(),
-            suggestion: choice.suggestion.map(place),
+            suggestion: choice.suggestion.map(count_of),
         })
         .collect();
     links.answer(&moves, &answers.matches)?;
@@ -165,7 +165,10 @@ pub(super) fn settle(
     for &one in &links.one_sided {
         let transfer = links.linked.len() + one;
         let method = transaction(&folder, at[one]).payment_method.clone();
-        becomes.push((at[one], accounts.settle(&moves[one], transfer, method)?));
+        becomes.push((
+            at[one],
+            accounts.what_becomes(&moves[one], transfer, method)?,
+        ));
     }
     let investments = accounts.investments(&mut book, today)?;
     let linked_count = links.linked.len();
@@ -181,11 +184,6 @@ pub(super) fn settle(
         listed_accounts,
         linked_count,
     })
-}
-
-/// A move's position, as the preview gives it.
-pub(super) fn place(at: usize) -> u32 {
-    u32::try_from(at).unwrap_or(u32::MAX)
 }
 
 fn transaction(folder: &Folder, (export, place): At) -> &ExportTransaction {
@@ -258,7 +256,7 @@ impl<'a> Attached<'a> {
 
     /// IMP-360, IMP-370: what a one-sided move becomes; its other side is created when its
     /// wording is attached to an account.
-    fn settle(
+    fn what_becomes(
         &mut self,
         one: &Move<'_>,
         transfer: usize,
@@ -324,7 +322,7 @@ impl<'a> Attached<'a> {
                     let new = &self.answers.new_accounts[at];
                     if let Some(refusal) = name_refused(book, &new.name, today)? {
                         refusals.push(NewAccountRefusal {
-                            new_account: place(at),
+                            new_account: count_of(at),
                             refusal,
                         });
                     }

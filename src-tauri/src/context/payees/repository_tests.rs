@@ -2,18 +2,10 @@ use std::collections::HashSet;
 
 use super::*;
 use crate::context::payees::domain::{DefaultCategoryId, PayeeValues};
+use crate::test_database::database;
 
 async fn repository() -> SqlitePayeesRepository {
-    let pool = sqlx::sqlite::SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
-        .await
-        .expect("an in-memory database");
-    sqlx::migrate!("./migrations")
-        .run(&pool)
-        .await
-        .expect("the migrations apply");
-    SqlitePayeesRepository::new(pool)
+    SqlitePayeesRepository::new(database().await)
 }
 
 #[tokio::test]

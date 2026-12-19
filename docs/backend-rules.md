@@ -35,8 +35,8 @@ the two differ, this file wins. Where code lives: [`ARCHITECTURE.md`](../ARCHITE
 
 ## Commands
 
-- A command receives each service it uses as its own managed state. It may then carry
-  `#[expect(clippy::too_many_arguments)]`, which BE-40 keeps for a factory or a constructor.
+- A command receives each service it uses as its own managed state. As an
+  `except` to BE-40, it may carry `#[expect(clippy::too_many_arguments)]`.
 
 ## Repositories
 

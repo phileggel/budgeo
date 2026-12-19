@@ -35,12 +35,6 @@ fn transfer_of(to_account: Option<String>, from_account: Option<String>) -> Opti
 }
 
 impl SqliteTransactionsRepository {
-    pub(super) async fn add(&self, transactions: &[Transaction]) -> Result<(), TransactionsError> {
-        let mut work = UnitOfWork::begin(&self.pool).await?;
-        self.add_in(&mut work, transactions).await?;
-        Ok(work.commit().await?)
-    }
-
     pub(super) async fn add_in(
         &self,
         work: &mut UnitOfWork,

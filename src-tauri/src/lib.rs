@@ -3,6 +3,8 @@ pub mod changes;
 pub mod context;
 pub mod logging;
 pub mod newer_version;
+#[cfg(test)]
+mod test_database;
 pub mod unit_of_work;
 pub mod use_cases;
 

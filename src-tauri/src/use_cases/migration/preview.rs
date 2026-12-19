@@ -8,12 +8,14 @@ use serde::Serialize;
 use specta::Type;
 
 use super::accounts::proposed_group;
-use super::answers::{MigrationAnswers, Settled, place, settle};
+use super::answers::{MigrationAnswers, Settled, settle};
 use super::categories::other_names;
 use super::reading::folder::{ReadFolder, read_files, read_folder};
 use super::transfers::Move;
 use super::wordings::PreviewWording;
-use super::{Bringing, Domains, MigrationError, MigrationProgress, MigrationResult, stage};
+use super::{
+    Bringing, Domains, MigrationError, MigrationProgress, MigrationResult, count_of, stage,
+};
 use crate::context::accounts::domain::{AccountBook, Amount, Language, name_key_of};
 use crate::context::accounts::repository::AccountsRepository;
 use crate::context::categories::domain::Kind;
@@ -76,7 +78,7 @@ impl PreviewMove {
     pub(super) fn of(moves: &[Move<'_>], at: usize) -> Self {
         let one = &moves[at];
         Self {
-            position: place(at),
+            position: count_of(at),
             account_name: one.account_name.to_owned(),
             transaction_date: one.date,
             amount: Amount(one.amount),
@@ -115,7 +117,7 @@ impl Holdings {
     /// None when Budgeo is empty (IMP-012).
     pub(super) fn of(book: &AccountBook, transaction_count: u32) -> Option<Self> {
         (!book.is_budgeo_empty(transaction_count)).then(|| Self {
-            account_count: u32::try_from(book.account_count()).unwrap_or(u32::MAX),
+            account_count: count_of(book.account_count()),
             transaction_count,
         })
     }
@@ -166,7 +168,6 @@ where
     P: PayeesRepository,
     T: TransactionsRepository,
 {
-    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     let account_export_count = read.folder.account_export_count;
     let settled = settle(read.folder.clone(), answers, language, today)?;
     let Settled {
@@ -191,14 +192,14 @@ where
         .collect();
     let exports = read.folder.exports.iter();
     let unplaced = exports.filter(|export| !brought.contains(&name_key_of(&export.name)));
-    let refused_export_count = count(read.folder.refused.len() + unplaced.count());
+    let refused_export_count = count_of(read.folder.refused.len() + unplaced.count());
     let (other_expenses, other_income) = other_names(language);
     Ok(MigrationPreview {
         account_export_count,
         refused_export_count,
         accounts: staged.brought,
         result: staged.result,
-        transfers_linked: count(linked_count),
+        transfers_linked: count_of(linked_count),
         choices,
         wordings,
         listed_accounts,

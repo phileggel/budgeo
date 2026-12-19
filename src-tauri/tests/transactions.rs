@@ -3,6 +3,8 @@
 //! start), from input to stored result, on SQLite in memory. Transactions are seeded through
 //! the repository: only the migration creates them (TRX-140, `tests/migration.rs`).
 
+mod common;
+
 use std::time::{Duration, Instant};
 
 use budgeo_lib::changes::{Change, ChangeBus};
@@ -23,18 +25,15 @@ use budgeo_lib::context::transactions::domain::{
     self as trx, Fact as TransactionsFact, Transaction, TransactionId, TransactionStatus,
 };
 use budgeo_lib::context::transactions::error::{Refusal as TransactionRefusal, TransactionsError};
-use budgeo_lib::context::transactions::repository::{
-    SqliteTransactionsRepository, TransactionsRepository,
-};
+use budgeo_lib::context::transactions::repository::SqliteTransactionsRepository;
 use budgeo_lib::context::transactions::service::TransactionsService;
 use budgeo_lib::unit_of_work::Storage;
 use budgeo_lib::use_cases::payee_categories::PayeeCategories;
 use budgeo_lib::use_cases::payee_transactions::PayeeTransactions;
 use budgeo_lib::use_cases::{account_balances, account_transactions, first_start};
-use jiff::civil::Date;
 use sqlx::SqlitePool;
-use sqlx::sqlite::SqlitePoolOptions;
-use tokio::sync::broadcast::Receiver;
+
+use common::{Seed, database, day, published};
 
 type Accounts = AccountsService<SqliteAccountsRepository>;
 type Categories = CategoriesService<SqliteCategoriesRepository>;
@@ -49,21 +48,13 @@ struct Core {
     categories: Categories,
     payees: Payees,
     transactions: Transactions,
-    seed: SqliteTransactionsRepository,
+    seed: Seed,
     pool: SqlitePool,
     storage: Storage,
 }
 
 async fn core() -> Core {
-    let pool = SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
-        .await
-        .expect("an in-memory database");
-    sqlx::migrate!("./migrations")
-        .run(&pool)
-        .await
-        .expect("the migrations apply");
+    let pool = database().await;
     let bus = ChangeBus::default();
     let accounts = AccountsService::new(SqliteAccountsRepository::new(pool.clone()), bus.clone());
     let transactions =
@@ -80,19 +71,11 @@ async fn core() -> Core {
         ),
         payees: PayeesService::new(SqlitePayeesRepository::new(pool.clone()), bus.clone()),
         transactions,
-        seed: SqliteTransactionsRepository::new(pool.clone()),
+        seed: Seed(pool.clone()),
         storage,
         pool,
         bus,
     }
-}
-
-fn day(text: &str) -> Date {
-    Date::strptime("%Y-%m-%d", text).expect("a date")
-}
-
-fn published(receiver: &mut Receiver<Change>) -> Vec<Change> {
-    std::iter::from_fn(|| receiver.try_recv().ok()).collect()
 }
 
 /// An account in the account group at `group` (1: Courant), opened on 2026-01-01.
@@ -650,15 +633,7 @@ async fn test_cat090_trx250_e1_category_with_transactions_filed_under_it_is_not_
 
 #[tokio::test]
 async fn test_trx010_first_start_whose_payment_methods_cannot_be_written_creates_nothing() {
-    let pool = SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
-        .await
-        .expect("an in-memory database");
-    sqlx::migrate!("./migrations")
-        .run(&pool)
-        .await
-        .expect("the migrations apply");
+    let pool = database().await;
     let bus = ChangeBus::default();
     let accounts = AccountsService::new(SqliteAccountsRepository::new(pool.clone()), bus.clone());
     let transactions =
@@ -698,15 +673,7 @@ async fn test_trx010_first_start_whose_payment_methods_cannot_be_written_creates
 
 #[tokio::test]
 async fn test_trx010_first_start_creates_the_payment_methods_once_in_the_interface_language() {
-    let pool = SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
-        .await
-        .expect("an in-memory database");
-    sqlx::migrate!("./migrations")
-        .run(&pool)
-        .await
-        .expect("the migrations apply");
+    let pool = database().await;
     let bus = ChangeBus::default();
     let accounts = AccountsService::new(SqliteAccountsRepository::new(pool.clone()), bus.clone());
     let transactions =

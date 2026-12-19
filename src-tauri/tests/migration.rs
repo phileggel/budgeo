@@ -4,6 +4,8 @@
 #[path = "migration/answers.rs"]
 mod answers;
 
+mod common;
+
 use std::path::Path;
 
 use budgeo_lib::changes::{Change, ChangeBus};
@@ -38,6 +40,8 @@ use sqlx::SqlitePool;
 use sqlx::sqlite::SqlitePoolOptions;
 use tempfile::TempDir;
 
+use common::database;
+
 /// The services the migration uses, on one database, as the application starts them.
 struct Core<A = SqliteAccountsRepository> {
     accounts: AccountsService<A>,
@@ -45,16 +49,6 @@ struct Core<A = SqliteAccountsRepository> {
     payees: PayeesService<SqlitePayeesRepository>,
     transactions: TransactionsService<SqliteTransactionsRepository>,
     storage: Storage,
-}
-
-async fn database() -> SqlitePool {
-    let pool = SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
-        .await
-        .unwrap();
-    sqlx::migrate!("./migrations").run(&pool).await.unwrap();
-    pool
 }
 
 impl<A: AccountsRepository> Core<A> {

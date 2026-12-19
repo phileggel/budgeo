@@ -5,6 +5,7 @@ use quick_xml::Reader;
 use quick_xml::events::Event;
 
 use super::amounts::{Money, within_a_cent};
+use crate::use_cases::migration::count_of;
 
 /// What the migration keeps of an account export (IMP-040, IMP-070, IMP-210).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -263,9 +264,7 @@ fn line_of(text: &str, position: u64) -> u32 {
         .iter()
         .filter(|b| **b == b'\n')
         .count();
-    u32::try_from(newlines)
-        .unwrap_or(u32::MAX)
-        .saturating_add(1)
+    count_of(newlines).saturating_add(1)
 }
 
 #[cfg(test)]

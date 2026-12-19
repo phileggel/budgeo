@@ -22,6 +22,7 @@ use crate::use_cases::migration::accounts::unusable_exports;
 use crate::use_cases::migration::transactions::invalid_transaction;
 use crate::use_cases::migration::{
     FolderProblem, MigrationError, MigrationProgress, MigrationRefusal, MigrationRefusalReason,
+    count_of,
 };
 
 /// What the migration's files held, by file name: a digest of each, none for a file that could
@@ -240,7 +241,7 @@ pub(in crate::use_cases::migration) fn read_folder(
         }
     }
     let mut problems = Vec::new();
-    let count = u32::try_from(xml.len()).unwrap_or(u32::MAX);
+    let count = count_of(xml.len());
     let mut done = 0;
     let read: Vec<Read> = xml
         .into_iter()
@@ -324,7 +325,7 @@ pub(in crate::use_cases::migration) fn read_folder(
         _ => Err(MigrationError::FolderUnusable {
             problems,
             account_export_count: if no_export { 0 } else { count },
-            refused_export_count: u32::try_from(refused_count).unwrap_or(u32::MAX),
+            refused_export_count: count_of(refused_count),
             refused,
         }),
     }
