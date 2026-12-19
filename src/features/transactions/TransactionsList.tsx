@@ -1,19 +1,13 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Amount } from "../../ui/Amount";
 import { useDialogOpen } from "../../ui/Dialog";
 import { dateFormatter } from "../../ui/dates";
 import { nextSelection } from "../../ui/lists";
-import { StatusBadge } from "../../ui/StatusBadge";
 import { useElementSize } from "../../ui/useElementSize";
-import {
-  amountColumn,
-  type Sort,
-  type SortColumn,
-  type SplitLine,
-  statusLabel,
-  type TransactionRow,
-} from "./presenter";
+import { COLUMNS, NARROW_COLUMNS } from "./columns";
+import type { Sort, SortColumn, SplitLine, TransactionRow } from "./presenter";
+import { SplitLineRow } from "./SplitLineRow";
+import { TransactionLine } from "./TransactionLine";
 
 /** Every row's height, in pixels: the design system's row (`h-row`, `--spacing-row`). */
 const ROW = 28;
@@ -21,15 +15,6 @@ const ROW = 28;
 const OVERSCAN = 10;
 /** Rows drawn while the list's height is not known (a test environment has no layout). */
 const UNMEASURED = 30;
-
-/**
- * The columns, shared by the heading row and every transaction (TRV-010, TRV-280); a narrow list
- * has no payment method column (TRV-290).
- */
-const COLUMNS =
-  "grid grid-cols-[96px_minmax(0,1fr)_minmax(0,1.2fr)_104px_96px_96px_92px_104px] items-center gap-x-4 px-5";
-const NARROW_COLUMNS =
-  "grid grid-cols-[96px_minmax(0,1fr)_minmax(0,1.2fr)_96px_96px_92px_104px] items-center gap-x-4 px-5";
 
 /** The headings, each with the column it sorts by (TRV-190); the balance sorts by none. */
 const HEADINGS: { label: string; column: SortColumn | null; right?: boolean }[] = [
@@ -237,112 +222,6 @@ export function TransactionsList({
         </tbody>
       </table>
     </div>
-  );
-}
-
-/** One transaction of the list (TRV-010); a click selects it (UXC-360). */
-const TransactionLine = memo(function TransactionLine({
-  row,
-  position,
-  selected,
-  narrow,
-  formatDate,
-  onSelect,
-}: {
-  row: TransactionRow;
-  position: number;
-  selected: boolean;
-  narrow: boolean;
-  formatDate: (date: string) => string;
-  onSelect: (id: string) => void;
-}) {
-  const { t } = useTranslation();
-  const status = statusLabel(row.status);
-  return (
-    <tr
-      id={`transactions-row-${row.id}`}
-      aria-rowindex={position}
-      aria-selected={selected}
-      onClick={() => onSelect(row.id)}
-      className={`${narrow ? NARROW_COLUMNS : COLUMNS} h-row border-b border-line ${selected ? "bg-accent-soft shadow-[inset_3px_0_0_var(--accent)]" : "hover:bg-surface-2"}`}
-    >
-      <td className="font-mono tabular-nums">{formatDate(row.date)}</td>
-      <td className="truncate">{row.payee}</td>
-      <td className="truncate text-muted">
-        {row.transfer ? (
-          <span className="italic">
-            {t(
-              row.transfer.side === "outgoing"
-                ? "transactions.transferTo"
-                : "transactions.transferFrom",
-              { account: row.transfer.account },
-            )}
-          </span>
-        ) : row.lines.length > 0 ? (
-          <span className="italic">{t("transactions.split", { count: row.lines.length })}</span>
-        ) : (
-          row.category
-        )}
-      </td>
-      {!narrow && <td className="truncate text-muted">{row.paymentMethod}</td>}
-      <DebitCredit amount={row.amount} />
-      <td>{status && <StatusBadge>{t(status)}</StatusBadge>}</td>
-      <td className="text-right">
-        <Amount amount={row.balance} kind="balance" />
-      </td>
-    </tr>
-  );
-});
-
-/**
- * A transaction line of a split transaction, under it (TRV-250): its category and its amount,
- * not its note (TRV-255). It is not an item of the list: a click selects its transaction
- * (TRV-260).
- */
-const SplitLineRow = memo(function SplitLineRow({
-  id,
-  index,
-  line,
-  position,
-  narrow,
-  onSelect,
-}: {
-  id: string;
-  index: number;
-  line: SplitLine;
-  position: number;
-  narrow: boolean;
-  onSelect: (id: string) => void;
-}) {
-  return (
-    <tr
-      id={`transactions-line-${id}-${index}`}
-      aria-rowindex={position}
-      onClick={() => onSelect(id)}
-      className={`${narrow ? NARROW_COLUMNS : COLUMNS} h-row border-b border-line bg-bg text-small italic`}
-    >
-      <td />
-      <td />
-      <td className="truncate pl-6">{line.category}</td>
-      {!narrow && <td />}
-      <DebitCredit amount={line.amount} />
-      <td />
-      <td />
-    </tr>
-  );
-});
-
-/**
- * TRV-280: an amount without its sign, in the Debit column when it is negative or zero, in the
- * Credit column when it is positive, as its rounded value says; the other column empty.
- */
-function DebitCredit({ amount }: { amount: number }) {
-  const credit = amountColumn(amount) === "credit";
-  return (
-    <>
-      <td className="text-right">{!credit && <Amount amount={amount} kind="column" />}</td>
-      <td className="text-right">{credit && <Amount amount={amount} kind="column" />}</td>
-    </>
   );
 }
 
