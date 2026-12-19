@@ -20,6 +20,7 @@
   --ring: #1746e033;
   --accent-soft: #dfe8ff;
   --nav: #1746e0;
+  --on-nav: #ffffff;
   --band: #1746e0;
   --positive: #0a7350;
   --negative: #c2224a;
@@ -85,6 +86,7 @@
   --color-ring: var(--ring);
   --color-accent-soft: var(--accent-soft);
   --color-nav: var(--nav);
+  --color-on-nav: var(--on-nav);
   --color-band: var(--band);
   --color-on-band: var(--on-band);
   --color-on-band-muted: var(--on-band-muted);

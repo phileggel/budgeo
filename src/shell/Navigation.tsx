@@ -74,7 +74,7 @@ export function Navigation({
               type="button"
               aria-current={on ? "page" : undefined}
               onClick={() => onShow(view.id)}
-              className={`flex h-row w-full items-center gap-2.5 rounded-ui px-2.5 text-left ${on ? "bg-nav font-semibold text-white" : "text-text hover:bg-bg-hover"}`}
+              className={`flex h-row w-full items-center gap-2.5 rounded-ui px-2.5 text-left ${on ? "bg-nav font-semibold text-on-nav" : "text-text hover:bg-bg-hover"}`}
             >
               <view.Icon aria-hidden size={16} />
               {t(view.label)}

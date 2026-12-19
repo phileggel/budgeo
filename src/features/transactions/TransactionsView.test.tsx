@@ -577,6 +577,23 @@ describe("view transactions (TRV)", () => {
     );
   });
 
+  it("TRV-140, TRV-160: every status starts on, each with its sign; an empty date says From or To", async () => {
+    await shown();
+    const statuses = screen.getByRole("group", { name: "Statuts des transactions" });
+    const sign = { Saisie: "circle-dashed", Pointée: "circle-check", Rapprochée: "circle-check" };
+    for (const [name, icon] of Object.entries(sign)) {
+      const toggle = within(statuses).getByRole("button", { name });
+      expect(toggle).toHaveAttribute("aria-pressed", "true");
+      expect(toggle.querySelector(`.lucide-${icon}`)).not.toBeNull();
+    }
+    expect(row("t1").querySelector("[class*=lucide-circle]")).not.toBeNull();
+    expect(screen.getByText("Du")).toBeInTheDocument();
+    expect(screen.getByText("Au")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Date de début"), { target: { value: "2026-11-05" } });
+    expect(screen.queryByText("Du")).toBeNull();
+    expect(screen.getByText("Au")).toBeInTheDocument();
+  });
+
   it("TRV-160: dates, category, amounts and statuses narrow the list", async () => {
     await shown();
     const field = (name: string) => screen.getByLabelText(name);
