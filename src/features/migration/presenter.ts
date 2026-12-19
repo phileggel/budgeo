@@ -104,12 +104,7 @@ export function nameMessage(refusal: Refusal): string {
 
 /** IMV-160: the translation key and values that name a refused item by its line. */
 export function refusalPlace(at: MigrationLine): [string, { line: number }] {
-  switch (at.file) {
-    case "category_report":
-      return ["migration.atCategoryReport", { line: at.line }];
-    case "payee_export":
-      return ["migration.atPayeeExport", { line: at.line }];
-  }
+  return ["migration.atPayeeExport", { line: at.line }];
 }
 
 /** IMV-110: the translation key of a refusal's reason, with its values. */

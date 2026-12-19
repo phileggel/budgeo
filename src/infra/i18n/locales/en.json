@@ -327,7 +327,6 @@
     "donePlain_one": "{{count, number}} transfer became an expense or an income",
     "donePlain_other": "{{count, number}} transfers became expenses or income",
     "typeValues": "Now type the value of your investments: {{names}}.",
-    "atCategoryReport": "Category report, line {{line}}",
     "atPayeeExport": "Payee export, line {{line}}",
     "unreadable": "Unreadable at line {{line}}.",
     "fileUnreadable": "This file cannot be read.",

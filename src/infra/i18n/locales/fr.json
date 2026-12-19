@@ -327,7 +327,6 @@
     "donePlain_one": "{{count, number}} virement est devenu une dépense ou un revenu",
     "donePlain_other": "{{count, number}} virements sont devenus des dépenses ou des revenus",
     "typeValues": "Saisissez maintenant la valeur de vos placements : {{names}}.",
-    "atCategoryReport": "Rapport des catégories, ligne {{line}}",
     "atPayeeExport": "Export des tiers, ligne {{line}}",
     "unreadable": "Illisible à la ligne {{line}}.",
     "fileUnreadable": "Ce fichier ne peut pas être lu.",

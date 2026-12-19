@@ -7,7 +7,7 @@ use super::reading::account_export::AccountExport;
 use super::reading::account_export::Becomes;
 use super::reading::reports::ReportCategory;
 use super::transactions::{CategoryIds, export_lines};
-use super::{MigrationLine, MigrationRefusal, MigrationRefusalReason, MigrationResult};
+use super::{MigrationRefusal, MigrationRefusalReason, MigrationResult};
 use crate::context::accounts::domain::{AccountId, Language};
 use crate::context::categories::domain::{
     CategoryId, CategoryTree, Fact as CategoriesFact, Kind, Place, name_key_of as category_name_key,
@@ -30,14 +30,7 @@ pub(super) fn plan_categories(
     let mut facts = Vec::new();
     // The category each level above holds; none when it was refused.
     let mut above: Vec<Option<CategoryId>> = Vec::new();
-    for ReportCategory {
-        level,
-        name,
-        kind,
-        line,
-    } in report
-    {
-        let at = MigrationLine::CategoryReport { line };
+    for ReportCategory { level, name, kind } in report {
         above.truncate(usize::try_from(level.saturating_sub(1)).unwrap_or(usize::MAX));
         // IMP-160: every category of the report counts as one before the next, refused or not.
         let key = category_name_key(&name);
@@ -48,9 +41,8 @@ pub(super) fn plan_categories(
                 category_id: group.clone(),
             },
             Some(None) => {
-                result.refused.push(MigrationRefusal::placed(
+                result.refused.push(MigrationRefusal::named(
                     name,
-                    at,
                     MigrationRefusalReason::CategoryGroupRefused,
                 ));
                 above.push(None);
@@ -58,9 +50,8 @@ pub(super) fn plan_categories(
             }
         };
         if repeated {
-            result.refused.push(MigrationRefusal::placed(
+            result.refused.push(MigrationRefusal::named(
                 name,
-                at,
                 MigrationRefusalReason::CategoryNameRepeated,
             ));
             above.push(None);
@@ -70,7 +61,7 @@ pub(super) fn plan_categories(
             above.push(Some(id.clone()));
             continue;
         }
-        let refused = |reason| MigrationRefusal::placed(name.clone(), at, reason);
+        let refused = |reason| MigrationRefusal::named(name.clone(), reason);
         match tree.create(&name, &place) {
             Ok((id, created)) => {
                 facts.extend(created);
@@ -90,14 +81,6 @@ pub(super) fn plan_categories(
                 result
                     .refused
                     .push(refused(MigrationRefusalReason::NameTooLong));
-                above.push(None);
-            }
-            Err(CategoriesError::Refused { refusals })
-                if refusals.contains(&CategoriesRefusal::NameEmpty) =>
-            {
-                result
-                    .refused
-                    .push(refused(MigrationRefusalReason::NameEmpty));
                 above.push(None);
             }
             Err(error) => return Err(error),

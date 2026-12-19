@@ -412,12 +412,11 @@ describe("the migration's result", () => {
         { what: "Loyer", at: null, reason: { code: "category_group_refused" } },
         { what: "BOULANGERIE", at: null, reason: { code: "payee_name_repeated" } },
         { what: "Bavard", at: null, reason: { code: "note_too_long" } },
-        { what: "", at: { file: "category_report", line: 14 }, reason: { code: "name_empty" } },
         { what: " ", at: { file: "payee_export", line: 203 }, reason: { code: "name_empty" } },
       ],
     });
     for (const text of [
-      "10 refusés",
+      "9 refusés",
       "La transaction de la ligne 42 ne peut pas être migrée.",
       "Une catégorie est au plus à quatre niveaux de profondeur.",
       "Son groupe de comptes a été refusé.",
@@ -425,7 +424,6 @@ describe("the migration's result", () => {
       "La catégorie qui la contient a été refusée.",
       "Un autre tiers de l'export porte ce nom.",
       "La note dépasse 2 000 caractères.",
-      "Rapport des catégories, ligne 14",
       "Export des tiers, ligne 203",
     ]) {
       expect(dialog.getByText(text)).toBeVisible();

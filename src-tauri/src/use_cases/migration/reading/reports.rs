@@ -1,6 +1,8 @@
 //! Reading the account group report and the category report, both fixed-width text.
 
-use crate::context::categories::domain::Kind;
+use std::collections::HashSet;
+
+use crate::context::categories::domain::{DEEPEST, Kind, NAME_MAX, name_key_of};
 
 /// One account group of the account group report, with the open accounts it lists.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,8 +23,6 @@ pub(crate) struct ReportCategory {
     pub name: String,
     /// The kind the report gives it.
     pub kind: Kind,
-    /// Its line in the report, from 1 across the pages (IMP-135).
-    pub line: u32,
 }
 
 /// Whether a text is the account group report.
@@ -84,68 +84,112 @@ pub(crate) fn is_category_report(text: &str) -> bool {
         .any(|line| line.trim() == CATEGORY_REPORT_TITLE)
 }
 
+/// A line of the category report's tree that has a name, a kind's or a category's.
+#[derive(Clone)]
+struct Named {
+    /// How far the name is indented, which gives the line its level.
+    indent: usize,
+    name: String,
+    kind: Kind,
+}
+
 /// The category report's categories, in its order; none when a line cannot be read (IMP-020).
 /// Each page's lines below its column headings (the line that starts with `Libellé`) are the
 /// tree, a deeper indentation one level down; the least indented lines are the two kinds
-/// (`DÉPENSES`, `REVENUS`), not categories. A line ends with its kind, `Dépense` or `Recette`,
-/// and starts with its name, up to its first run of two blanks.
+/// (`DÉPENSES`, `REVENUS`), not categories. A category with no name takes its name, its level and
+/// its kind from the nearest line above that has one (IMP-155, IMP-157).
 pub(crate) fn read_category_report(text: &str) -> Option<Vec<ReportCategory>> {
-    let mut rows: Vec<(usize, String, Kind, u32)> = Vec::new();
-    let mut headed = false;
-    // The line a page starts on: a form feed starts a page, not a line.
-    let mut first: u32 = 1;
-    for page in text.split('\u{c}') {
-        let start = first;
-        first = first.saturating_add(u32::try_from(page.matches('\n').count()).unwrap_or(u32::MAX));
-        let lines: Vec<&str> = page.lines().collect();
-        let Some(heading) = lines
-            .iter()
-            .position(|line| line.trim_start().starts_with("Libellé"))
-        else {
-            continue;
+    let lines = tree_lines(text)?;
+    let named = || lines.iter().flatten();
+    let mut indents: Vec<usize> = named().map(|line| line.indent).collect();
+    indents.sort_unstable();
+    indents.dedup();
+    let mut taken: HashSet<String> = named().map(|line| name_key_of(&line.name)).collect();
+    let mut categories = Vec::new();
+    // The level of the line above, and the nearest line above that has a name, with its level.
+    let mut above: Option<u32> = None;
+    let mut named_above: Option<(u32, Named)> = None;
+    for line in lines {
+        let (level, name, kind) = match line {
+            Some(line) => {
+                let level = u32::try_from(indents.iter().position(|i| *i == line.indent)?).ok()?;
+                // A kind first, and never more than one level down from the line above.
+                if level != 0 && above.is_none_or(|above| level > above + 1) {
+                    return None;
+                }
+                named_above = Some((level, line.clone()));
+                (level, line.name, line.kind)
+            }
+            None => {
+                let (level, line) = named_above.as_ref()?;
+                let beside = *level == DEEPEST;
+                let level = if beside { *level } else { level + 1 };
+                (level, generated_name(&line.name, &mut taken), line.kind)
+            }
         };
+        above = Some(level);
+        if level > 0 {
+            categories.push(ReportCategory { level, name, kind });
+        }
+    }
+    Some(categories)
+}
+
+/// The lines of the category report's tree, across its pages, none for a category with no name.
+/// A line starts with its name, up to its first run of two blanks, and ends with its kind,
+/// `Dépense` or `Recette`; one that starts with its kind's word, and holds no other, has no name.
+/// None of them when no page has column headings, or when a line has no kind.
+fn tree_lines(text: &str) -> Option<Vec<Option<Named>>> {
+    let mut tree = Vec::new();
+    let mut headed = false;
+    for page in text.split('\u{c}') {
+        let mut lines = page.lines();
+        if !lines.any(|line| line.trim_start().starts_with("Libellé")) {
+            continue;
+        }
         headed = true;
-        for (index, line) in lines.iter().enumerate().skip(heading + 1) {
+        for line in lines {
             let content = line.trim();
             if content.is_empty() || is_page_number(content) {
                 continue;
             }
-            let indent = line.len() - line.trim_start().len();
             let (name, rest) = content.split_once("  ").unwrap_or((content, ""));
-            let kind = rest.split_whitespace().find_map(|word| match word {
-                "Dépense" => Some(Kind::Expense),
-                "Recette" => Some(Kind::Income),
-                _ => None,
-            })?;
-            let number = start.saturating_add(u32::try_from(index).unwrap_or(u32::MAX));
-            rows.push((indent, name.trim().to_owned(), kind, number));
-        }
-    }
-    if !headed {
-        return None;
-    }
-    let mut indents: Vec<usize> = rows.iter().map(|(indent, _, _, _)| *indent).collect();
-    indents.sort_unstable();
-    indents.dedup();
-    let mut categories = Vec::new();
-    let mut deepest = None;
-    for (indent, name, kind, line) in rows {
-        let level = u32::try_from(indents.iter().position(|i| *i == indent)?).ok()?;
-        // A kind first, and never more than one level down from the line above.
-        if level != 0 && deepest.is_none_or(|above: u32| level > above + 1) {
-            return None;
-        }
-        deepest = Some(level);
-        if level > 0 {
-            categories.push(ReportCategory {
-                level,
-                name,
+            let name = name.trim();
+            let Some(kind) = rest.split_whitespace().find_map(kind_of) else {
+                kind_of(name)?;
+                tree.push(None);
+                continue;
+            };
+            tree.push(Some(Named {
+                indent: line.len() - line.trim_start().len(),
+                name: name.to_owned(),
                 kind,
-                line,
-            });
+            }));
         }
     }
-    Some(categories)
+    headed.then_some(tree)
+}
+
+fn kind_of(word: &str) -> Option<Kind> {
+    match word {
+        "Dépense" => Some(Kind::Expense),
+        "Recette" => Some(Kind::Income),
+        _ => None,
+    }
+}
+
+/// IMP-155: `above` and the first number that no category of `taken` has, which then holds it.
+fn generated_name(above: &str, taken: &mut HashSet<String>) -> String {
+    let mut number = 1;
+    loop {
+        let suffix = format!("_{number:02}");
+        let mut name: String = above.chars().take(NAME_MAX - suffix.len()).collect();
+        name.push_str(&suffix);
+        if taken.insert(name_key_of(&name)) {
+            return name;
+        }
+        number += 1;
+    }
 }
 
 /// A page's number at its foot.
