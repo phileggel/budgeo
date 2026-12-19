@@ -18,9 +18,10 @@ use super::reports::{
 };
 use crate::context::accounts::domain::{Language, name_key_of};
 use crate::logging;
+use crate::use_cases::migration::accounts::none_usable;
 use crate::use_cases::migration::{
     FolderProblem, MigrationError, MigrationProgress, MigrationRefusal, MigrationRefusalReason,
-    invalid_transaction, none_usable,
+    invalid_transaction,
 };
 
 /// What the migration's files held, by file name: a digest of each, none for a file that could
