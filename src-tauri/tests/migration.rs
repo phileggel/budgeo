@@ -30,7 +30,7 @@ use budgeo_lib::use_cases::migration::preview::{
     Holdings, MigrationPreview, PreviewAccount, preview_migration,
 };
 use budgeo_lib::use_cases::migration::{
-    Domains, FolderProblem, MigrationError, MigrationLine, MigrationProgress,
+    Domains, FolderProblem, MigrationError, MigrationLine, MigrationProgress, MigrationRefusal,
     MigrationRefusalReason, MigrationRequest, MigrationResult, migrate_former_software,
 };
 use jiff::civil::Date;
@@ -423,13 +423,15 @@ async fn test_imp040_an_export_with_no_transaction_is_named_by_its_file_and_open
     let accounts = &core.accounts;
     let dir = folder();
     write(dir.path(), "Compte titres.xml", "");
+    // IMP-020: one of the exports holds a transaction.
+    write(dir.path(), "Vieux.xml", &export("Vieux", &["01/01/2001"]));
     write(
         dir.path(),
         "classeurs.txt",
         &report(&[("Courant", &["Compte titres"])]),
     );
     let result = core.run(dir.path()).await.unwrap();
-    assert_eq!(result.accounts_created, 1);
+    assert_eq!(result.accounts_created, 2);
     let overview = accounts.accounts(&Default::default()).await.unwrap();
     let account = &overview.account_groups[0].accounts[0];
     assert_eq!(
@@ -653,6 +655,72 @@ async fn test_imp020_xml_files_none_of_which_is_an_account_export_are_refused() 
         accounts.accounts(&Default::default()).await.unwrap(),
         before
     );
+}
+
+#[tokio::test]
+async fn test_imv_s25_imp020_account_exports_with_no_transaction_are_refused_and_nothing_changes() {
+    let core = started().await;
+    in_use(&core).await;
+    let before = everything(&core).await;
+    let dir = folder();
+    write(dir.path(), "Espèces.xml", &export("Espèces", &[]));
+    write(dir.path(), "Livret.xml", &export("Livret", &[]));
+    // Its transactions do not count: the migration cannot bring it, its account group is refused.
+    write(dir.path(), "PEL.xml", &export("PEL", &["01/01/2003"]));
+    let long = "L".repeat(101);
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Courant", &["Espèces"]), (&long, &["PEL"])]),
+    );
+    let refusal = |what: &str, reason| MigrationRefusal {
+        what: what.to_owned(),
+        at: None,
+        reason,
+    };
+    let refused = vec![
+        refusal(&long, MigrationRefusalReason::NameTooLong),
+        refusal("PEL", MigrationRefusalReason::AccountGroupRefused),
+    ];
+    assert_eq!(
+        core.run_with(dir.path(), true, |_| {}).await,
+        Err(MigrationError::FolderUnusable {
+            problems: vec![FolderProblem::NoTransaction],
+            account_export_count: 3,
+            refused_export_count: 1,
+            refused,
+        })
+    );
+    assert_eq!(everything(&core).await, before);
+}
+
+#[tokio::test]
+async fn test_imv_s28_imp020_an_account_with_no_transaction_comes_beside_others_that_have_some() {
+    let core = started().await;
+    let dir = folder();
+    write(dir.path(), "Espèces.xml", &export("Espèces", &[]));
+    write(
+        dir.path(),
+        "Courant.xml",
+        &export("Courant", &["01/01/2003"]),
+    );
+    write(
+        dir.path(),
+        "classeurs.txt",
+        &report(&[("Courant", &["Courant", "Espèces"])]),
+    );
+    let preview = core.preview(dir.path()).await;
+    let counts: Vec<_> = preview
+        .accounts
+        .iter()
+        .map(|a| (a.account_name.as_str(), a.transaction_count))
+        .collect();
+    assert_eq!(counts, [("Courant", 1), ("Espèces", 0)]);
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(result.accounts_created, 2);
+    assert_eq!(core.account("Espèces").await.0, "Courant");
+    assert_eq!(core.transactions_of("Espèces").await.len(), 0);
+    assert_eq!(core.transactions_of("Courant").await.len(), 1);
 }
 
 #[tokio::test]
@@ -1367,7 +1435,7 @@ async fn test_imp180_invalid_payees_are_refused_and_existing_ones_kept() {
     let long = "P".repeat(101);
     let note = "n".repeat(2001);
     let dir = payee_folder(
-        &[],
+        &[("Boulangerie", &[])],
         &[
             ("Déjà là", "", ""),
             ("Boulangerie", "", ""),
@@ -1410,7 +1478,7 @@ async fn test_imp135_a_payee_with_an_empty_name_is_named_by_its_line() {
     let core = started().await;
     // The export's first line names its columns: the payees start on line 2.
     let dir = payee_folder(
-        &[],
+        &[("Boulangerie", &[])],
         &[("Boulangerie", "", ""), ("   ", "", ""), (" ", "", "")],
     );
     let result = core.run(dir.path()).await.unwrap();
@@ -1440,7 +1508,10 @@ async fn test_imp135_a_payee_with_an_empty_name_is_named_by_its_line() {
 #[tokio::test]
 async fn test_imp135_a_refused_item_with_a_name_is_named_by_its_name_alone() {
     let core = started().await;
-    let dir = payee_folder(&[], &[("Boulangerie", "", ""), ("BOULANGERIE", "", "")]);
+    let dir = payee_folder(
+        &[("Boulangerie", &[])],
+        &[("Boulangerie", "", ""), ("BOULANGERIE", "", "")],
+    );
     let result = core.run(dir.path()).await.unwrap();
     assert_eq!(result.refused.len(), 1);
     assert_eq!(result.refused[0].what, "BOULANGERIE");
@@ -1452,7 +1523,10 @@ async fn test_imp120_the_migration_records_payee_created_and_no_other_payee_fact
     let bus = ChangeBus::default();
     let core = started_on(&bus).await;
     let mut changes = bus.subscribe();
-    let dir = payee_folder(&[], &[("Agence", "", ""), ("Boulangerie", "", "")]);
+    let dir = payee_folder(
+        &[("Boulangerie", &[])],
+        &[("Agence", "", ""), ("Boulangerie", "", "")],
+    );
     core.run(dir.path()).await.unwrap();
     let mut facts = Vec::new();
     while let Ok(change) = changes.try_recv() {
@@ -2146,7 +2220,7 @@ async fn test_imp255_an_export_imp060_or_imp090_refuses_creates_nothing() {
         parts: vec![("Fleurs", "D", "9,00", "")],
         ..paid("9,00")
     };
-    let dir = ops_folder(&[]);
+    let dir = ops_folder(&[paid("1,00")]);
     // IMP-060: the second export of "Courant" is refused.
     write(
         dir.path(),
@@ -2157,10 +2231,10 @@ async fn test_imp255_an_export_imp060_or_imp090_refuses_creates_nothing() {
     write(dir.path(), "long.xml", &ops_export(LONG_NAME, &[named]));
     let result = core.run(dir.path()).await.unwrap();
     assert_eq!(result.refused.len(), 2);
-    assert!(core.payee_names().await.is_empty());
-    assert!(core.category_names().await.is_empty());
+    assert!(!core.payee_names().await.contains(&"Fleuriste".into()));
+    assert!(!core.category_names().await.contains(&"Fleurs".into()));
     assert!(!core.payment_method_names().await.contains(&"Troc".into()));
-    assert_eq!(result.transactions_created, 0);
+    assert_eq!(result.transactions_created, 1);
 }
 
 #[tokio::test]
@@ -2592,6 +2666,7 @@ async fn test_imv_s5_imp020_every_problem_of_the_folder_is_named_at_once() {
                 FolderProblem::PayeeExportUnreadable
             ],
             account_export_count: 1,
+            refused_export_count: 0,
             refused: vec![],
         })
     );
@@ -2607,13 +2682,14 @@ async fn test_imv_s22_imp020_a_folder_none_of_whose_exports_can_be_brought_is_re
     let Err(MigrationError::FolderUnusable {
         problems,
         account_export_count,
+        refused_export_count,
         refused,
     }) = core.run_with(dir.path(), true, |_| {}).await
     else {
         panic!("the folder is not refused");
     };
     assert_eq!(problems, [FolderProblem::NoUsableAccountExport]);
-    assert_eq!(account_export_count, 2);
+    assert_eq!((account_export_count, refused_export_count), (2, 2));
     let reasons: Vec<_> = refused.into_iter().map(|r| r.reason).collect();
     assert!(matches!(
         reasons.as_slice(),
@@ -2745,7 +2821,11 @@ async fn test_imp310_a_move_whose_category_is_refused_is_not_linked() {
 #[tokio::test]
 async fn test_imp050_account_groups_come_last_in_the_report_s_order_one_for_each_name() {
     let core = started().await;
-    let dir = moves_folder(&[("Courant", &[]), ("Livret", &[]), ("Joint", &[])]);
+    let dir = moves_folder(&[
+        ("Courant", &[moved("D", "10,00", "A")]),
+        ("Livret", &[]),
+        ("Joint", &[]),
+    ]);
     write(
         dir.path(),
         "classeurs.txt",

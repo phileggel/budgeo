@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../../ui/Button";
 import { TextField } from "../../ui/TextField";
 import { Progress } from "./Progress";
-import { folderMessages, type Need, type NeedState, needStates } from "./presenter";
+import { folderMessages, type Need, type NeedState, needStates, refusesExports } from "./presenter";
 import { Refusals } from "./Refusals";
 import type { FolderState } from "./useMigration";
 
@@ -30,7 +30,7 @@ export function FilesStep({
   const states = preview
     ? needStates([], preview.account_export_count, preview.refused_export_count)
     : error
-      ? needStates(error.problems, error.account_export_count, error.refused.length)
+      ? needStates(error.problems, error.account_export_count, error.refused_export_count)
       : null;
   const messages = error ? folderMessages(error.problems) : [];
   return (
@@ -70,8 +70,8 @@ export function FilesStep({
           ))}
         </div>
       )}
-      {/* IMV-520: each refused export says why none can be migrated. */}
-      {error?.problems.includes("no_usable_account_export") && <Refusals refused={error.refused} />}
+      {/* IMV-520, IMV-540: what is refused says why. */}
+      {error && refusesExports(error.problems) && <Refusals refused={error.refused} />}
       {preview && (
         <Refusals refused={preview.result.refused} heading="migration.willNotBeMigrated" />
       )}

@@ -7,6 +7,7 @@ use jiff::civil::Date;
 use serde::Serialize;
 use specta::Type;
 
+use super::accounts::proposed_group;
 use super::answers::{MigrationAnswers, Settled, place, settle};
 use super::categories::other_names;
 use super::reading::folder::{ReadFolder, read_files, read_folder};
@@ -41,6 +42,8 @@ pub struct MigrationPreview {
     pub listed_accounts: Vec<String>,
     /// The account groups Budgeo would hold, in order (IMP-365).
     pub account_groups: Vec<String>,
+    /// The one of them a new investment starts with (IMV-420).
+    pub proposed_account_group: String,
     /// The categories Budgeo would hold, in the tree's order (IMP-370).
     pub categories: Vec<PreviewCategory>,
     /// The names of IMP-285's categories, whether Budgeo would hold them or not.
@@ -199,6 +202,7 @@ where
         choices,
         wordings,
         listed_accounts,
+        proposed_account_group: proposed_group(&staged.account_groups, language),
         account_groups: staged.account_groups,
         categories: staged.category_list,
         other_expenses: other_expenses.to_owned(),

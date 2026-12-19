@@ -61,12 +61,12 @@ export function answered(
 export function withNewInvestment(
   answers: MigrationAnswers,
   wording: string,
-  accountGroups: string[],
+  accountGroup: string,
 ): MigrationAnswers {
   const added = {
     // Characters, not UTF-16 units: the core counts characters.
     name: Array.from(wording).slice(0, NAME_MAX).join(""),
-    account_group: accountGroups[accountGroups.length - 1] ?? "",
+    account_group: accountGroup,
   };
   return answered({ ...answers, new_accounts: [...answers.new_accounts, added] }, wording, {
     kind: "new_account",

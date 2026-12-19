@@ -11,12 +11,13 @@ use super::answers::NewAccountRefusal;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type, thiserror::Error)]
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum MigrationError {
-    /// Every problem of the folder, with the account exports it holds and those refused
-    /// (IMP-020).
+    /// Every problem of the folder, with the account exports it holds, those of them that are
+    /// refused, and what is refused (IMP-020).
     #[error("folder unusable: {problems:?}")]
     FolderUnusable {
         problems: Vec<FolderProblem>,
         account_export_count: u32,
+        refused_export_count: u32,
         refused: Vec<MigrationRefusal>,
     },
     /// A file of the folder is no longer what the preview read, or no preview read it (IMP-022).
@@ -50,6 +51,8 @@ pub enum FolderProblem {
     NoAccountExport,
     /// It holds account exports, and the migration can bring none of them.
     NoUsableAccountExport,
+    /// No account export the migration can bring holds a transaction.
+    NoTransaction,
     NoAccountGroupReport,
     SeveralAccountGroupReports,
     /// The account group report has no column headings.

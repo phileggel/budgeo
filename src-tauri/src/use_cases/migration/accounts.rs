@@ -11,7 +11,9 @@ use super::preview::PreviewAccount;
 use super::reading::account_export::{AccountExport, FiledTransaction};
 use super::reading::folder::{Folder, ReadExports};
 use super::reading::reports::ReportGroup;
-use super::{MigrationProgress, MigrationRefusal, MigrationRefusalReason, MigrationResult};
+use super::{
+    FolderProblem, MigrationProgress, MigrationRefusal, MigrationRefusalReason, MigrationResult,
+};
 use crate::context::accounts::domain::{
     AccountBook, AccountGroupId, AccountId, AccountType, Language, NewAccount, name_key_of,
 };
@@ -78,15 +80,25 @@ pub(super) fn tried(
     Ok((book, placed.map(|(id, e)| (id, e.name)).collect()))
 }
 
-/// IMP-020, IMP-090: the refusals of the account exports read when the migration can create the
-/// account of none of them; none when it can create one. The names are tried on a book of their
+/// The account exports read that make the folder unusable (IMP-020).
+pub(super) struct UnusableExports {
+    pub problem: FolderProblem,
+    /// The refusals to show: the exports', or also the accounts' and the account groups' (IMV-540).
+    pub refused: Vec<MigrationRefusal>,
+    /// How many of the exports the migration cannot bring (IMV-090).
+    pub unplaced: usize,
+}
+
+/// IMP-020, IMP-090: whether the account exports read make the folder unusable:
+/// the migration can create the account of none of them, or those it can create have no
+/// transaction. None when one brings a transaction. The names are tried on a book of their
 /// own, whose account groups are those of the report, when it was read.
-pub(super) fn none_usable(
+pub(super) fn unusable_exports(
     exports: &[AccountExport],
     report: &[ReportGroup],
     language: Language,
     today: Date,
-) -> Option<Vec<MigrationRefusal>> {
+) -> Option<UnusableExports> {
     let mut result = MigrationResult::default();
     let names: HashSet<String> = exports.iter().map(|e| name_key_of(&e.name)).collect();
     let of_an_export = |name: &str| names.contains(&name_key_of(name));
@@ -110,7 +122,27 @@ pub(super) fn none_usable(
         // An account the report lists with no export makes no export usable.
         Ok(planned) if !planned.placed.iter().any(|(_, e)| of_an_export(&e.name)) => {
             result.refused.retain(|refused| of_an_export(&refused.what));
-            Some(result.refused)
+            Some(UnusableExports {
+                problem: FolderProblem::NoUsableAccountExport,
+                refused: result.refused,
+                unplaced: exports.len(),
+            })
+        }
+        // An account with no export has no transaction. IMV-540 shows every refusal, an account
+        // group's too: it can be why an export that holds transactions is not brought.
+        Ok(planned)
+            if planned
+                .placed
+                .iter()
+                .all(|(_, e)| e.transactions.is_empty()) =>
+        {
+            let placed = planned.placed.iter();
+            let placed = placed.filter(|(_, e)| of_an_export(&e.name)).count();
+            Some(UnusableExports {
+                problem: FolderProblem::NoTransaction,
+                refused: result.refused,
+                unplaced: exports.len() - placed,
+            })
         }
         // A creation that failed is the migration's to report (IMP-200).
         _ => None,
@@ -431,6 +463,16 @@ fn to_sort_name(language: Language) -> &'static str {
     }
 }
 
+/// IMV-420: the account group a new investment starts with, the last one other than To sort; To
+/// sort when there is no other. Empty with no account group, when no wording is asked about.
+pub(super) fn proposed_group(account_groups: &[String], language: Language) -> String {
+    let to_sort = group_key(to_sort_name(language));
+    let others = account_groups.iter().rev();
+    let mut others = others.filter(|group| group_key(group) != to_sort);
+    let proposed = others.next().or(account_groups.last());
+    proposed.cloned().unwrap_or_default()
+}
+
 /// IMP-075: the account type savings when an account group's name in the report holds one
 /// of its words, compared as IMP-050 compares names, even inside a longer word; none otherwise.
 fn savings_by_name(group: &str) -> Option<AccountType> {
@@ -456,3 +498,7 @@ fn position_of(exports: &[AccountExport], account: &str) -> Option<usize> {
     let key = name_key_of(account);
     exports.iter().position(|e| name_key_of(&e.name) == key)
 }
+
+#[cfg(test)]
+#[path = "accounts_tests.rs"]
+mod tests;

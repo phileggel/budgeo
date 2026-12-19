@@ -64,7 +64,8 @@ export function WordingLine({
 
   function choose(value: string) {
     if (value === "") answer(undefined);
-    else if (value === NEW) onAnswer(withNewInvestment(answers, text, preview.account_groups));
+    else if (value === NEW)
+      onAnswer(withNewInvestment(answers, text, preview.proposed_account_group));
     else if (value === PLAIN) {
       answer({ kind: "plain", outgoing_category: null, incoming_category: null });
     } else if (value.startsWith(LISTED)) {

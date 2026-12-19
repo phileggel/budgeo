@@ -237,6 +237,7 @@
     "severalInFolder": "Several in the folder",
     "addFiles": "Add or export again the files shown, then choose the folder again.",
     "noUsable": "None of the account exports can be migrated.",
+    "noTransaction": "No account export that can be migrated holds a transaction.",
     "progressLabel": "Progress",
     "reading_one": "Reading the folder… {{count}} of {{total}} accounts.",
     "reading_other": "Reading the folder… {{count}} of {{total}} accounts.",

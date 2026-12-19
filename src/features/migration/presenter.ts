@@ -55,7 +55,7 @@ export function needStates(
     if (problem) return { found: false, message: problem[1], values: {} };
     if (need !== "accounts") return { found: true, message: "migration.found", values: {} };
     return {
-      found: !problems.includes("no_usable_account_export"),
+      found: !refusesExports(problems),
       message: refusedExports > 0 ? "migration.accountsFoundRefused" : "migration.accountsFound",
       values: { count: accountExports, refused: refusedExports },
     };
@@ -68,11 +68,17 @@ export function needStates(
   };
 }
 
-/** IMV-440, IMV-450, IMV-520: what is said of a folder that cannot be migrated. */
+/** IMV-520, IMV-540: whether the account exports, though found, make the folder unusable. */
+export function refusesExports(problems: FolderProblem[]): boolean {
+  return problems.includes("no_usable_account_export") || problems.includes("no_transaction");
+}
+
+/** IMV-440, IMV-450, IMV-520, IMV-540: what is said of a folder that cannot be migrated. */
 export function folderMessages(problems: FolderProblem[]): string[] {
   const messages = [];
   if (problems.includes("folder_unreadable")) messages.push("migration.folderUnreadable");
   if (problems.includes("no_usable_account_export")) messages.push("migration.noUsable");
+  if (problems.includes("no_transaction")) messages.push("migration.noTransaction");
   if (problems.some((problem) => PROBLEMS[problem])) messages.push("migration.addFiles");
   return messages;
 }
