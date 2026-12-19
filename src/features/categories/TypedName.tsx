@@ -1,7 +1,9 @@
 import type { Dispatch, SetStateAction } from "react";
 
 import { useTranslation } from "react-i18next";
+import { Input } from "../../ui/Input";
 import { KeyTip } from "../../ui/KeyTip";
+import { PlainButton } from "../../ui/PlainButton";
 import { KEEPS_TYPING } from "../../ui/shortcuts";
 import type { Keys, Typing } from "./useCategoriesTree";
 
@@ -24,7 +26,7 @@ export function TypedName({
   const { t } = useTranslation();
   return (
     <span className="flex items-center rounded-ui border border-accent bg-surface outline-2 outline-accent-soft">
-      <input
+      <Input
         id="categories-name"
         aria-label={t("categories.fieldName")}
         className="h-6 w-72 bg-transparent px-1.5 outline-none"
@@ -42,11 +44,11 @@ export function TypedName({
             e.preventDefault();
           }
         }}
-        // biome-ignore lint/a11y/noAutofocus: a name typed in place has the focus (UXC-150)
+        // a name typed in place has the focus (UXC-150)
         autoFocus
       />
       <KeyTip label={t("common.dropName")} keys={[key.escape]}>
-        <button
+        <PlainButton
           id="categories-name-drop"
           type="button"
           aria-label={t("common.dropName")}
@@ -56,7 +58,7 @@ export function TypedName({
           className="grid h-6 w-6 place-items-center text-muted hover:text-text"
         >
           ✕
-        </button>
+        </PlainButton>
       </KeyTip>
     </span>
   );

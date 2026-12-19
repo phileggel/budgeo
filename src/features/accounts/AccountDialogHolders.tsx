@@ -1,6 +1,8 @@
 import { useTranslation } from "react-i18next";
 import type { AccountLists } from "../../bindings";
+import { Input } from "../../ui/Input";
 import { byName } from "../../ui/lists";
+import { PlainButton } from "../../ui/PlainButton";
 import { Choice } from "./Choice";
 import type { Errors } from "./useAccountDialogForm";
 import { useAccountDialogHolders } from "./useAccountDialogHolders";
@@ -34,17 +36,17 @@ export function AccountDialogHolders({
         ).map(({ id, name: holder }) => (
           <span key={id} className="rounded-ui bg-surface-2 px-1.5 text-xs">
             {holder}{" "}
-            <button
+            <PlainButton
               id={`accounts-dialog-remove-holder-${id}`}
               type="button"
               aria-label={t("accounts.removeHolder", { name: holder })}
               onClick={() => changeHolders(holders.filter((h) => h !== id))}
             >
               ×
-            </button>
+            </PlainButton>
           </span>
         ))}
-        <input
+        <Input
           id="accounts-dialog-add-holder"
           role="combobox"
           aria-expanded={holderQuery !== "" && matching.length > 0}

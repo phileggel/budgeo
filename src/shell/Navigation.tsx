@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useDialogOpen } from "../ui/Dialog";
 import { KeyTip } from "../ui/KeyTip";
+import { PlainButton } from "../ui/PlainButton";
 import { KEEPS_SHELL_KEYS } from "../ui/shortcuts";
 
 /** The views the navigation lists, in order, each with its key (SHV-200). */
@@ -55,7 +56,7 @@ export function Navigation({
         const on = view.id === shown;
         return (
           <KeyTip key={view.id} label={t(view.label)} keys={[ctrl, view.key]} className="flex">
-            <button
+            <PlainButton
               id={`shell-nav-${view.id}`}
               type="button"
               aria-current={on ? "page" : undefined}
@@ -63,7 +64,7 @@ export function Navigation({
               className={`w-full rounded-ui px-2 py-1.5 text-left ${on ? "bg-accent-soft font-semibold text-accent" : "text-text hover:bg-surface-2"}`}
             >
               {t(view.label)}
-            </button>
+            </PlainButton>
           </KeyTip>
         );
       })}

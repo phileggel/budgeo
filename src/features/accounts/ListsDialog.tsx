@@ -5,6 +5,7 @@ import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { KeyTip } from "../../ui/KeyTip";
 import { Menu, type MenuEntry } from "../../ui/Menu";
+import { PlainButton } from "../../ui/PlainButton";
 import { useShortcuts } from "../../ui/shortcuts";
 import { ListsItemRow } from "./ListsItemRow";
 import { type Item, TABS } from "./ListsItems";
@@ -145,7 +146,7 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
     >
       <div role="tablist" className="-mx-4 -mt-4 flex gap-0.5 border-b border-line px-4">
         {TABS.map((each, index) => (
-          <button
+          <PlainButton
             key={each.kind}
             id={`accounts-lists-tab-${each.kind}`}
             type="button"
@@ -155,7 +156,7 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
             className={`-mb-px border-b-2 px-2.5 py-2 ${index === tab ? "border-accent font-semibold text-text" : "border-transparent text-muted"}`}
           >
             {t(each.label)}
-          </button>
+          </PlainButton>
         ))}
       </div>
       {read && items.length === 0 && !typing && (
@@ -215,7 +216,7 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
           {!typing && (
             <li className="flex h-[30px] items-center px-2.5">
               <KeyTip label={t(TABS[tab].add)} keys={[key.ctrl, "N"]}>
-                <button
+                <PlainButton
                   id="accounts-lists-add"
                   type="button"
                   onClick={startAdding}
@@ -228,7 +229,7 @@ export function ListsDialog({ lists, onDone }: { lists: AccountLists; onDone: ()
                     +
                   </span>
                   {t(TABS[tab].add)}
-                </button>
+                </PlainButton>
               </KeyTip>
             </li>
           )}

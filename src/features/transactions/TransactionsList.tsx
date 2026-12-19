@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useDialogOpen } from "../../ui/Dialog";
 import { dateFormatter } from "../../ui/dates";
 import { nextSelection } from "../../ui/lists";
+import { PlainButton } from "../../ui/PlainButton";
 import { useElementSize } from "../../ui/useElementSize";
 import { COLUMNS, NARROW_COLUMNS } from "./columns";
 import type { Sort, SortColumn, SplitLine, TransactionRow } from "./presenter";
@@ -168,7 +169,7 @@ export function TransactionsList({
                     {column === null ? (
                       t(label)
                     ) : (
-                      <button
+                      <PlainButton
                         id={`transactions-sort-${column}`}
                         type="button"
                         onClick={() => onSort(column)}
@@ -180,7 +181,7 @@ export function TransactionsList({
                             {sort.descending ? "▼" : "▲"}
                           </span>
                         )}
-                      </button>
+                      </PlainButton>
                     )}
                   </th>
                 );

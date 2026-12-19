@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { CategoryNode, PayeeId, PayeeSummary } from "../../bindings";
 import { Button } from "../../ui/Button";
+import { Input } from "../../ui/Input";
 import { KeyTip } from "../../ui/KeyTip";
 import { nextSelection } from "../../ui/lists";
 import { Menu, type MenuEntry } from "../../ui/Menu";
@@ -184,7 +185,7 @@ export function PayeesList({ payees, nodes }: { payees: PayeeSummary[]; nodes: C
           </Button>
         </KeyTip>
         <KeyTip label={t("payees.search")} keys={[key.ctrl, "F"]} className="ml-auto">
-          <input
+          <Input
             ref={searchField}
             id="payees-search"
             type="search"

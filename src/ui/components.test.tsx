@@ -4,8 +4,12 @@ import { Amount } from "./Amount";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { IconButton } from "./IconButton";
+import { Input } from "./Input";
 import { Kbd } from "./Kbd";
+import { PlainButton } from "./PlainButton";
+import { Select } from "./Select";
 import { StatusBadge } from "./StatusBadge";
+import { TextArea } from "./TextArea";
 import { TextField } from "./TextField";
 
 /** Finds a text whatever the spaces Intl puts in it (U+202F, U+00A0). */
@@ -53,6 +57,47 @@ describe("Graphite components (#16)", () => {
     expect(button.id).toBe("shell-navigation-open");
     fireEvent.click(button);
     expect(act).toHaveBeenCalledOnce();
+  });
+
+  it("a select keeps its id, shows its options and reports the one chosen", () => {
+    const choose = vi.fn();
+    render(
+      <Select id="accounts-dialog-type" aria-label="Type" onChange={(e) => choose(e.target.value)}>
+        <option value="checking">Courant</option>
+        <option value="savings">Épargne</option>
+      </Select>,
+    );
+    const select = screen.getByRole("combobox", { name: "Type" });
+    expect(select.id).toBe("accounts-dialog-type");
+    fireEvent.change(select, { target: { value: "savings" } });
+    expect(choose).toHaveBeenCalledWith("savings");
+  });
+
+  it("a text area keeps its id and takes several lines", () => {
+    render(<TextArea id="accounts-dialog-note" aria-label="Note" defaultValue={"un\ndeux"} />);
+    const area = screen.getByRole("textbox", { name: "Note" });
+    expect(area.id).toBe("accounts-dialog-note");
+    expect((area as HTMLTextAreaElement).value).toBe("un\ndeux");
+  });
+
+  it("a plain field and a plain button keep their id and act", () => {
+    const act = vi.fn();
+    render(
+      <>
+        <Input id="payees-list-search" aria-label="Rechercher" onChange={act} />
+        <PlainButton id="transactions-view-back" onClick={act}>
+          Comptes
+        </PlainButton>
+      </>,
+    );
+    const field = screen.getByRole("textbox", { name: "Rechercher" });
+    expect(field.id).toBe("payees-list-search");
+    fireEvent.change(field, { target: { value: "boul" } });
+    const button = screen.getByRole("button", { name: "Comptes" });
+    expect(button.id).toBe("transactions-view-back");
+    expect(button.getAttribute("type")).toBe("button");
+    fireEvent.click(button);
+    expect(act).toHaveBeenCalledTimes(2);
   });
 
   it("a key hint shows its key", () => {

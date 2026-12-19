@@ -44,7 +44,16 @@
     ]
   },
   "arch-check": {
-    "components": ["Button", "Checkbox", "IconButton", "TextField"]
+    "components": [
+      "Button",
+      "Checkbox",
+      "IconButton",
+      "Input",
+      "PlainButton",
+      "Select",
+      "TextArea",
+      "TextField"
+    ]
   },
   "release": {
     "release_check": "harness",

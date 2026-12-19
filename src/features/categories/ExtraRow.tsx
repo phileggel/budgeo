@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Place } from "../../bindings";
 import { KeyTip } from "../../ui/KeyTip";
+import { PlainButton } from "../../ui/PlainButton";
 import type { Row } from "./presenter";
 import type { Keys } from "./useCategoriesTree";
 
@@ -39,7 +40,7 @@ export function ExtraRow({
       {index === addRowAt && (
         <div className="flex h-row items-center border-b border-line pr-2 pl-9">
           <KeyTip label={t("categories.addIn", { name: addName(addPlace) })} keys={[key.ctrl, "N"]}>
-            <button
+            <PlainButton
               id="categories-add"
               type="button"
               onClick={() => current && startNew(current, current.type === "kind")}
@@ -52,7 +53,7 @@ export function ExtraRow({
                 +
               </span>
               {t("categories.addIn", { name: addName(addPlace) })}
-            </button>
+            </PlainButton>
           </KeyTip>
         </div>
       )}
