@@ -322,7 +322,7 @@ async fn test_imp070_listed_accounts_are_created_open_in_their_group_with_no_hol
     assert_eq!(joint.name, "Compte joint");
     assert_eq!(joint.account_state, AccountState::Open);
     assert!(joint.holder_ids.is_empty());
-    assert_eq!(joint.opening_date, Date::new(2015, 1, 2).unwrap());
+    assert_eq!(joint.opening_date, Date::constant(2015, 1, 2));
     // IMP-050: "Epargne court terme" is the first start's "Épargne court terme".
     assert_eq!(group("Épargne court terme").accounts[0].name, "Livret");
 }
@@ -2544,7 +2544,8 @@ async fn test_imv_s1_imp018_the_preview_says_what_the_migration_brings_and_saves
     assert_eq!(candidates, ["Livret", "Joint"]);
     assert_eq!(everything(&core).await, before);
     assert!(changes.try_recv().is_err());
-    assert_eq!(core.run(dir.path()).await.unwrap(), preview.result);
+    let result = core.run(dir.path()).await.unwrap();
+    assert_eq!(result, preview.result);
 }
 
 #[tokio::test]
