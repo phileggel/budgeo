@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useState } from "react";
-import { holds } from "../shared/text";
+import { holds } from "../../ui/text";
 
 /** A choice the field offers: its identity and what the owner reads. */
 export type Choice = { id: string; label: string };

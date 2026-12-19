@@ -215,3 +215,27 @@ fn test_place_with_an_unknown_field_is_rejected_by_the_boundary() {
     let read = serde_json::from_str::<Place>(r#"{"at":"top","kind":"income"}"#);
     assert_eq!(read.ok(), Some(top(Kind::Income)));
 }
+
+#[test]
+fn test_cat130_cat140_nodes_come_in_tree_order_each_with_its_path() {
+    let (mut tree, [_, groceries, ..]) = tree();
+    tree.create("Bio", &under(&groceries)).unwrap();
+    let nodes: Vec<(String, Vec<String>)> =
+        tree.nodes().into_iter().map(|n| (n.name, n.path)).collect();
+    assert_eq!(nodes.len(), tree.categories().len());
+    let path = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        nodes,
+        vec![
+            ("Salaires".to_owned(), path(&["Salaires"])),
+            ("Alimentation".to_owned(), path(&["Alimentation"])),
+            ("Courses".to_owned(), path(&["Alimentation", "Courses"])),
+            ("Bio".to_owned(), path(&["Alimentation", "Courses", "Bio"])),
+            (
+                "Restaurants".to_owned(),
+                path(&["Alimentation", "Restaurants"])
+            ),
+            ("Logement".to_owned(), path(&["Logement"])),
+        ]
+    );
+}

@@ -1,4 +1,12 @@
-import { holds, readAmount } from "./text";
+import { holds, kindAndPath, readAmount } from "./text";
+
+describe("a category's label", () => {
+  it("PYV-270: is its kind's label, then its path", () => {
+    expect(kindAndPath("Dépenses", ["Alimentation", "Courses"])).toBe(
+      "Dépenses › Alimentation › Courses",
+    );
+  });
+});
 
 describe("what the owner types", () => {
   it("PYV-180: the name holds the text anywhere, capitals and accents aside", () => {

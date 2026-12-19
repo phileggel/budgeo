@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useDialogOpen } from "../../ui/Dialog";
+import { useDialogOpen } from "../ui/Dialog";
 import { shellGateway } from "./gateway";
 
 /** The states of the view `shell`'s foot for a newer version (SHV, its mock). */

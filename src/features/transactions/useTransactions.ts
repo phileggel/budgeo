@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { AccountId } from "../../bindings";
-import { queryKeys } from "../shared/queries";
+import { queryKeys } from "../../infra/queries";
 import { transactionsGateway } from "./gateway";
 import { accountHeading, type TransactionRow, transactionRows } from "./presenter";
 

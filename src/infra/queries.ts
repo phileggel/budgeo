@@ -1,5 +1,5 @@
 import { QueryClient, type QueryKey } from "@tanstack/react-query";
-import type { AccountId, Changes } from "../../bindings";
+import type { AccountId, Changes } from "../bindings";
 
 /**
  * The window's cache of what it read from the backend (ADR-002). A reading stays until the

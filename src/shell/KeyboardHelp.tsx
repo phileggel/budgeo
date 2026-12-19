@@ -1,11 +1,11 @@
 import { type KeyboardEvent, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { Button } from "../../ui/Button";
-import { Dialog } from "../../ui/Dialog";
-import { Kbd } from "../../ui/Kbd";
-import { KeyTip } from "../../ui/KeyTip";
-import { KEEPS_TYPING, type Shortcut, useTopShortcuts } from "../../ui/shortcuts";
+import { Button } from "../ui/Button";
+import { Dialog } from "../ui/Dialog";
+import { Kbd } from "../ui/Kbd";
+import { KeyTip } from "../ui/KeyTip";
+import { KEEPS_TYPING, type Shortcut, useTopShortcuts } from "../ui/shortcuts";
 import { VIEWS } from "./Navigation";
 
 /**

@@ -6,11 +6,11 @@ import { swallowNextClick } from "../../ui/clicks";
 import { Dialog } from "../../ui/Dialog";
 import { DragHandle } from "../../ui/DragHandle";
 import { KeyTip } from "../../ui/KeyTip";
+import { byName } from "../../ui/lists";
 import { Menu, type MenuEntry } from "../../ui/Menu";
 import { MoreMark } from "../../ui/MoreMark";
 import { KEEPS_TYPING, useShortcuts } from "../../ui/shortcuts";
 import { droppedPosition, useDragReorder } from "../../ui/useDragReorder";
-import { byName } from "../shared/lists";
 import type { ListKind } from "./presenter";
 import {
   type ListFailure,

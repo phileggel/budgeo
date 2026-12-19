@@ -14,7 +14,7 @@
     "vite_preview_port": 1421,
     "vite_preview_host": "127.0.0.1",
     "global_css_import": "src/ui/global.css",
-    "i18n_import": "src/i18n/config.ts"
+    "i18n_import": "src/infra/i18n/config.ts"
   },
   "review": {
     "glossary": "docs/ubiquitous-language.md",
@@ -44,7 +44,7 @@
     ]
   },
   "arch-check": {
-    "components": ["Button", "Checkbox", "TextField"]
+    "components": ["Button", "Checkbox", "IconButton", "TextField"]
   },
   "release": {
     "release_check": "harness",

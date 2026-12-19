@@ -9,7 +9,7 @@ import type {
   PaymentMethodSummary,
   TransactionsError,
 } from "../../bindings";
-import { queryKeys } from "../shared/queries";
+import { queryKeys } from "../../infra/queries";
 import { accountsGateway } from "./gateway";
 import { type AccountField, accountRefusals, type ListKind, listFailure } from "./presenter";
 

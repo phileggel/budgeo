@@ -4,8 +4,8 @@ import type { PayeeSummary } from "../../bindings";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { KeyTip } from "../../ui/KeyTip";
+import { byName } from "../../ui/lists";
 import { useShortcuts } from "../../ui/shortcuts";
-import { byName } from "../shared/lists";
 import { ChoiceField } from "./ChoiceField";
 import { usePayeeWrites } from "./usePayees";
 

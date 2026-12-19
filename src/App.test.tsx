@@ -1,10 +1,10 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { App } from "./App";
-import { shellGateway } from "./features/shell/gateway";
+import { shellGateway } from "./shell/gateway";
 import { renderWithCache } from "./test-support";
 import { SHELL_KEYS_ACT } from "./ui/shortcuts";
 
-vi.mock("./features/shell/gateway", () => ({
+vi.mock("./shell/gateway", () => ({
   shellGateway: {
     appInfo: vi.fn(),
     checkForNewerVersion: vi.fn().mockResolvedValue(null),

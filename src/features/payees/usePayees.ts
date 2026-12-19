@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import type { CategoryNode, PayeeId, PayeeSummary, PayeesError, PayeeValues } from "../../bindings";
-import { queryKeys } from "../shared/queries";
+import { queryKeys } from "../../infra/queries";
 import { payeesGateway } from "./gateway";
 import { deleteFailure, type PayeeFailure, type PayeeField, payeeRefusals } from "./presenter";
 

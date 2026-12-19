@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { sharedGateway } from "./gateway";
+import { changesGateway } from "./gateway";
 import { canBeStale, staleKeys } from "./queries";
 
 /**
@@ -12,7 +12,7 @@ export function useChanges() {
   useEffect(() => {
     let active = true;
     let unlisten: (() => void) | undefined;
-    sharedGateway
+    changesGateway
       .onChanges((changes) => {
         const keys = staleKeys(changes);
         if (keys === null)

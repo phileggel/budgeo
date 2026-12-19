@@ -22,23 +22,24 @@ import {
 } from "./presenter";
 
 // Invented data only.
-function node(id: string, name: string, group: string | null, level: number): CategoryNode {
+function node(id: string, name: string, group: string | null, path: string[]): CategoryNode {
   return {
     category_id: id,
     name,
     kind: "expense",
     category_group_id: group,
     position: 1,
-    level,
+    level: path.length,
     category_count: 0,
+    path,
   };
 }
 
 const nodes: CategoryNode[] = [
-  node("c1", "Maison", null, 1),
-  node("c2", "Logement", "c1", 2),
-  node("c3", "Énergie", "c2", 3),
-  node("c4", "Santé", null, 1),
+  node("c1", "Maison", null, ["Maison"]),
+  node("c2", "Logement", "c1", ["Maison", "Logement"]),
+  node("c3", "Énergie", "c2", ["Maison", "Logement", "Énergie"]),
+  node("c4", "Santé", null, ["Santé"]),
 ];
 const byId = new Map(nodes.map((n) => [n.category_id, n]));
 
