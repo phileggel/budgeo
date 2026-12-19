@@ -1,15 +1,18 @@
 //! The accounts domain (`core/accounts.md`, ACC): its entities, values and rules.
 
+mod account;
+mod account_groups;
+mod banks_and_holders;
 mod book;
 mod emptying;
 mod read;
 mod rules;
 mod values;
 
-pub use book::{
-    Account, AccountBook, AccountGroup, AccountValues, Bank, Holder, Language, NewAccount, Outcome,
-    Unrestorable,
-};
+pub use account::{Account, AccountValues, NewAccount};
+pub use account_groups::AccountGroup;
+pub use banks_and_holders::{Bank, Holder};
+pub use book::{AccountBook, Language, Outcome, Unrestorable};
 pub use read::{
     AccountGroupOverview, AccountGroupSummary, AccountLists, AccountOverview, AccountsOverview,
     BankSummary, HolderSummary, Totals, TransactionSums,

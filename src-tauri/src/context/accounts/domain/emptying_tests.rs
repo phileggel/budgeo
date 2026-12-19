@@ -1,6 +1,6 @@
 use jiff::civil::Date;
 
-use super::super::book::NewAccount;
+use super::super::account::NewAccount;
 use super::*;
 
 /// A French book after the first start, with one account, closed. An invented name.
