@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-12-20
+
+### Added
+
+- the migration says what it needs, asks about the transfers and shows what it will bring
+- an investment account shows what is paid in and the value the owner types
+- Budgeo wears Cobalt, a cobalt band over each view, round buttons and its own fields, in light and dark
+
+### Fixed
+
+- the refused account exports are all counted when the folder lacks a file
+- a category with no name no longer refuses the migration, it comes with a generated name
+- the migration refuses a folder with no transaction, and no longer proposes To sort
+
 ## [0.8.0] - 2026-12-12
 
 ### Added
